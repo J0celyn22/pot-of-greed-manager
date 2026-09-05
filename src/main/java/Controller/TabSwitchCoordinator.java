@@ -33,6 +33,7 @@ public class TabSwitchCoordinator {
     private final SharedCollectionTab decksTab;
 
     private boolean ouicheListLoaded = false;
+    private boolean decksLoaded = false;
 
     public TabSwitchCoordinator(RealMainController coordinator,
                                 DecksCollectionsController decksController,
@@ -56,6 +57,62 @@ public class TabSwitchCoordinator {
         // Collection refresher in initialize(), avoids the accumulation entirely.
         UserInterfaceFunctions.registerDecksCollectionsRefresher(this::runDecksRefresh);
         UserInterfaceFunctions.registerDecksAffectedOwnersRefresher(this::runDecksAffectedOwnersRefresh);
+
+        // These two were previously (re-)registered from inside handleDecksTabSelected() with a
+        // fresh lambda every visit — the exact same accumulation bug as above, just for the
+        // OuicheList side of a Decks & Collections edit. Each lambda already no-ops via the
+        // ouicheListLoaded check below, so the accumulation never broke correctness, but every
+        // edit still ran refreshOuicheListContentInPlace()/refreshOuicheListContentForAffectedGroups
+        // once per accumulated copy instead of once — pure waste that only grows the longer a
+        // session runs. Moved here for the same one-time-registration reason.
+        UserInterfaceFunctions.registerOuicheListRefresher(this::runOuicheListRefresh);
+        UserInterfaceFunctions.registerOuicheListAffectedGroupsRefresher(
+                this::runOuicheListAffectedGroupsRefresh);
+    }
+
+    /**
+     * Runs the OuicheList refresh triggered by a plain (non-scoped) Decks &amp; Collections
+     * change. A no-op until the OuicheList tab has actually been visited once (see {@link
+     * #handleOuicheListTabSelected}) — nothing to refresh before then. Registered once, in the
+     * constructor; see its registration comment for why.
+     */
+    private void runOuicheListRefresh() {
+        if (!ouicheListLoaded) {
+            return;
+        }
+        try {
+            ouicheListController.refreshOuicheListContentInPlace();
+            ouicheListController.populateOuicheListMenu();
+            coordinator.refreshOuicheListCompactViewIfVisible();
+        } catch (Exception exception) {
+            logger.warn("OuicheList refresher failed", exception);
+        }
+    }
+
+    /**
+     * Runs the OuicheList refresh triggered by a scoped Decks &amp; Collections change, for just
+     * {@code affectedOwners}. Same {@code ouicheListLoaded} no-op guard, and same one-time
+     * constructor registration, as {@link #runOuicheListRefresh}.
+     *
+     * @param affectedOwners the owners whose content just changed
+     */
+    private void runOuicheListAffectedGroupsRefresh(Set<Object> affectedOwners) {
+        if (!ouicheListLoaded || affectedOwners == null || affectedOwners.isEmpty()) {
+            return;
+        }
+        try {
+            boolean membershipChanged =
+                    ouicheListController.refreshOuicheListContentForAffectedGroups(affectedOwners);
+            if (membershipChanged) {
+                ouicheListController.populateOuicheListMenu();
+            }
+            // The compact view's counts (maOuicheList/maOuicheListCounts) changed whenever a
+            // slot was filled, independent of whether tree membership did — its own
+            // visibility check keeps this a no-op unless it's actually on-screen.
+            coordinator.refreshOuicheListCompactViewIfVisible();
+        } catch (Exception exception) {
+            logger.warn("OuicheList affected-groups refresher failed", exception);
+        }
     }
 
     /**
@@ -201,45 +258,34 @@ public class TabSwitchCoordinator {
         }
     }
 
+    /**
+     * Displays Decks &amp; Collections the first time this tab is selected; subsequent
+     * selections are a no-op.
+     *
+     * <p>Every edit already keeps the live tree in sync in the background regardless of which
+     * tab is focused — {@link CardGroupRegistry#markDirtyAndRefreshForGroup} routes to {@link
+     * #runDecksRefresh} or {@link #runDecksAffectedOwnersRefresh} based on what changed, neither
+     * of which checks tab visibility — so re-running {@link
+     * DecksCollectionsController#displayDecksAndCollections()} on every reselect was pure waste:
+     * a full teardown of every collection and deck, and a fresh {@code getArchetypes()} pass over
+     * all of them, for a tree that was already correct. Repeatedly switching to this tab could
+     * make that waste compound faster than idle GC could keep up, visible as the registered live
+     * GridView count climbing into the hundreds in {@code refreshAllGridViews}'s periodic log
+     * line.
+     *
+     * <p>Mirrors {@link #handleOuicheListTabSelected}'s {@code ouicheListLoaded} guard.
+     */
     private void handleDecksTabSelected() {
+        if (decksLoaded) {
+            return;
+        }
         try {
             decksController.populateDecksAndCollectionsMenu();
             decksController.displayDecksAndCollections();
+            decksLoaded = true;
         } catch (Exception exception) {
             logger.error("Error displaying Decks and Collections", exception);
         }
-
-        UserInterfaceFunctions.registerOuicheListRefresher(() -> {
-            if (!ouicheListLoaded) {
-                return;
-            }
-            try {
-                ouicheListController.refreshOuicheListContentInPlace();
-                ouicheListController.populateOuicheListMenu();
-                coordinator.refreshOuicheListCompactViewIfVisible();
-            } catch (Exception exception) {
-                logger.warn("OuicheList refresher failed", exception);
-            }
-        });
-
-        UserInterfaceFunctions.registerOuicheListAffectedGroupsRefresher(affectedOwners -> {
-            if (!ouicheListLoaded || affectedOwners == null || affectedOwners.isEmpty()) {
-                return;
-            }
-            try {
-                boolean membershipChanged =
-                        ouicheListController.refreshOuicheListContentForAffectedGroups(affectedOwners);
-                if (membershipChanged) {
-                    ouicheListController.populateOuicheListMenu();
-                }
-                // The compact view's counts (maOuicheList/maOuicheListCounts) changed whenever a
-                // slot was filled, independent of whether tree membership did — its own
-                // visibility check keeps this a no-op unless it's actually on-screen.
-                coordinator.refreshOuicheListCompactViewIfVisible();
-            } catch (Exception exception) {
-                logger.warn("OuicheList affected-groups refresher failed", exception);
-            }
-        });
     }
 
     private void handleOuicheListTabSelected() {
