@@ -1841,7 +1841,30 @@ public class CardTreeCell extends TreeCell<String> {
         if (!grid.getStyleClass().contains("card-grid-view")) {
             grid.getStyleClass().add("card-grid-view");
         }
-        grid.setCellFactory(gridView -> new CardGridCell(this));
+        // Resetting the cell factory forces ControlsFX to discard and reconstruct every
+        // existing GridCell for this GridView -- even when the GridView object, its
+        // FilteredList, and every item in it are all unchanged. That used to happen on every
+        // single call, which is the main reason a group could get its CardGridCells rebuilt
+        // far more often than its actual card count changed.
+        //
+        // It's only actually needed when a DIFFERENT CardTreeCell instance now owns this row:
+        // a full displayDecksAndCollections() rebuild (still happens for structural changes and
+        // the Deck-owner fallback -- see
+        // DecksCollectionsController#refreshDecksAndCollectionsContentForAffectedOwners)
+        // discards the whole TreeView and hands this group's GridView to a brand-new
+        // CardTreeCell. Without resetting the factory in that case, existing CardGridCells
+        // would keep referencing the orphaned old CardTreeCell as their `outer` -- and since an
+        // orphaned cell's getTreeView() returns null, every outer.isXxxTabSelected() check would
+        // silently start returning false, breaking glow computation and context-menu selection
+        // for every card in that group without an exception ever being thrown.
+        //
+        // The common case now -- a plain card-level edit refreshed in place by the scoped path
+        // above -- reuses both the GridView AND the same CardTreeCell instance that already
+        // owns it, so this correctly skips the reset.
+        if (grid.getProperties().get("ownerCardTreeCell") != this) {
+            grid.setCellFactory(gridView -> new CardGridCell(this));
+            grid.getProperties().put("ownerCardTreeCell", this);
+        }
         CardGroupRegistry.GROUP_GRID_VIEWS.put(group, new java.lang.ref.WeakReference<>(grid));
         grid.setItems(filteredItems);
         grid.cellWidthProperty().bind(cardWidthProperty);
