@@ -694,6 +694,17 @@ public final class CardGroupRegistry {
 
         try {
             liveGridView.setItems(FXCollections.observableArrayList());
+            // setItems() alone only schedules a layout pass for the next pulse -- it doesn't run
+            // one. Since reattachGridViewForGroup's own setItems() call is deferred to that same
+            // next pulse (via Platform.runLater, to let the mutation's change notification settle
+            // first -- see its javadoc), the empty state could otherwise be superseded by the
+            // real list before JavaFX ever actually lays it out. That would make this whole
+            // detach/reattach dance two property writes coalesced into one layout pass -- not the
+            // clean-slate reset it's meant to force. Forcing a synchronous layout here, through
+            // applyCss()+layout() rather than waiting for the automatic pulse, makes GridViewSkin
+            // actually process (and settle on) zero rows before anything else happens.
+            liveGridView.applyCss();
+            liveGridView.layout();
         } catch (Exception exception) {
             logger.warn("detachGridViewForGroup: temporary empty-items swap failed for group '{}'",
                     group.getName(), exception);
@@ -711,6 +722,14 @@ public final class CardGroupRegistry {
      * ControlsFX rebuild every row and cell from scratch, instead of processing the change as a
      * live incremental update, which is the code path where the {@code GridCell} defect lives.
      *
+     * <p>Also resyncs the GridView's own preferred height to the (already up to date)
+     * {@code FilteredList} size it's being reattached to — see {@link
+     * #resyncGridViewHeightForGroup} for why that resync can no longer be assumed to happen as a
+     * side effect of something else. Forces a synchronous layout pass afterward too (see {@link
+     * #detachGridViewForGroup}'s matching note) so the final, real-item-count state is fully
+     * settled by the time this method returns, rather than left pending for whatever the next
+     * organic pulse happens to be.
+     *
      * <p>No-ops silently when {@code detachment} is {@code null} (nothing was detached) or the
      * JavaFX toolkit isn't running, e.g. in this project's own unit tests.
      */
@@ -719,9 +738,72 @@ public final class CardGroupRegistry {
             return;
         }
         try {
-            Platform.runLater(() -> detachment.gridView.setItems(detachment.filteredList));
+            Platform.runLater(() -> {
+                detachment.gridView.setItems(detachment.filteredList);
+                View.GridViewSizer.adjustGridViewHeight(detachment.gridView, detachment.filteredList.size());
+                detachment.gridView.applyCss();
+                detachment.gridView.layout();
+            });
         } catch (IllegalStateException toolkitNotInitialized) {
             logger.debug("Skipped GridView reattachment — JavaFX toolkit not running",
+                    toolkitNotInitialized);
+        }
+    }
+
+    /**
+     * Recomputes and applies the live GridView's preferred height for {@code group}, if one is
+     * currently on screen. A no-op when no live GridView is registered for this group (e.g. it
+     * isn't currently rendered, or was already recycled).
+     *
+     * <p>Deferred via {@link Platform#runLater}, for the same reason {@link
+     * #reattachGridViewForGroup} is: called from inside {@link CardGroupObservableList#doAdd},
+     * this runs before {@link javafx.collections.ModifiableObservableListBase} fires its change
+     * notification, so the group's live {@link FilteredList} hasn't observed the mutation yet —
+     * reading its size synchronously here would silently use the pre-mutation count. By the next
+     * pulse, the notification has already fired and the FilteredList is accurate.
+     *
+     * <p>Prefers the group's live {@link FilteredList} size over its raw card-list size, matching
+     * {@code CardTreeCell#adjustGridViewHeight}'s own preference — a middle-pane filter can be
+     * hiding some of the group's cards, and the container should only claim height for what's
+     * actually being displayed.
+     *
+     * <p><b>Why this needs to be called explicitly.</b> {@link View.GridViewSizer#adjustGridViewHeight}
+     * used to only ever run as a side effect of {@code CardTreeCell#createCardsGroupCell}
+     * rebuilding a group's row from scratch, which happened on every single edit. Now that both
+     * My Collection's and Decks &amp; Collections' refresh paths skip that rebuild for a group
+     * whose {@link CardsGroup} identity is unchanged (see {@code CardTreeCell#updateItem}'s
+     * {@code lastRenderedGroup} check) — the GridView's own reactive binding to this group's
+     * {@link ObservableList} already keeps its cell content in sync on its own, but nothing else
+     * was left to keep the surrounding container's height in sync with the new item count. A
+     * stale, too-tall container (after a shrink) leaves a visible gap at the end; a stale,
+     * too-short one (after growth crosses a row-wrap boundary) clips or crowds the new row — and
+     * either one shifts every sibling rendered after it in the same tree, which is why an edit in
+     * one collection can make an unrelated neighboring one look broken too.
+     *
+     * @param group the group whose live GridView (if any) should be resized
+     */
+    static void resyncGridViewHeightForGroup(CardsGroup group) {
+        if (group == null) {
+            return;
+        }
+        try {
+            Platform.runLater(() -> {
+                WeakReference<GridView<CardElement>> gridViewReference = GROUP_GRID_VIEWS.get(group);
+                GridView<CardElement> liveGridView = gridViewReference == null ? null : gridViewReference.get();
+                if (liveGridView == null) {
+                    return;
+                }
+                WeakReference<FilteredList<CardElement>> filteredListReference =
+                        GROUP_FILTERED_LISTS.get(group);
+                FilteredList<CardElement> liveFilteredList = filteredListReference == null
+                        ? null : filteredListReference.get();
+                int numItems = liveFilteredList != null
+                        ? liveFilteredList.size()
+                        : (group.getCardList() == null ? 0 : group.getCardList().size());
+                View.GridViewSizer.adjustGridViewHeight(liveGridView, numItems);
+            });
+        } catch (IllegalStateException toolkitNotInitialized) {
+            logger.debug("Skipped GridView height resync — JavaFX toolkit not running",
                     toolkitNotInitialized);
         }
     }

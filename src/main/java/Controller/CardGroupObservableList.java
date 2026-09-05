@@ -76,6 +76,11 @@ final class CardGroupObservableList extends ModifiableObservableListBase<CardEle
         // in-place cell-recycling update -- instead of a full detach/reattach cycle that
         // tears the whole GridView down and rebuilds every row and cell from scratch.
         backingList.add(index, element);
+        // The GridView's own cells stay in sync on their own (see above), but nothing else
+        // resizes the surrounding container to match the new count -- see
+        // CardGroupRegistry#resyncGridViewHeightForGroup's javadoc for why that can no longer
+        // be assumed to happen as a side effect of something else.
+        CardGroupRegistry.resyncGridViewHeightForGroup(group);
     }
 
     @Override
