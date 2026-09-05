@@ -75,6 +75,15 @@ import java.util.function.Supplier;
  * does not apply while released — a card that hasn't resolved yet still gets a full match
  * attempt every cycle, since throttling that case would make the scanner less effective exactly
  * when it's trying hardest to find a match.
+ *
+ * <p>A later pass narrowed that pause further: it used to apply blindly for the full
+ * {@link #MATCH_PAUSE_AFTER_LOCK_MILLIS} regardless of what was actually in frame, so swapping to
+ * a genuinely different card right after an add still waited out the rest of the pause before
+ * that new card got a real match attempt. {@link #handleDetectionEvent} now compares each cycle's
+ * candidates against {@link #lastLockedCandidates} (see {@link #looksLikeADifferentCard}) and
+ * breaks out of the pause immediately on a clean miss, rather than only ever on a timeout — the
+ * pause still exists to skip re-matching the same lingering card, just not at the cost of a
+ * different one waiting behind it.
  */
 public class CardScannerCoordinator {
 
@@ -101,7 +110,10 @@ public class CardScannerCoordinator {
      * plan doc's "gate matchCandidates behind the debounce state" tuning item. Applies whether
      * this is the detection that just locked the debouncer or a later resume tick reconfirming
      * the same card; never applies while released, since an unresolved card in frame still needs
-     * a full attempt every cycle. See {@link #matchResumeAtMillis} for how this is tracked.
+     * a full attempt every cycle. Also cut short — before this much time even elapses — the
+     * moment {@link #looksLikeADifferentCard} reports the candidates no longer match what's
+     * locked, so this is a ceiling on how long a truly lingering card gets skipped, not a fixed
+     * delay imposed on whatever comes next. See {@link #matchResumeAtMillis} for how it's tracked.
      */
     private static final long MATCH_PAUSE_AFTER_LOCK_MILLIS = 1000;
 
@@ -116,15 +128,17 @@ public class CardScannerCoordinator {
      * The sub-rectangle of each captured frame OCR is restricted to while "rapid scanning mode"
      * ({@link CardScannerPane#getRapidScanToggle()}) is on, as fractions (0 to 1) of the frame's
      * own width/height — see {@link PythonCardScannerBridge#setDetectionRoi} for why fractions
-     * rather than pixels. Positioned center-to-bottom-right rather than dead center: measured
-     * against a real scan, the print code sits at roughly x 0.50-0.69, y 0.59-0.68, and the
-     * center-left quadrant is where the light used for contrast tends to cause glare. This is a
-     * starting rectangle from one example, generously margined around that measurement, not a
-     * tuned final value — expect to adjust once the guide rectangle (not yet drawn on the preview
-     * — see {@link CardScannerPane}'s own javadoc) makes it easy to see what it actually covers
-     * while aligning a real card.
+     * rather than pixels. The original measurement, against a real scan, put the print code at
+     * roughly x 0.50-0.69, y 0.59-0.68, with the center-left quadrant ruled out as the spot where
+     * the light used for contrast tends to cause glare; that gave a starting rectangle of
+     * (0.40, 0.42, 0.55, 0.40). Real use with the guide rectangle ({@link
+     * CardScannerPane#showRapidScanRoi}) actually visible on screen showed that box was bigger
+     * than needed, so this removes the top third and left third of it — right and bottom edges
+     * unchanged, since those were already snug — leaving a smaller box that's still comfortably
+     * clear of the glare zone.
      */
-    private static final Rectangle2D RAPID_SCAN_ROI = new Rectangle2D(0.40, 0.42, 0.55, 0.40);
+    private static final Rectangle2D RAPID_SCAN_ROI = new Rectangle2D(
+            0.40 + 0.55 / 3.0, 0.42 + 0.40 / 3.0, 0.55 * 2.0 / 3.0, 0.40 * 2.0 / 3.0);
 
     /**
      * Which tabs the camera button is even clickable on. My Collection, Decks and Collections,
@@ -206,6 +220,21 @@ public class CardScannerCoordinator {
      * detection.
      */
     private long matchResumeAtMillis = 0;
+
+    /**
+     * The OCR candidate texts from whichever detection cycle most recently left {@link #debouncer}
+     * locked — i.e. whatever text was actually being read while the current (or just-ended) lock
+     * held. {@link #handleDetectionEvent} compares each new cycle's candidates against this during
+     * {@link #matchResumeAtMillis}'s pause window (see {@link #looksLikeADifferentCard}), so a
+     * genuinely different card showing up mid-pause gets a real match attempt immediately instead
+     * of waiting out the rest of the pause meant for the card it replaced. Updated every time a
+     * real match attempt leaves the debouncer locked, whether or not that particular cycle was
+     * itself add-eligible, so it tracks the most recent reading of the currently-locked card
+     * rather than a possibly-stale snapshot from the original lock. Starts empty; reset to empty
+     * in {@link #startCardScanner()} alongside {@link #debouncer} and {@link #matchResumeAtMillis},
+     * for the same reason those are reset fresh each session.
+     */
+    private List<String> lastLockedCandidates = List.of();
 
     /**
      * Which camera device {@link #startCardScanner()} opens, set via {@link #selectCamera(int)}
@@ -377,6 +406,7 @@ public class CardScannerCoordinator {
         sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
         debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
         matchResumeAtMillis = 0;
+        lastLockedCandidates = List.of();
 
         activeCardScannerBridge = new PythonCardScannerBridge(
                 sharedCardScannerPane::showPreviewFrame,
@@ -398,10 +428,13 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * Applies (or clears) {@link #RAPID_SCAN_ROI} on whichever bridge is currently running. A
-     * no-op if none is (e.g. the toggle was flipped before a camera ever started, or startup
-     * itself failed) — {@link #startCardScanner()} calls this again once a bridge does exist, so
-     * nothing is lost by the toggle's own listener silently doing nothing in the meantime.
+     * Applies (or clears) {@link #RAPID_SCAN_ROI} — both the guide rectangle on
+     * {@link #sharedCardScannerPane} and, if a bridge is currently running, the actual OCR crop.
+     * The rectangle is shown/hidden unconditionally (it makes sense to preview the guide box
+     * even before a camera starts), but the OCR-side call is skipped when no bridge exists yet
+     * (e.g. the toggle was flipped before a camera ever started, or startup itself failed) —
+     * {@link #startCardScanner()} calls this again once a bridge does exist, so nothing is lost
+     * by the toggle's own listener finding {@link #activeCardScannerBridge} null in the meantime.
      * <p>
      * Called from two places: {@link CardScannerPane#getRapidScanToggle()}'s own listener when
      * the person flips it, and once after every fresh {@link PythonCardScannerBridge} starts in
@@ -410,6 +443,12 @@ public class CardScannerCoordinator {
      * has to be told explicitly rather than assuming it already knows the toggle was left on.
      */
     private void applyRapidScanMode(boolean enabled) {
+        if (enabled) {
+            sharedCardScannerPane.showRapidScanRoi(RAPID_SCAN_ROI);
+        } else {
+            sharedCardScannerPane.hideRapidScanRoi();
+        }
+
         if (activeCardScannerBridge == null) {
             return;
         }
@@ -578,10 +617,14 @@ public class CardScannerCoordinator {
             return; // a stray event arrived after the session already ended; ignore it
         }
         try {
-            if (debouncer.isLocked() && System.currentTimeMillis() < matchResumeAtMillis) {
+            boolean withinPauseWindow = debouncer.isLocked() && System.currentTimeMillis() < matchResumeAtMillis;
+            if (withinPauseWindow && !looksLikeADifferentCard(recognizedCandidates)) {
                 feedDebouncerWithoutMatching(recognizedCandidates);
                 return;
             }
+            // Either past the pause window, never locked in the first place, or a genuinely
+            // different card just showed up mid-pause (see looksLikeADifferentCard) — any of
+            // those means this cycle gets a real match attempt rather than the cheap path above.
 
             Optional<CardTextMatcher.Resolution> resolution = CardTextMatcher.matchCandidates(recognizedCandidates);
             if (resolution.isEmpty()) {
@@ -600,9 +643,11 @@ public class CardScannerCoordinator {
                 // A real match attempt just ran and ended up locked, whether this is the
                 // detection that just locked it or a later resume tick reconfirming the same
                 // card — either way, the next MATCH_PAUSE_AFTER_LOCK_MILLIS worth of detections
-                // can skip full matching again. Left unset while released, so an unresolved card
-                // still gets a full attempt on every following cycle.
+                // can skip full matching again, unless looksLikeADifferentCard says otherwise
+                // first. Left unset while released, so an unresolved card still gets a full
+                // attempt on every following cycle.
                 matchResumeAtMillis = System.currentTimeMillis() + MATCH_PAUSE_AFTER_LOCK_MILLIS;
+                lastLockedCandidates = recognizedCandidates;
             }
             if (!addEligible) {
                 return; // still locked onto an earlier detection; this is a continuation, not a new add
@@ -629,15 +674,42 @@ public class CardScannerCoordinator {
     }
 
     /**
+     * Whether this cycle's OCR candidates share nothing at all with {@link #lastLockedCandidates}
+     * — the signal {@link #handleDetectionEvent} uses, during {@link #matchResumeAtMillis}'s
+     * pause window, to tell "a genuinely different card is now in frame" apart from "OCR is just
+     * reading the still-locked card a little differently this cycle." Deliberately conservative:
+     * any single shared candidate string at all counts as "probably still the same card", rather
+     * than requiring exact-list equality or comparing only the top candidate. OCR is noisy
+     * frame to frame even for a card that hasn't moved (see this scanner's own OCR-cycle timing
+     * elsewhere in this project), so exact-match would too easily misread that jitter as
+     * "different" and defeat the pause's whole purpose — a real print code, though, essentially
+     * never coincides between two actually-different cards, so a completely disjoint reading is a
+     * safe signal something changed. Even a wrong call here can't cause a duplicate add on its
+     * own: {@link ScanLockDebouncer#onConfidentDetection()} only ever returns add-eligible on the
+     * released-to-locked transition, so a false "different card" reading during a real lock just
+     * costs an extra {@link CardTextMatcher#matchCandidates} call, not an extra add.
+     *
+     * @param recognizedCandidates this cycle's OCR candidate lines, as passed to
+     *                             {@link #handleDetectionEvent}
+     */
+    private boolean looksLikeADifferentCard(List<String> recognizedCandidates) {
+        if (lastLockedCandidates.isEmpty() || recognizedCandidates == null || recognizedCandidates.isEmpty()) {
+            return false;
+        }
+        return recognizedCandidates.stream().noneMatch(lastLockedCandidates::contains);
+    }
+
+    /**
      * The cheap substitute for a full {@link CardTextMatcher#matchCandidates} call while
-     * {@link #handleDetectionEvent} is inside {@link #matchResumeAtMillis}'s pause window —
-     * feeds {@link #debouncer} the same confident/not-confident signal a real match attempt would
-     * have, using only whether OCR read anything at all this cycle. {@link ScanLockDebouncer}'s
-     * release timing is wall-clock-based, not cycle-count-based (see its own javadoc), so this
-     * keeps the lock/release behavior identical to running a full match every cycle — a genuine
-     * match attempt still happens as soon as the pause elapses, so nothing here can leave the
-     * debouncer locked forever on stale state. Never touches {@link #sharedCardScannerPane},
-     * {@link #activeCardCandidates}, or any insertion.
+     * {@link #handleDetectionEvent} is inside {@link #matchResumeAtMillis}'s pause window and
+     * {@link #looksLikeADifferentCard} says the same card is still the one being read — feeds
+     * {@link #debouncer} the same confident/not-confident signal a real match attempt would have,
+     * using only whether OCR read anything at all this cycle. {@link ScanLockDebouncer}'s release
+     * timing is wall-clock-based, not cycle-count-based (see its own javadoc), so this keeps the
+     * lock/release behavior identical to running a full match every cycle — a genuine match
+     * attempt still happens as soon as the pause elapses (or a different card is read), so
+     * nothing here can leave the debouncer locked forever on stale state. Never touches
+     * {@link #sharedCardScannerPane}, {@link #activeCardCandidates}, or any insertion.
      *
      * @param recognizedCandidates this cycle's OCR candidate lines, as passed to
      *                             {@link #handleDetectionEvent}

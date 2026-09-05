@@ -3,6 +3,7 @@ package View;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -11,6 +12,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.text.TextAlignment;
 
 import java.util.List;
@@ -80,9 +82,11 @@ import java.util.function.BiConsumer;
  * picker. Like every other control this class exposes, flipping it has no behavior of its own
  * here — {@code Controller.CardScannerCoordinator} reads the toggle's selected state and is the
  * one that actually tells the Python sidecar to restrict OCR to a sub-rectangle of each frame
- * (see {@code Model.CardScanner.PythonCardScannerBridge#setDetectionRoi}). This pane doesn't
- * currently draw the guide rectangle showing that sub-rectangle on the preview itself — that's
- * still to come as its own piece of work.
+ * (see {@code Model.CardScanner.PythonCardScannerBridge#setDetectionRoi}). {@link
+ * #showRapidScanRoi(Rectangle2D)}/{@link #hideRapidScanRoi()} draw (or hide) a guide rectangle
+ * over the live preview showing exactly that sub-rectangle, so the person has something to align
+ * a card against — see {@link #updateRapidScanRoiOverlay()} for how its position is kept correct
+ * under {@link #previewImageView}'s own preserve-ratio letterboxing.
  */
 public class CardScannerPane extends VBox {
 
@@ -94,6 +98,23 @@ public class CardScannerPane extends VBox {
     private final Label detectionFeedbackLabel;
     private final TilePane candidatesTilePane;
     private final ScrollPane candidatesScrollPane;
+
+    /**
+     * The fractions {@link #showRapidScanRoi(Rectangle2D)} was last called with, or null while
+     * hidden ({@link #hideRapidScanRoi()}, or before either has ever been called). Kept separate
+     * from {@link #rapidScanRoiOverlay} itself since the fractions need to survive
+     * {@link #resetPreview()} tearing the overlay Node down and {@link #showPreviewFrame(Image)}
+     * rebuilding it — the person's chosen mode shouldn't visually reset just because the
+     * underlying Node did.
+     */
+    private Rectangle2D rapidScanRoiFractions;
+
+    /**
+     * Lazily created and added to {@link #previewContainer} alongside {@link #previewImageView}
+     * (same lifecycle — see that field's own javadoc), rather than in the constructor, because it
+     * has nothing to be positioned against until a real frame (and so a real image size) exists.
+     */
+    private Rectangle rapidScanRoiOverlay;
 
     /**
      * Lazily created the first time {@link #showPreviewFrame(Image)} is called, and torn back
@@ -182,6 +203,17 @@ public class CardScannerPane extends VBox {
         // aspect ratio is known — see showPreviewFrame) decides this pane's actual size.
         previewContainer.setMinSize(0, 0);
         previewContainer.setPrefSize(0, 0);
+        // Registered once here, for this StackPane instance's whole life, rather than each time
+        // showPreviewFrame() lazily (re)creates previewImageView/rapidScanRoiOverlay — those get
+        // torn down and rebuilt every time this shared pane is reopened (see resetPreview()), but
+        // previewContainer itself never is, so listeners added there instead would pile up one
+        // more pair per reopen and never stop firing, the same shape of leak
+        // SelectionHighlightRegistry's own diagnostics were added to chase elsewhere in this
+        // codebase. updateRapidScanRoiOverlay() already no-ops safely before any frame exists.
+        previewContainer.widthProperty().addListener(
+                (observable, oldWidth, newWidth) -> updateRapidScanRoiOverlay());
+        previewContainer.heightProperty().addListener(
+                (observable, oldHeight, newHeight) -> updateRapidScanRoiOverlay());
 
         candidatesTilePane = buildCandidatesTilePane();
         candidatesScrollPane = buildCandidatesScrollPane(candidatesTilePane);
@@ -318,7 +350,8 @@ public class CardScannerPane extends VBox {
             previewImageView.setPreserveRatio(true);
             previewImageView.fitWidthProperty().bind(previewContainer.widthProperty());
             previewImageView.fitHeightProperty().bind(previewContainer.heightProperty());
-            previewContainer.getChildren().setAll(previewImageView);
+            rapidScanRoiOverlay = buildRapidScanRoiOverlay();
+            previewContainer.getChildren().setAll(previewImageView, rapidScanRoiOverlay);
         }
         if (frame != null && frame.getWidth() > 0 && frame.getHeight() > 0) {
             double aspectRatio = frame.getWidth() / frame.getHeight();
@@ -337,6 +370,94 @@ public class CardScannerPane extends VBox {
             }
         }
         previewImageView.setImage(frame);
+        updateRapidScanRoiOverlay();
+    }
+
+    /**
+     * Builds the guide rectangle {@link #showRapidScanRoi(Rectangle2D)} shows over the preview.
+     * Unmanaged, since {@link #previewContainer} is a {@code StackPane} that would otherwise try
+     * to center and fill-size it the way it does {@link #previewImageView} — this rectangle's
+     * position and size are instead computed explicitly, every frame, by
+     * {@link #updateRapidScanRoiOverlay()}. Mouse-transparent since it's a visual aid only, never
+     * a click target.
+     */
+    private Rectangle buildRapidScanRoiOverlay() {
+        Rectangle overlay = new Rectangle();
+        overlay.setManaged(false);
+        overlay.setMouseTransparent(true);
+        overlay.setVisible(false);
+        overlay.setStyle("-fx-fill: transparent; -fx-stroke: #cdfc04; -fx-stroke-width: 2; "
+                + "-fx-stroke-dash-array: 6 4;");
+        return overlay;
+    }
+
+    /**
+     * Shows a guide rectangle over the live preview at the given fractions (0 to 1) of the
+     * frame's own width/height — e.g. {@code (0.40, 0.42, 0.55, 0.40)} means a box starting 40%
+     * across and 42% down the frame, spanning 55% of its width and 40% of its height. Safe to
+     * call before any frame has arrived, or while the scanner isn't running at all; the
+     * rectangle simply stays hidden until {@link #showPreviewFrame(Image)} has something to
+     * position it against. This pane has no opinion on what the rectangle means or where its
+     * numbers come from — {@code Controller.CardScannerCoordinator} owns both, matching every
+     * other control this class exposes.
+     */
+    public void showRapidScanRoi(Rectangle2D roiFractions) {
+        rapidScanRoiFractions = roiFractions;
+        updateRapidScanRoiOverlay();
+    }
+
+    /**
+     * Hides the guide rectangle shown by {@link #showRapidScanRoi(Rectangle2D)}, if one currently
+     * is being shown.
+     */
+    public void hideRapidScanRoi() {
+        rapidScanRoiFractions = null;
+        updateRapidScanRoiOverlay();
+    }
+
+    /**
+     * Repositions {@link #rapidScanRoiOverlay} to match wherever {@link #rapidScanRoiFractions}
+     * actually falls on the currently displayed frame, or hides it if there's nothing to show yet
+     * (no frame decoded so far this session, or rapid scanning mode is off). {@link
+     * #previewImageView} is preserve-ratio-fit into {@link #previewContainer}'s own width/height
+     * (see {@link #showPreviewFrame(Image)}'s own javadoc on the {@code maxWidth} binding) —
+     * replicated here rather than assumed to always land edge-to-edge, since a preview column
+     * narrower than the frame's native aspect ratio still leaves it letterboxed even with that
+     * binding in place (the binding caps the column's width at the ideal aspect-correct value; it
+     * can't force the surrounding row to actually be that wide). Called on every frame (from
+     * {@link #showPreviewFrame(Image)}) and on every {@link #previewContainer} resize, so the
+     * guide box tracks both a live video feed and a resized window.
+     */
+    private void updateRapidScanRoiOverlay() {
+        if (rapidScanRoiFractions == null || previewImageView == null
+                || previewImageView.getImage() == null) {
+            if (rapidScanRoiOverlay != null) {
+                rapidScanRoiOverlay.setVisible(false);
+            }
+            return;
+        }
+
+        Image image = previewImageView.getImage();
+        double imageWidth = image.getWidth();
+        double imageHeight = image.getHeight();
+        double containerWidth = previewContainer.getWidth();
+        double containerHeight = previewContainer.getHeight();
+        if (imageWidth <= 0 || imageHeight <= 0 || containerWidth <= 0 || containerHeight <= 0) {
+            rapidScanRoiOverlay.setVisible(false);
+            return;
+        }
+
+        double scale = Math.min(containerWidth / imageWidth, containerHeight / imageHeight);
+        double renderedWidth = imageWidth * scale;
+        double renderedHeight = imageHeight * scale;
+        double offsetX = (containerWidth - renderedWidth) / 2.0;
+        double offsetY = (containerHeight - renderedHeight) / 2.0;
+
+        rapidScanRoiOverlay.setX(offsetX + rapidScanRoiFractions.getMinX() * renderedWidth);
+        rapidScanRoiOverlay.setY(offsetY + rapidScanRoiFractions.getMinY() * renderedHeight);
+        rapidScanRoiOverlay.setWidth(rapidScanRoiFractions.getWidth() * renderedWidth);
+        rapidScanRoiOverlay.setHeight(rapidScanRoiFractions.getHeight() * renderedHeight);
+        rapidScanRoiOverlay.setVisible(true);
     }
 
     /**
@@ -346,14 +467,20 @@ public class CardScannerPane extends VBox {
      * {@link #previewContainer}'s {@code maxWidth} back to unbounded, so the status label goes
      * back to filling the full row width until the next session's first frame re-establishes an
      * aspect ratio to match, and clears any printCode candidates from a previous session (see
-     * {@link #clearPrintCodeCandidates()}). Has no effect on the label's text beyond restoring it
-     * to being visible again — callers that want a specific message showing (e.g. "Starting
-     * camera…") should call {@link #setPreviewStatusText(String)} afterward.
+     * {@link #clearPrintCodeCandidates()}). {@link #rapidScanRoiOverlay} is torn down along with
+     * {@link #previewImageView} (there is nothing left to draw it on), but
+     * {@link #rapidScanRoiFractions} deliberately is not cleared, so a mode the person had turned
+     * on stays on, visually, across a reset — it reappears as soon as the next session's first
+     * frame arrives, in step with {@code CardScannerCoordinator} re-applying the same mode to a
+     * freshly started sidecar. Has no effect on the label's text beyond restoring it to being
+     * visible again — callers that want a specific message showing (e.g. "Starting camera…")
+     * should call {@link #setPreviewStatusText(String)} afterward.
      */
     public void resetPreview() {
         if (previewImageView != null) {
             previewContainer.getChildren().setAll(previewStatusLabel);
             previewImageView = null;
+            rapidScanRoiOverlay = null;
         }
         previewContainer.maxWidthProperty().unbind();
         previewContainer.setMaxWidth(Region.USE_COMPUTED_SIZE);
