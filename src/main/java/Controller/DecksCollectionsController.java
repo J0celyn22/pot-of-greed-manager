@@ -847,6 +847,16 @@ public class DecksCollectionsController {
      * Restores a previously captured [0..1] scroll position on the Decks tree.
      * Must be called from the FX thread after the new tree has been laid out.
      *
+     * <p>{@code displayDecksAndCollections()} replaces {@code decksAndCollectionsTreeView} with a
+     * brand-new {@link javafx.scene.control.TreeView} object, whose internal {@code VirtualFlow}
+     * node — what {@link #getDecksTreeScrollPosition} and this method both look up via {@code
+     * lookupAll(".virtual-flow")} — doesn't exist until the control's skin has actually been
+     * created and laid out at least once. A single deferred {@code Platform.runLater} pulse
+     * (what the caller uses to sequence this after the rebuild) is not a reliable guarantee that
+     * has happened yet for a control that was just constructed. Forcing it here with {@code
+     * applyCss()}/{@code layout()} makes the lookup reliable instead of silently finding nothing
+     * and no-op'ing — which otherwise means the view starts back at the top on every rebuild.
+     *
      * @param position the [0..1] scroll value to restore; values below 0 are ignored
      */
     public void restoreDecksTreeScrollPosition(double position) {
@@ -854,6 +864,8 @@ public class DecksCollectionsController {
             return;
         }
         try {
+            decksAndCollectionsTreeView.applyCss();
+            decksAndCollectionsTreeView.layout();
             for (Node node : decksAndCollectionsTreeView.lookupAll(".virtual-flow")) {
                 if (node instanceof javafx.scene.control.skin.VirtualFlow) {
                     ((javafx.scene.control.skin.VirtualFlow<?>) node).setPosition(position);
