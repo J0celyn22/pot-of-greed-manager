@@ -104,6 +104,18 @@ MAX_CAMERAS_TO_PROBE = 5
 # is actually running against real hardware.
 TARGET_PREVIEW_FPS = 12
 
+# Capture resolution requested from the camera at startup, in main(). Left unrequested before,
+# capture ran at whatever resolution the camera/backend defaulted to, which on some hardware is
+# far higher than a card scanner needs — every extra pixel costs more JPEG-encode time in
+# stream_preview_frames() and more OCR time in run_detection_loop(), on every single frame/cycle.
+# VideoCapture.set() is itself best-effort, same caveat as CAP_PROP_BUFFERSIZE below: a camera
+# that can't produce this exact size negotiates its own closest match rather than failing.
+# Starting point, not tuned against real hardware — high enough that print-code text stays
+# legible to OCR after rapid-scan mode's own crop, low enough to meaningfully bound worst-case
+# per-frame cost on a camera that would otherwise default much higher.
+CAPTURE_FRAME_WIDTH = 1280
+CAPTURE_FRAME_HEIGHT = 720
+
 # JPEG quality (0-100) for preview frames. Preview only needs to look reasonable on screen, not
 # be detection-grade, so this favors smaller/faster frames over maximum fidelity.
 JPEG_QUALITY = 70
@@ -139,6 +151,18 @@ OCR_CONFIDENCE_THRESHOLD = 0.6
 # Caps how many recognized lines get sent per detection cycle, so a frame full of flavor-text
 # noise doesn't turn into an oversized "candidates" array Java has to try matching one by one.
 MAX_DETECTION_CANDIDATES = 5
+
+# Caps how many CPU threads onnxruntime (the inference engine behind RapidOCR here) is allowed
+# to use for a single OCR call. RapidOCR's own default leaves this unset (-1), which onnxruntime
+# interprets as "one thread per physical core," each one spinning (busy-waiting, not sleeping)
+# between operators by default rather than parking — and since run_detection_loop() runs
+# continuously with no rate cap of its own, an unbounded pool competes for CPU with
+# run_capture_loop() and stream_preview_frames() (and the JVM on the Java side of this pipe) on
+# every single OCR cycle, not just occasionally. Leaving at least one core of headroom keeps
+# those other threads from being squeezed out by OCR specifically. Not a tuned value — a
+# starting point that scales down gracefully on a low-core machine and doesn't hand out more
+# threads than a model this small benefits from on a many-core one.
+OCR_MAX_THREADS = max(1, min(4, (os.cpu_count() or 4) - 1))
 
 # Constructed once, lazily, by get_ocr_engine() below and reused for the process's whole life —
 # RapidOCR() loads its models on construction (auto-downloaded to the package directory on the
@@ -209,12 +233,19 @@ def get_ocr_engine():
     RapidOCR supports dedicated language packs for those (Rec.lang_type), but wiring one up needs
     a real decision about which non-Latin languages actually matter for this collection, which is
     a Unit 7-style follow-up rather than a default to guess at here.
+
+    Also caps onnxruntime's own thread pool at OCR_MAX_THREADS — see that constant's own comment
+    for why an unbounded pool competes with the capture and preview-send threads (and the JVM)
+    rather than just using otherwise-idle cores.
     """
     global ocr_engine, ocr_engine_failed
     if ocr_engine is not None or ocr_engine_failed:
         return ocr_engine
     try:
-        ocr_engine = RapidOCR()
+        ocr_engine = RapidOCR(params={
+            "EngineConfig.onnxruntime.intra_op_num_threads": OCR_MAX_THREADS,
+            "EngineConfig.onnxruntime.inter_op_num_threads": OCR_MAX_THREADS,
+        })
         log("OCR engine loaded.")
     except Exception as ocr_load_error:  # noqa: BLE001 - any failure here should degrade, not crash
         ocr_engine_failed = True
@@ -551,6 +582,12 @@ def main():
         })
         log("Failed to open the webcam; exiting.")
         return
+
+    # Best-effort — see CAPTURE_FRAME_WIDTH/HEIGHT's own comment for why this is requested at
+    # all rather than accepting the camera's own default. Set before CAP_PROP_BUFFERSIZE below
+    # simply to keep the two capture.set() calls that configure the camera itself together.
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, CAPTURE_FRAME_WIDTH)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, CAPTURE_FRAME_HEIGHT)
 
     # Best-effort secondary defense against backend-side frame buffering, alongside
     # run_capture_loop() (started below) actually keeping read() calls as fast as the hardware

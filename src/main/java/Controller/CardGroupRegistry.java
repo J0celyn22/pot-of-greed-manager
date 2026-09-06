@@ -66,6 +66,15 @@ public final class CardGroupRegistry {
     public static final HashMap<Deck, Map<String, CardsGroup>>
             DECK_SECTION_GROUPS = new HashMap<>();
     /**
+     * Groups with a {@link #resyncGridViewHeightForGroup} call already queued via
+     * {@link Platform#runLater} but not yet run. Backed by a weak set so a group that stops
+     * being referenced elsewhere while a resync is pending doesn't leak. Every add site
+     * (all reached from the JavaFX Application Thread, same as {@link #dropHandledByCell}
+     * below) only ever adds/removes its own group, so no further synchronization is needed.
+     */
+    private static final Set<CardsGroup> PENDING_HEIGHT_RESYNC =
+            Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /**
      * Tracks the single currently-registered section-visibility {@link ListChangeListener} for
      * each group's observable list, so {@link #setSectionVisibilityListener} can remove the
      * previous one before registering a new one instead of accumulating.
@@ -784,6 +793,12 @@ public final class CardGroupRegistry {
                     toolkitNotInitialized);
         }
     }
+    /**
+     * Guards {@link #scheduleWidthTriggeredHeightResync()} so it schedules at most one sweep per
+     * pulse, no matter how many {@code CardTreeCell} instances' width listeners fire in that
+     * pulse.
+     */
+    private static volatile boolean widthTriggeredResyncScheduled = false;
 
     /**
      * Recomputes and applies the live GridView's preferred height for {@code group}, if one is
@@ -818,11 +833,17 @@ public final class CardGroupRegistry {
      * @param group the group whose live GridView (if any) should be resized
      */
     static void resyncGridViewHeightForGroup(CardsGroup group) {
-        if (group == null) {
+        if (group == null || !PENDING_HEIGHT_RESYNC.add(group)) {
+            // Either nothing to resize, or a resync for this exact group is already queued for
+            // the next pulse -- e.g. a burst of scanner adds landing on the same group within one
+            // pulse. Reading the group's card list / FilteredList happens inside the deferred
+            // callback below, not here, so the single call that does run still reflects every
+            // mutation that happened before it fires, not just the one that first scheduled it.
             return;
         }
         try {
             Platform.runLater(() -> {
+                PENDING_HEIGHT_RESYNC.remove(group);
                 WeakReference<GridView<CardElement>> gridViewReference = GROUP_GRID_VIEWS.get(group);
                 GridView<CardElement> liveGridView = gridViewReference == null ? null : gridViewReference.get();
                 if (liveGridView == null) {
@@ -838,7 +859,61 @@ public final class CardGroupRegistry {
                 View.GridViewSizer.adjustGridViewHeight(liveGridView, numItems);
             });
         } catch (IllegalStateException toolkitNotInitialized) {
+            PENDING_HEIGHT_RESYNC.remove(group);
             logger.debug("Skipped GridView height resync — JavaFX toolkit not running",
+                    toolkitNotInitialized);
+        }
+    }
+
+    /**
+     * Recomputes every currently-live {@link GridView}'s preferred height in one pass, deferred
+     * to the next JavaFX pulse and deduplicated within it.
+     *
+     * <p>{@code CardTreeCell} attaches a width-change listener per realized cell on two
+     * properties shared by the whole tree — the zoom-level {@code cardWidthProperty} and the
+     * tree's own {@code widthProperty()} — since either one changing can change how many columns
+     * fit and therefore every currently-rendered group's row count. Previously each cell's
+     * listener independently called {@link Platform#runLater} and recomputed just its own group,
+     * so one shared-property change fired one {@code runLater} dispatch (plus its own
+     * {@link #GROUP_GRID_VIEWS} / {@link #GROUP_FILTERED_LISTS} lookups) per currently-realized
+     * cell. Since every live group needs revisiting anyway when the shared width actually
+     * changes, doing it as one sweep over {@link #GROUP_GRID_VIEWS} — mirroring
+     * {@link #refreshAllGridViews()}'s iteration, but calling the cheap
+     * {@link View.GridViewSizer#adjustGridViewHeight} rather than that method's full
+     * empty-list/restore teardown — replaces that per-cell fan-out with one dispatch and one pass
+     * regardless of how many cells are currently realized.
+     *
+     * <p>Every {@code CardTreeCell} width listener should call this instead of recomputing its
+     * own group directly.
+     */
+    public static void scheduleWidthTriggeredHeightResync() {
+        if (widthTriggeredResyncScheduled) {
+            return;
+        }
+        widthTriggeredResyncScheduled = true;
+        try {
+            Platform.runLater(() -> {
+                widthTriggeredResyncScheduled = false;
+                for (Map.Entry<CardsGroup, WeakReference<GridView<CardElement>>> entry
+                        : GROUP_GRID_VIEWS.entrySet()) {
+                    GridView<CardElement> grid = entry.getValue().get();
+                    if (grid == null) {
+                        continue;
+                    }
+                    CardsGroup group = entry.getKey();
+                    WeakReference<FilteredList<CardElement>> filteredListReference =
+                            GROUP_FILTERED_LISTS.get(group);
+                    FilteredList<CardElement> filteredList = filteredListReference == null
+                            ? null : filteredListReference.get();
+                    int numItems = filteredList != null
+                            ? filteredList.size()
+                            : (group.getCardList() == null ? 0 : group.getCardList().size());
+                    View.GridViewSizer.adjustGridViewHeight(grid, numItems);
+                }
+            });
+        } catch (IllegalStateException toolkitNotInitialized) {
+            widthTriggeredResyncScheduled = false;
+            logger.debug("Skipped width-triggered GridView height resync — JavaFX toolkit not running",
                     toolkitNotInitialized);
         }
     }

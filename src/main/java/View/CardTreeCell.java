@@ -1914,21 +1914,15 @@ public class CardTreeCell extends TreeCell<String> {
         if (attachedTreeWidthWeakListener != null) {
             getTreeView().widthProperty().removeListener(attachedTreeWidthWeakListener);
         }
-        // Unit 10 diagnostic instrumentation (camera-scanner real-world tuning pass): logs every
-        // time one of these fires, so a re-adjustment triggered by a width change after an add
-        // (e.g. a scrollbar toggling as this group's row count crosses a boundary) shows up
-        // distinctly from the initial, deliberate calls above. Temporary — remove alongside the
-        // other [PERF] instrumentation once the post-add lag's source is confirmed.
-        cardWidthRebuildListener = (obs, oldVal, newVal) -> {
-            logger.info("[PERF] cardWidthRebuildListener fired for group '{}': {} -> {}",
-                    displayName, oldVal, newVal);
-            Platform.runLater(() -> adjustGridViewHeight(group));
-        };
-        treeWidthRebuildListener = (obs, oldVal, newVal) -> {
-            logger.info("[PERF] treeWidthRebuildListener fired for group '{}': {} -> {}",
-                    displayName, oldVal, newVal);
-            Platform.runLater(() -> adjustGridViewHeight(group));
-        };
+        // Either property changing can change how many columns fit and therefore every
+        // currently-rendered group's row count, not just this cell's own group — so both
+        // listeners route through the shared, single-flight sweep in CardGroupRegistry instead
+        // of each independently scheduling its own Platform.runLater and recomputing just its
+        // own group. See CardGroupRegistry#scheduleWidthTriggeredHeightResync for why that
+        // collapses what used to be one dispatch per currently-realized cell into one dispatch
+        // (and one pass over every live group) per pulse.
+        cardWidthRebuildListener = (obs, oldVal, newVal) -> CardGroupRegistry.scheduleWidthTriggeredHeightResync();
+        treeWidthRebuildListener = (obs, oldVal, newVal) -> CardGroupRegistry.scheduleWidthTriggeredHeightResync();
         attachedCardWidthWeakListener = new javafx.beans.value.WeakChangeListener<>(cardWidthRebuildListener);
         attachedTreeWidthWeakListener = new javafx.beans.value.WeakChangeListener<>(treeWidthRebuildListener);
         cardWidthProperty.addListener(attachedCardWidthWeakListener);
