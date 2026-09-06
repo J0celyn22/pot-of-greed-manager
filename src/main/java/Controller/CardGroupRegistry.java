@@ -3,6 +3,7 @@ package Controller;
 import Model.CardsLists.*;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import org.controlsfx.control.GridView;
@@ -64,6 +65,29 @@ public final class CardGroupRegistry {
      */
     public static final HashMap<Deck, Map<String, CardsGroup>>
             DECK_SECTION_GROUPS = new HashMap<>();
+    /**
+     * Tracks the single currently-registered section-visibility {@link ListChangeListener} for
+     * each group's observable list, so {@link #setSectionVisibilityListener} can remove the
+     * previous one before registering a new one instead of accumulating.
+     *
+     * <p>{@code DecksCollectionsController}'s tree-item builders ({@code createDeckTreeItem},
+     * {@code createThemeCollectionTreeItem}) each wire a small listener onto a section's
+     * observable list, to add/remove that section's {@code DataTreeItem} as its list becomes
+     * non-empty/empty. Every {@code displayDecksAndCollections()} call reconstructs that
+     * DataTreeItem fresh, closing a new listener over it — but the observable list underneath is
+     * the same persistent, {@code getOrCreate}-cached one every time (see
+     * {@link #getOrCreateDeckSectionGroup}, {@link #getOrCreateCollectionCardsGroup},
+     * {@link #getOrCreateCollectionExceptionsGroup}). Registering directly via
+     * {@code observableList.addListener(...)}, with nothing ever removing the previous rebuild's
+     * listener, left one more permanently-registered listener on the same list after every full
+     * rebuild — each one closing over an increasingly stale, orphaned {@code DataTreeItem} from a
+     * tree that no longer exists. Since a Deck-section edit currently always triggers a full
+     * rebuild (see {@code DecksCollectionsController#refreshDecksAndCollectionsContentForAffectedOwners}'s
+     * Deck-owner fallback), this could accumulate on literally every edit to any deck, for the
+     * life of the session — with no way to clear it short of restarting the app.
+     */
+    private static final java.util.WeakHashMap<CardsGroup, javafx.collections.ListChangeListener<CardElement>>
+            GROUP_VISIBILITY_LISTENERS = new java.util.WeakHashMap<>();
 
     // ── Deck-section registry (strong map — Deck lifetime equals model lifetime) ──
     /**
@@ -162,6 +186,33 @@ public final class CardGroupRegistry {
             }
             return new CardGroupObservableList(backing, targetGroup);
         });
+    }
+
+    /**
+     * Registers {@code listener} as the section-visibility listener for {@code group}'s
+     * observable list, first removing whatever listener was previously registered this way for
+     * the same group. See {@link #GROUP_VISIBILITY_LISTENERS}'s javadoc for why this replaces
+     * rather than accumulates.
+     *
+     * @param group          the group {@code listener} is being wired for
+     * @param observableList {@code group}'s live observable list — normally the result of
+     *                       {@link #observableListFor(CardsGroup)}
+     * @param listener       the new visibility listener to register
+     */
+    public static void setSectionVisibilityListener(
+            CardsGroup group,
+            ObservableList<CardElement> observableList,
+            javafx.collections.ListChangeListener<CardElement> listener) {
+        if (group == null || observableList == null || listener == null) {
+            return;
+        }
+        javafx.collections.ListChangeListener<CardElement> previous =
+                GROUP_VISIBILITY_LISTENERS.get(group);
+        if (previous != null) {
+            observableList.removeListener(previous);
+        }
+        observableList.addListener(listener);
+        GROUP_VISIBILITY_LISTENERS.put(group, listener);
     }
 
     /**
@@ -694,17 +745,6 @@ public final class CardGroupRegistry {
 
         try {
             liveGridView.setItems(FXCollections.observableArrayList());
-            // setItems() alone only schedules a layout pass for the next pulse -- it doesn't run
-            // one. Since reattachGridViewForGroup's own setItems() call is deferred to that same
-            // next pulse (via Platform.runLater, to let the mutation's change notification settle
-            // first -- see its javadoc), the empty state could otherwise be superseded by the
-            // real list before JavaFX ever actually lays it out. That would make this whole
-            // detach/reattach dance two property writes coalesced into one layout pass -- not the
-            // clean-slate reset it's meant to force. Forcing a synchronous layout here, through
-            // applyCss()+layout() rather than waiting for the automatic pulse, makes GridViewSkin
-            // actually process (and settle on) zero rows before anything else happens.
-            liveGridView.applyCss();
-            liveGridView.layout();
         } catch (Exception exception) {
             logger.warn("detachGridViewForGroup: temporary empty-items swap failed for group '{}'",
                     group.getName(), exception);
@@ -725,10 +765,7 @@ public final class CardGroupRegistry {
      * <p>Also resyncs the GridView's own preferred height to the (already up to date)
      * {@code FilteredList} size it's being reattached to — see {@link
      * #resyncGridViewHeightForGroup} for why that resync can no longer be assumed to happen as a
-     * side effect of something else. Forces a synchronous layout pass afterward too (see {@link
-     * #detachGridViewForGroup}'s matching note) so the final, real-item-count state is fully
-     * settled by the time this method returns, rather than left pending for whatever the next
-     * organic pulse happens to be.
+     * side effect of something else.
      *
      * <p>No-ops silently when {@code detachment} is {@code null} (nothing was detached) or the
      * JavaFX toolkit isn't running, e.g. in this project's own unit tests.
@@ -741,8 +778,6 @@ public final class CardGroupRegistry {
             Platform.runLater(() -> {
                 detachment.gridView.setItems(detachment.filteredList);
                 View.GridViewSizer.adjustGridViewHeight(detachment.gridView, detachment.filteredList.size());
-                detachment.gridView.applyCss();
-                detachment.gridView.layout();
             });
         } catch (IllegalStateException toolkitNotInitialized) {
             logger.debug("Skipped GridView reattachment — JavaFX toolkit not running",

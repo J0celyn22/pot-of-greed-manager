@@ -897,7 +897,7 @@ public class DecksCollectionsController {
 
                     javafx.collections.ObservableList<CardElement> observableList =
                             CardGroupRegistry.observableListFor(sectionGroup);
-                    observableList.addListener(
+                    CardGroupRegistry.setSectionVisibilityListener(sectionGroup, observableList,
                             (javafx.collections.ListChangeListener<CardElement>) change ->
                                     Platform.runLater(() -> {
                                         boolean hasCards = !observableList.isEmpty();
@@ -955,7 +955,7 @@ public class DecksCollectionsController {
 
             javafx.collections.ObservableList<CardElement> cardsObservable =
                     CardGroupRegistry.observableListFor(cardsGroup);
-            cardsObservable.addListener(
+            CardGroupRegistry.setSectionVisibilityListener(cardsGroup, cardsObservable,
                     (javafx.collections.ListChangeListener<CardElement>) change ->
                             Platform.runLater(() -> {
                                 boolean hasCards = !cardsObservable.isEmpty();
@@ -1038,7 +1038,7 @@ public class DecksCollectionsController {
 
                 javafx.collections.ObservableList<CardElement> exceptionsObservable =
                         CardGroupRegistry.observableListFor(exceptionsGroup);
-                exceptionsObservable.addListener(
+                CardGroupRegistry.setSectionVisibilityListener(exceptionsGroup, exceptionsObservable,
                         (javafx.collections.ListChangeListener<CardElement>) change ->
                                 Platform.runLater(() -> {
                                     boolean hasExceptions = !exceptionsObservable.isEmpty();

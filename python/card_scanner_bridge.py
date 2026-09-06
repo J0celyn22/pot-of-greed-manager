@@ -4,14 +4,26 @@ Unit 4 of the camera card-scanner feature (see docs/camera-scanner-plan.md) prov
 Python-to-Java live video path end-to-end with a "dumb" feed only. Unit 6 adds the actual
 detection step, and a later pass decoupled it from the capture loop: OCR now runs on its own
 dedicated thread, always working on the most recently captured frame rather than a fixed-cadence
-subset of frames, so a slow OCR cycle can never stall preview capture — see run_detection_loop()
-and stream_preview_frames() for how the two threads hand frames off to each other. Whatever text
-is read with confidence above OCR_CONFIDENCE_THRESHOLD is pushed to Java as a "detection" event.
-This script still only reports raw recognized text — resolving that text into an actual Card,
+subset of frames, so a slow OCR cycle can never stall preview capture. Whatever text is read
+with confidence above OCR_CONFIDENCE_THRESHOLD is pushed to Java as a "detection" event. This
+script still only reports raw recognized text — resolving that text into an actual Card,
 deciding whether it's confident enough to add, and the add/lock/release debounce logic all live
 on the Java side (see Controller.CardScannerCoordinator and Model.CardScanner.
 ScanLockDebouncer) so this stays a thin, replaceable OCR sensor rather than growing its own copy
 of the app's card-matching logic.
+
+A further pass split capture itself out from preview-sending, into three threads that hand
+frames off to each other rather than two: stream_preview_frames() used to call
+VideoCapture.read() directly, throttled to TARGET_PREVIEW_FPS by sleeping between reads. Any
+capture backend that doesn't discard frames it hasn't been asked for yet (not all do, despite
+the CAP_PROP_BUFFERSIZE hint set in main()) turns that sleep into a growing backlog of stale
+frames, since the next read() only advances one buffered frame at a time rather than jumping
+straight to whatever the camera is showing right now — observed in practice as preview latency
+present from the very first frame, collapsing the effective preview frame rate within seconds.
+run_capture_loop() now owns every call to VideoCapture.read(), running flat-out on its own
+thread with nothing else interleaved, and stream_preview_frames()/run_detection_loop() both just
+read whatever it most recently published — see run_capture_loop()'s own docstring for the full
+rationale.
 
 Protocol: unlike python/cardmarket_bridge.py, which is strictly request-in / response-out, this
 script's stdout is an ASYNC EVENT STREAM — one JSON object per line, pushed by this process on
@@ -27,9 +39,11 @@ cycle" as its own event, not infer it from a gap between frame events.
 Java's write side (stdin here) stays request-shaped, but one-way — no response line is paired
 with a command:
   {"action": "shutdown"}
-Because the main thread's time is spent in the camera-capture loop, not in a blocking read on
+Because the main thread's time is spent in the preview-send loop, not in a blocking read on
 stdin, a dedicated background thread listens for stdin commands throughout this process's life;
-it does not read every camera frame itself (see listen_for_commands()/main() below).
+it does not read every camera frame itself (see listen_for_commands()/main() below). The
+preview-send loop itself no longer touches the camera at all — see run_capture_loop() — so it
+can never be blocked waiting on VideoCapture.read() either.
 
 Which camera to open is set once at startup via a `--camera-index N` argument (default 0), not a
 command this long-lived process listens for — Unit 10 added a "choose camera" button on the Java
@@ -100,6 +114,22 @@ JPEG_QUALITY = 70
 # cycles.
 DETECTION_POLL_INTERVAL_SECONDS = 0.01
 
+# Same idea as DETECTION_POLL_INTERVAL_SECONDS, but for stream_preview_frames()'s own poll of
+# the shared latest-frame slot when nothing newer than the last frame it sent has arrived yet.
+PREVIEW_POLL_INTERVAL_SECONDS = 0.005
+
+# How long run_capture_loop() waits after a failed VideoCapture.read() before retrying. This
+# loop otherwise paces itself against nothing but the camera/backend's own speed (see its own
+# docstring for why), so this exists purely to avoid spinning a full CPU core re-attempting
+# reads if the webcam disconnects outright.
+FAILED_READ_RETRY_INTERVAL_SECONDS = 0.1
+
+# How long main() waits for run_capture_loop()'s thread to notice shutdown_event and exit on
+# its own before releasing the camera anyway. Generous relative to a single read() call under
+# normal conditions, not a tuned value — see run_capture_loop()'s own docstring for what happens
+# if this elapses while that thread is still blocked inside read().
+CAPTURE_THREAD_JOIN_TIMEOUT_SECONDS = 2.0
+
 # Minimum OCR confidence (RapidOCR's own per-line score, 0-1) for a recognized text line to be
 # forwarded to Java at all. Starting value, not tuned against any real scan yet — see
 # Model.Database.CardNameIndex's own javadoc for the matching threshold on the Java side
@@ -119,13 +149,14 @@ MAX_DETECTION_CANDIDATES = 5
 ocr_engine = None
 ocr_engine_failed = False
 
-# The most recently captured frame, handed off from stream_preview_frames() (the capture thread)
-# to run_detection_loop() (the detection thread) without a queue: the detection thread always
-# works on whatever is newest here, never a backlog, since a card held up to the camera is best
-# served by the freshest frame available rather than catching up on stale ones once OCR falls
-# behind. latest_frame_id increments on every capture so the detection thread can tell whether a
-# new frame has arrived since its last OCR cycle. Both fields are only ever read or written
-# together, under latest_frame_lock.
+# The most recently captured frame, handed off from run_capture_loop() (the dedicated capture
+# thread) to both stream_preview_frames() (the preview-send thread) and run_detection_loop()
+# (the detection thread) without a queue: both readers always work on whatever is newest here,
+# never a backlog, since a card held up to the camera is best served by the freshest frame
+# available rather than catching up on stale ones once encoding or OCR falls behind.
+# latest_frame_id increments on every capture so a reader can tell whether a new frame has
+# arrived since the last one it processed. Both fields are only ever read or written together,
+# under latest_frame_lock.
 latest_frame = None
 latest_frame_id = 0
 latest_frame_lock = threading.Lock()
@@ -407,30 +438,82 @@ def listen_for_commands():
     shutdown_event.set()
 
 
-def stream_preview_frames(capture):
-    """Reads frames from the already-opened capture and sends each as a throttled JSON "frame"
-    event, until shutdown_event is set. A per-frame failed read is reported as a non-fatal
-    "error" event and skipped, rather than treated as a reason to stop the whole stream — a
-    single dropped frame (camera momentarily busy, a driver hiccup) shouldn't end the session.
+def run_capture_loop(capture):
+    """Runs for the sidecar's whole life on its own thread: repeatedly calls
+    VideoCapture.read() on the already-opened capture as fast as the camera and its backend
+    will allow, with no throttling and no other work (no encoding, no sending, no OCR)
+    interleaved, and publishes each successfully read frame to the shared latest_frame slot
+    (under latest_frame_lock) for stream_preview_frames() and run_detection_loop() to pick up,
+    each on its own thread.
 
-    Every successfully captured frame is also published to the shared latest_frame slot (under
-    latest_frame_lock) for run_detection_loop() to pick up on its own thread. This loop never
-    runs OCR itself and never blocks waiting for the detection thread — a slow OCR cycle can only
-    ever affect how often detection results arrive, not this preview loop's own frame rate.
+    This exists as its own thread, separate from stream_preview_frames(), because a single loop
+    that reads a frame, then encodes/sends/sleeps to hit TARGET_PREVIEW_FPS, then reads again,
+    calls read() slower than the camera actually produces frames whenever the encode/send/sleep
+    side takes any real time at all — and not every VideoCapture backend discards frames it
+    couldn't hand out yet in the meantime (see the CAP_PROP_BUFFERSIZE hint set in main(), which
+    is best-effort and not honored by every backend). When a backend doesn't discard them, read()
+    starts handing back whatever it already had buffered rather than the actual newest frame, and
+    that backlog compounds every cycle this loop doesn't call read() again fast enough — observed
+    in practice as preview latency present from the very first frame, then the effective preview
+    frame rate collapsing well below TARGET_PREVIEW_FPS within seconds. Calling read() in its own
+    thread that does nothing else keeps the gap between two read() calls as small as the hardware
+    allows regardless of how slow encoding, sending, or OCR are running, so nothing downstream of
+    this thread can ever cause that backlog to build.
+
+    A per-frame failed read is reported as a non-fatal "error" event and this thread sleeps
+    briefly (see FAILED_READ_RETRY_INTERVAL_SECONDS) before retrying, rather than treated as a
+    reason to stop — a single dropped frame (camera momentarily busy, a driver hiccup) shouldn't
+    end the session, the same tolerance this loop's logic had before it was its own thread.
+
+    Note that main()'s capture.release() runs on a different thread than this one (after joining
+    it — see main()) once shutdown_event is set; if this thread is still blocked inside a
+    single read() call when that join times out, release() could run concurrently with it. That
+    risk is accepted rather than solved here, the same "best-effort, not a startup blocker" spirit
+    as the CAP_PROP_BUFFERSIZE hint above — there is no cross-platform way to forcibly interrupt
+    a blocked VideoCapture.read() call, and the process is exiting either way.
     """
     global latest_frame, latest_frame_id
-    frame_interval_seconds = 1.0 / TARGET_PREVIEW_FPS
 
     while not shutdown_event.is_set():
-        frame_start_time = time.time()
-
         frame_read_ok, frame = capture.read()
         if not frame_read_ok:
             send_response({"type": "error", "message": "Failed to read a frame from the webcam."})
-            time.sleep(frame_interval_seconds)
+            time.sleep(FAILED_READ_RETRY_INTERVAL_SECONDS)
             continue
 
-        encode_ok, jpeg_bytes = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+        with latest_frame_lock:
+            latest_frame = frame
+            latest_frame_id += 1
+
+
+def stream_preview_frames():
+    """Sends each genuinely new frame published to the shared latest_frame slot (by
+    run_capture_loop(), on its own thread — see that function's own docstring) as a throttled
+    JSON "frame" event, until shutdown_event is set.
+
+    This loop never calls VideoCapture.read() itself and never blocks on the camera in any way.
+    A slow encode/send cycle here can only ever delay when the *next* preview frame goes out,
+    never which frame gets sent — the shared slot always holds whatever run_capture_loop() most
+    recently read, so this loop can never fall behind onto a backlog of stale frames the way a
+    single combined read+encode+send loop could.
+    """
+    frame_interval_seconds = 1.0 / TARGET_PREVIEW_FPS
+    last_sent_frame_id = 0
+
+    while not shutdown_event.is_set():
+        cycle_start_time = time.time()
+
+        with latest_frame_lock:
+            frame_to_send = latest_frame
+            frame_to_send_id = latest_frame_id
+
+        if frame_to_send is None or frame_to_send_id == last_sent_frame_id:
+            time.sleep(PREVIEW_POLL_INTERVAL_SECONDS)
+            continue
+        last_sent_frame_id = frame_to_send_id
+
+        encode_ok, jpeg_bytes = cv2.imencode(
+            ".jpg", frame_to_send, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         if not encode_ok:
             log("Failed to JPEG-encode a captured frame; skipping it.")
             continue
@@ -438,11 +521,7 @@ def stream_preview_frames(capture):
         jpeg_base64 = base64.b64encode(jpeg_bytes).decode("ascii")
         send_response({"type": "frame", "jpeg_base64": jpeg_base64})
 
-        with latest_frame_lock:
-            latest_frame = frame
-            latest_frame_id += 1
-
-        elapsed_seconds = time.time() - frame_start_time
+        elapsed_seconds = time.time() - cycle_start_time
         remaining_seconds = frame_interval_seconds - elapsed_seconds
         if remaining_seconds > 0:
             time.sleep(remaining_seconds)
@@ -473,22 +552,32 @@ def main():
         log("Failed to open the webcam; exiting.")
         return
 
-    # Best-effort: ask the backend to keep at most one frame buffered internally, so a brief
-    # stall on the capture loop can't leave capture.read() draining an increasingly stale
-    # backlog once the loop catches back up. Not every backend honors this property; silently
-    # having no effect is fine here, not a reason to fail startup over it.
+    # Best-effort secondary defense against backend-side frame buffering, alongside
+    # run_capture_loop() (started below) actually keeping read() calls as fast as the hardware
+    # allows in the first place — see that function's own docstring for why it's the real fix.
+    # Not every backend honors this property; silently having no effect is fine here, not a
+    # reason to fail startup over it.
     capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     send_response({"type": "status", "status": "camera_opened"})
     log("Webcam opened. Streaming preview frames...")
+
+    capture_thread = threading.Thread(
+        target=run_capture_loop, args=(capture,), name="card-scanner-capture", daemon=True)
+    capture_thread.start()
 
     detection_thread = threading.Thread(
         target=run_detection_loop, name="card-scanner-detection", daemon=True)
     detection_thread.start()
 
     try:
-        stream_preview_frames(capture)
+        stream_preview_frames()
     finally:
+        # Give run_capture_loop() a chance to notice shutdown_event and exit on its own before
+        # releasing the camera out from under it — see that function's own docstring for the
+        # accepted, bounded risk if it's still blocked inside a single read() call once this
+        # times out.
+        capture_thread.join(timeout=CAPTURE_THREAD_JOIN_TIMEOUT_SECONDS)
         capture.release()
         log("Webcam released. Card scanner bridge exiting.")
 
