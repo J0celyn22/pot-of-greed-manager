@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Owns everything about the camera card-scanner pane that isn't the pane's own view code
@@ -237,6 +238,23 @@ public class CardScannerCoordinator {
     private List<String> lastLockedCandidates = List.of();
 
     /**
+     * The identity key (see {@link #resolutionIdentityKey}) of whichever card or candidate group
+     * is currently responsible for {@link #debouncer} being locked, or {@code null} before the
+     * first lock this session. {@link ScanLockDebouncer} itself has no notion of this — by design,
+     * see its own javadoc — it only knows "something confident was detected recently," which
+     * turned out not to be enough: continuous OCR readings while swapping from one card straight
+     * to a different one never leave the gap {@link ScanLockDebouncer}'s own timing-based release
+     * needs, so it stayed locked on the old card indefinitely and the new one was never
+     * add-eligible. {@link #handleDetectionEvent} compares each cycle's resolved identity against
+     * this field and, on a mismatch, replaces {@link #debouncer} with a fresh instance rather than
+     * waiting for a release that was never going to come — see that method for exactly where.
+     * Updated alongside {@link #matchResumeAtMillis} every time a real match attempt leaves the
+     * debouncer locked; reset to {@code null} in {@link #startCardScanner()} for the same reason
+     * {@link #matchResumeAtMillis} is.
+     */
+    private String lockedResolutionIdentity = null;
+
+    /**
      * Which camera device {@link #startCardScanner()} opens, set via {@link #selectCamera(int)}
      * (Unit 10's "choose camera" button). Unlike {@link #debouncer}, this deliberately survives
      * across close/reopen — once someone picks a non-default camera there's no reason to forget
@@ -387,44 +405,34 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
-     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
-     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
-     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
-     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
-     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
-     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
-     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
+     * A stable identity key for a {@link CardTextMatcher.Resolution}, used by
+     * {@link #handleDetectionEvent} to tell whether {@link #debouncer}'s current lock is still
+     * about the same card as this cycle's resolution, or a genuinely different one — see
+     * {@link #lockedResolutionIdentity}'s own javadoc for what happens on a mismatch.
+     * <p>
+     * Keyed on print code, not Konami ID/card name: two different printings of the same-named
+     * card are two different physical items as far as "don't add the same card twice" is
+     * concerned, so a name-level key would wrongly suppress adding the second one right after the
+     * first. {@link CardTextMatcher.CardCandidates} has no single print code yet — that ambiguity
+     * is the whole reason it's "candidates" rather than a {@link CardTextMatcher.MatchResult} —
+     * so its key is the Konami ID plus the exact, sorted set of print codes currently being
+     * offered: a different Konami ID, or the same Konami ID narrowed to a different set of valid
+     * prints (a different pass-code match, say), both count as "different"; the same ambiguous
+     * group read again on a later cycle does not.
      */
-    private void startCardScanner() {
-        sharedCardScannerPane.resetPreview();
-        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
-        // Re-registered on every open (harmless — always the same method reference) purely for
-        // symmetry with resetPreview()/the frame and error listeners just below being reset per
-        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
-        // fresh from this instance's fields at call time, not from anything captured here.
-        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
-        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
-        matchResumeAtMillis = 0;
-        lastLockedCandidates = List.of();
-
-        activeCardScannerBridge = new PythonCardScannerBridge(
-                sharedCardScannerPane::showPreviewFrame,
-                sharedCardScannerPane::setPreviewStatusText,
-                this::handleDetectionEvent);
-        try {
-            activeCardScannerBridge.start(selectedCameraIndex);
-            startMemoryDiagnosticsTimer();
-            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
-        } catch (IOException startupIoException) {
-            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
-                            + "PATH with the packages in python/requirements.txt installed, and that "
-                            + "python/card_scanner_bridge.py is present relative to the working directory.",
-                    startupIoException);
-            sharedCardScannerPane.setPreviewStatusText(
-                    "Could not start the camera process. See the application log for details.");
-            activeCardScannerBridge = null;
+    private static String resolutionIdentityKey(CardTextMatcher.Resolution resolution) {
+        if (resolution instanceof CardTextMatcher.MatchResult matchResult) {
+            return "printCode:" + matchResult.getCard().getPrintCode();
         }
+        if (resolution instanceof CardTextMatcher.CardCandidates cardCandidates) {
+            String printCodes = cardCandidates.getPrintCodeOptions().stream()
+                    .map(CardTextMatcher.CardCandidates.PrintCodeOption::getPrintCode)
+                    .sorted()
+                    .collect(Collectors.joining(","));
+            return "candidates:" + cardCandidates.getKonamiId() + ":" + printCodes;
+        }
+        throw new IllegalStateException(
+                "Unreachable: CardTextMatcher.Resolution has exactly these two implementations");
     }
 
     /**
@@ -595,6 +603,48 @@ public class CardScannerCoordinator {
     }
 
     /**
+     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
+     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
+     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
+     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
+     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
+     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
+     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
+     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
+     */
+    private void startCardScanner() {
+        sharedCardScannerPane.resetPreview();
+        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
+        // Re-registered on every open (harmless — always the same method reference) purely for
+        // symmetry with resetPreview()/the frame and error listeners just below being reset per
+        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
+        // fresh from this instance's fields at call time, not from anything captured here.
+        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
+        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
+        matchResumeAtMillis = 0;
+        lastLockedCandidates = List.of();
+        lockedResolutionIdentity = null;
+
+        activeCardScannerBridge = new PythonCardScannerBridge(
+                sharedCardScannerPane::showPreviewFrame,
+                sharedCardScannerPane::setPreviewStatusText,
+                this::handleDetectionEvent);
+        try {
+            activeCardScannerBridge.start(selectedCameraIndex);
+            startMemoryDiagnosticsTimer();
+            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
+        } catch (IOException startupIoException) {
+            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
+                            + "PATH with the packages in python/requirements.txt installed, and that "
+                            + "python/card_scanner_bridge.py is present relative to the working directory.",
+                    startupIoException);
+            sharedCardScannerPane.setPreviewStatusText(
+                    "Could not start the camera process. See the application log for details.");
+            activeCardScannerBridge = null;
+        }
+    }
+
+    /**
      * Resolves one detection cycle's OCR candidates via {@link CardTextMatcher#matchCandidates},
      * feeds whether anything matched into {@link #debouncer}, and — only on the specific call
      * that transitions the debouncer from released to locked, i.e. exactly once per "a card was
@@ -638,6 +688,21 @@ public class CardScannerCoordinator {
                 return;
             }
 
+            String resolvedIdentity = resolutionIdentityKey(resolution.get());
+            if (debouncer.isLocked() && lockedResolutionIdentity != null
+                    && !lockedResolutionIdentity.equals(resolvedIdentity)) {
+                // This cycle resolved to a genuinely different card (or candidate group) than
+                // whatever debouncer is still locked onto — continuous OCR readings swapping
+                // straight from one to the other never leave the gap ScanLockDebouncer's own
+                // timing-based release needs (see lockedResolutionIdentity's own javadoc), so
+                // waiting for one out isn't going to happen on its own. Replacing debouncer with
+                // a fresh instance is the same reset startCardScanner() already does at the start
+                // of a session — starting it back at unlocked makes the very next
+                // onConfidentDetection() call below report add-eligible immediately, for this
+                // new identity, rather than for whatever the old one still holds.
+                debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
+            }
+
             boolean addEligible = debouncer.onConfidentDetection();
             if (debouncer.isLocked()) {
                 // A real match attempt just ran and ended up locked, whether this is the
@@ -648,6 +713,7 @@ public class CardScannerCoordinator {
                 // attempt on every following cycle.
                 matchResumeAtMillis = System.currentTimeMillis() + MATCH_PAUSE_AFTER_LOCK_MILLIS;
                 lastLockedCandidates = recognizedCandidates;
+                lockedResolutionIdentity = resolvedIdentity;
             }
             if (!addEligible) {
                 return; // still locked onto an earlier detection; this is a continuation, not a new add
