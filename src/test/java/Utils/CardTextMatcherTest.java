@@ -420,6 +420,34 @@ class CardTextMatcherTest {
     }
 
     @Test
+    void matchCandidates_skipNameMatchingTrue_doesNotResolveViaNameFallback() {
+        // Same fixture as matchCandidates_nameCandidateAlone_resolvesViaNameFallback above, which
+        // confirms a bare name candidate normally *does* resolve via the name tier — this test
+        // confirms skipNameMatching=true (rapid-scan mode's case) suppresses exactly that tier,
+        // rather than skipNameMatching having no real effect.
+        Card sampleCard = findAnyCardWithEnglishName();
+
+        Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchCandidates(
+                List.of("unrelated noise line", sampleCard.getName_EN()), true);
+
+        assertFalse(result.isPresent(),
+                "a bare name candidate should not resolve when the name-matching tier is skipped");
+    }
+
+    @Test
+    void matchCandidates_skipNameMatchingTrue_stillResolvesViaExactCodeTier() throws Exception {
+        // skipNameMatching only suppresses the name fallback — an exact print/pass code match
+        // should resolve exactly as it would with the tier enabled.
+        Map.Entry<String, Card> samplePrintedCard = findAnyPrintedCard();
+
+        Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchCandidates(
+                List.of(samplePrintedCard.getKey()), true);
+
+        assertTrue(result.isPresent(), "an exact print code should still resolve with skipNameMatching=true");
+        assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+    }
+
+    @Test
     void matchCandidates_nameWithSlightlyNoisyPrintCode_narrowsToPrintCodeMatch() throws Exception {
         Map.Entry<String, Card> samplePrintedCard = findAnyPrintedCard();
         String realName = samplePrintedCard.getValue().getName_EN();

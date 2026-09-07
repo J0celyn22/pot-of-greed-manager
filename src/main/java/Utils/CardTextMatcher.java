@@ -32,7 +32,10 @@ import java.util.regex.Pattern;
  *       {@link #matchText} first, then falls back to
  *       {@link Model.Database.CardNameIndex}-backed multi-language name
  *       matching with edit-distance-tolerant print-code narrowing — see
- *       {@link #matchByFuzzyNameAndPrintCode} for the full tier.</li>
+ *       {@link #matchByFuzzyNameAndPrintCode} for the full tier. The
+ *       {@link #matchCandidates(List, boolean)} overload can skip that name
+ *       fallback entirely, for a caller (rapid-scan mode) that already knows
+ *       no candidate in the cycle can legitimately be a name.</li>
  * </ul>
  * Both share the same priority order against the fields that are cheapest
  * and least ambiguous to recognize first:
@@ -669,7 +672,7 @@ public final class CardTextMatcher {
      * differing only by a 0/O or 1/I swap in the same position would be a genuinely unlikely
      * design collision on Konami's part, not something this needs to guard against carefully.
      *
-     * @param upperCaseCode           the candidate print code, already uppercased and whitespace-stripped
+     * @param upperCaseCode the candidate print code, already uppercased and whitespace-stripped
      * @param upperCasePrintCodeIndex the index {@link #findByPrintCode} already fetched, passed
      *                                in rather than re-fetched here
      * @return the matching card, or empty if no combination of confusable-character substitutions
@@ -780,6 +783,29 @@ public final class CardTextMatcher {
      * in the database matches any candidate
      */
     public static Optional<Resolution> matchCandidates(List<String> recognizedCandidates) {
+        return matchCandidates(recognizedCandidates, false);
+    }
+
+    /**
+     * Same as {@link #matchCandidates(List)}, with the option to skip
+     * {@link #matchByFuzzyNameAndPrintCode} — the name-based fallback tier — entirely once every
+     * candidate has missed {@link #matchExactCode}, rather than trying each of them as a name.
+     *
+     * <p>For rapid-scan mode (see {@code Controller.CardScannerCoordinator}'s own rapid-scan
+     * handling): that mode narrows the OCR crop to just the print-code corner of the card, so no
+     * candidate in the cycle can ever legitimately be a name — trying the name tier there is pure
+     * wasted work on every single cycle that doesn't resolve via {@link #matchExactCode}, not a
+     * safety net for something that could actually happen. {@link Model.Database.CardNameIndex}'s
+     * name lookup is already O(1) per candidate rather than a scan, so this isn't fixing a slow
+     * path the way {@link #findByPrintCodeWithConfusableCharacters} fixed one — it's just not
+     * paying even a cheap cost for a tier that can never win in this mode.
+     *
+     * @param skipNameMatching {@code true} to return {@link Optional#empty()} immediately once
+     *                         every candidate has missed {@link #matchExactCode}, rather than
+     *                         falling back to {@link #matchByFuzzyNameAndPrintCode}
+     */
+    public static Optional<Resolution> matchCandidates(
+            List<String> recognizedCandidates, boolean skipNameMatching) {
         if (recognizedCandidates == null || recognizedCandidates.isEmpty()) {
             return Optional.empty();
         }
@@ -798,6 +824,9 @@ public final class CardTextMatcher {
             }
         }
 
+        if (skipNameMatching) {
+            return Optional.empty();
+        }
         return matchByFuzzyNameAndPrintCode(recognizedCandidates);
     }
 

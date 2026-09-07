@@ -652,6 +652,11 @@ public class CardScannerCoordinator {
      * {@link #handleCandidateResolution} or {@link #handleUnambiguousResolution} depending on
      * which {@link CardTextMatcher.Resolution} subtype came back.
      *
+     * <p>Skips {@link CardTextMatcher}'s name-matching fallback tier entirely while rapid-scan
+     * mode is on (see {@link #applyRapidScanMode}) — that mode crops OCR to just the print-code
+     * corner, so a candidate this cycle can never legitimately be a name, and trying it anyway
+     * would just be wasted work on every cycle that doesn't resolve via a code.
+     *
      * <p>Called on the JavaFX application thread (see {@link PythonCardScannerBridge}'s own
      * listener contract), so no synchronization is needed against {@link #debouncer} or
      * {@link #sharedCardScannerPane}. Wrapped defensively — an unexpected failure resolving or
@@ -676,7 +681,13 @@ public class CardScannerCoordinator {
             // different card just showed up mid-pause (see looksLikeADifferentCard) — any of
             // those means this cycle gets a real match attempt rather than the cheap path above.
 
-            Optional<CardTextMatcher.Resolution> resolution = CardTextMatcher.matchCandidates(recognizedCandidates);
+            // Rapid-scan mode crops OCR to just the print-code corner (see applyRapidScanMode),
+            // so no candidate this cycle can ever legitimately be a name — skipping straight to
+            // CardTextMatcher's exact-code tier avoids trying the name-matching fallback on every
+            // cycle that doesn't resolve via a code, when that fallback can never win here anyway.
+            boolean rapidScanModeEnabled = sharedCardScannerPane.getRapidScanToggle().isSelected();
+            Optional<CardTextMatcher.Resolution> resolution =
+                    CardTextMatcher.matchCandidates(recognizedCandidates, rapidScanModeEnabled);
             if (resolution.isEmpty()) {
                 // The debounce lock releasing here (the card leaving frame for a continuous
                 // 0.5s+) deliberately does *not* clear any printCode buttons or artwork gallery
