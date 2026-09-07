@@ -153,6 +153,99 @@ class CardTextMatcherTest {
         assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
     }
 
+    // --- print code tier: confusable-character (0/O, 1/I) OCR misreads, via synthetic fixtures -
+
+    private static Card buildSyntheticPrintedCard(String printCode) {
+        Card card = new Card();
+        card.setPrintCode(printCode);
+        return card;
+    }
+
+    @Test
+    void matchText_printCodeWithDigitTailConfusion_stillResolves() throws Exception {
+        String realPrintCode = "ZZTEST-EN001";
+        Database.getAllPrintedCardsList().put(realPrintCode, buildSyntheticPrintedCard(realPrintCode));
+        try {
+            // '0' misread as 'O' in the trailing number — the zone the heuristic treats as
+            // almost always digits — should resolve on the very first combination tried.
+            Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText("ZZTEST-EN0O1");
+
+            assertTrue(result.isPresent(), "a print code with a digit-tail 0/O misread should still resolve");
+            assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+        } finally {
+            Database.getAllPrintedCardsList().remove(realPrintCode);
+        }
+    }
+
+    @Test
+    void matchText_printCodeWithLetterZoneConfusion_stillResolves() throws Exception {
+        String realPrintCode = "ZZTEST-IN001";
+        Database.getAllPrintedCardsList().put(realPrintCode, buildSyntheticPrintedCard(realPrintCode));
+        try {
+            // 'I' (a language-code letter) misread as '1' — the zone the heuristic treats as
+            // almost always letters — should resolve on the very first combination tried.
+            Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText("ZZTEST-1N001");
+
+            assertTrue(result.isPresent(), "a print code with a letter-zone 1/I misread should still resolve");
+            assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+        } finally {
+            Database.getAllPrintedCardsList().remove(realPrintCode);
+        }
+    }
+
+    @Test
+    void matchText_printCodeWithAmbiguousPreHyphenConfusion_resolvesViaHeuristicBestGuess() throws Exception {
+        String realPrintCode = "ZZA1-EN001";
+        Database.getAllPrintedCardsList().put(realPrintCode, buildSyntheticPrintedCard(realPrintCode));
+        try {
+            // '1' (the set code's own last character, right before the hyphen) misread as 'I' —
+            // the heuristic's "often a digit" guess happens to be right here.
+            Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText("ZZAI-EN001");
+
+            assertTrue(result.isPresent(),
+                    "a print code with an ambiguous pre-hyphen 1/I misread should still resolve");
+            assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+        } finally {
+            Database.getAllPrintedCardsList().remove(realPrintCode);
+        }
+    }
+
+    @Test
+    void matchText_printCodeWhereHeuristicGuessesWrong_stillResolvesViaFallback() throws Exception {
+        String realPrintCode = "ZZO-EN001";
+        Database.getAllPrintedCardsList().put(realPrintCode, buildSyntheticPrintedCard(realPrintCode));
+        try {
+            // 'O' (the set code's own last character, right before the hyphen) misread as '0' —
+            // the heuristic's "often a digit" guess is wrong here, since the real character is a
+            // letter, so this only resolves via the fallback beyond the first combination tried.
+            Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText("ZZ0-EN001");
+
+            assertTrue(result.isPresent(),
+                    "a print code should still resolve even when the heuristic's first guess is wrong");
+            assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+        } finally {
+            Database.getAllPrintedCardsList().remove(realPrintCode);
+        }
+    }
+
+    @Test
+    void matchText_printCodeWithNoPlausibleConfusableVariant_returnsEmpty() {
+        // A confusable character that genuinely doesn't correspond to anything in the database
+        // should not produce a false positive match.
+        Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText("ZZNOTREAL-EN0O1");
+
+        assertFalse(result.isPresent(), "a nonsense print code should not resolve to anything");
+    }
+
+    @Test
+    void findByPrintCode_tooManyConfusableCharacters_returnsEmptyRatherThanExploding() throws Exception {
+        // Five confusable characters exceeds MAX_CONFUSABLE_POSITIONS_TO_SUBSTITUTE (4); this
+        // should return empty quickly rather than trying 2^5 combinations.
+        Optional<Card> result = CardTextMatcher.findByPrintCode("00100");
+
+        assertFalse(result.isPresent());
+    }
+
     @Test
     void matchText_realEnglishName_resolvesViaNameTier() {
         Card sampleCard = findAnyCardWithEnglishName();

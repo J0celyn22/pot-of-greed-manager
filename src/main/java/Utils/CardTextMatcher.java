@@ -82,6 +82,27 @@ public final class CardTextMatcher {
      */
     private static final Pattern PRINT_CODE_LANGUAGE_PATTERN = Pattern.compile("^([A-Za-z]+)\\d");
 
+    /**
+     * Characters commonly confused for one another by OCR when reading a print code's tiny
+     * corner text — visually near-identical in many of the fonts cards actually use. Grouped in
+     * confusable pairs rather than a single "these look alike" set, since which direction the OCR
+     * error went ('0' misread as 'O', or 'O' misread as '0') isn't knowable from the misread text
+     * alone, so both directions of each pair are tried — see
+     * {@link #findByPrintCodeWithConfusableCharacters}.
+     */
+    private static final Map<Character, Character> CONFUSABLE_PRINT_CODE_CHARACTERS =
+            Map.of('0', 'O', 'O', '0', '1', 'I', 'I', '1');
+
+    /**
+     * Hard cap on how many confusable-character positions
+     * {@link #findByPrintCodeWithConfusableCharacters} generates substitutions for. Substitution
+     * combinations grow as 2^n for n confusable positions; a real print code (7-12 characters)
+     * practically never has more than one or two, so this exists purely as a defensive bound
+     * against a pathological OCR read — worst case stays 2^4 = 16 extra O(1) lookups rather than
+     * letting cost balloon on unusual input.
+     */
+    private static final int MAX_CONFUSABLE_POSITIONS_TO_SUBSTITUTE = 4;
+
     private CardTextMatcher() {
     }
 
@@ -552,16 +573,54 @@ public final class CardTextMatcher {
     }
 
     /**
-     * Looks up a card by print code via {@link Database#getAllPrintedCardsList()},
-     * which is already keyed by print code — an O(1) lookup in the common
-     * case. Falls back to a case-insensitive scan, since stored print codes
-     * come straight from the source JSON with no case normalization applied
-     * (see {@code Model.Database.PrintCodeToKonamiId}), so their casing isn't
-     * guaranteed to be uppercase.
+     * {@link Database#getAllPrintedCardsList()} is keyed by print code exactly as stored in the
+     * source JSON, with no case normalization applied, so a print code read from a physical card
+     * (always uppercased by {@link #matchExactCode} before it reaches {@link #findByPrintCode})
+     * can miss the direct O(1) lookup on casing alone even when it's otherwise an exact match.
+     * Building this index once turns every later case-insensitive lookup into another O(1)
+     * hashmap access instead of a fresh linear scan over the whole database — thousands of
+     * entries — on every single candidate, every single detection cycle; that scan used to run
+     * (and never succeed) on any print code with a wrong character too, since
+     * {@code equalsIgnoreCase} fixes casing, not a misread character — see
+     * {@link #findByPrintCodeWithConfusableCharacters} for what actually handles that case now.
+     *
+     * <p>Rebuilt whenever {@link Database#getAllPrintedCardsList()}'s size no longer matches
+     * {@link #upperCasePrintCodeIndexSize}, the same size-based invalidation
+     * {@link #normalizedNameToCardsIndex} already uses and for the same reason: this class's own
+     * tests insert (and later remove) synthetic printed-card entries directly into that live map
+     * to exercise this fallback against controlled fixtures, which changes its size.
+     */
+    private static Map<String, Card> upperCasePrintCodeIndex;
+    /**
+     * The {@link Database#getAllPrintedCardsList()} size {@link #upperCasePrintCodeIndex} was
+     * last built from — see that field's javadoc for how this drives cache invalidation.
+     */
+    private static int upperCasePrintCodeIndexSize = -1;
+
+    private static Map<String, Card> getUpperCasePrintCodeIndex() throws URISyntaxException {
+        Map<String, Card> printedCards = Database.getAllPrintedCardsList();
+        if (upperCasePrintCodeIndex == null || printedCards.size() != upperCasePrintCodeIndexSize) {
+            Map<String, Card> index = new HashMap<>();
+            for (Map.Entry<String, Card> entry : printedCards.entrySet()) {
+                index.put(entry.getKey().toUpperCase(Locale.ROOT), entry.getValue());
+            }
+            upperCasePrintCodeIndex = index;
+            upperCasePrintCodeIndexSize = printedCards.size();
+        }
+        return upperCasePrintCodeIndex;
+    }
+
+    /**
+     * Looks up a card by print code via {@link Database#getAllPrintedCardsList()}, which is
+     * already keyed by print code — an O(1) lookup in the common case. Falls back, in order, to
+     * a cached case-insensitive index ({@link #getUpperCasePrintCodeIndex}) for a print code
+     * stored in different casing, then to {@link #findByPrintCodeWithConfusableCharacters} for a
+     * print code containing a character OCR commonly confuses with another (a '0'/'O' or '1'/'I'
+     * misread) — both still O(1)-per-attempt lookups against the same index, never a scan.
      *
      * @param normalizedPrintCode the candidate print code, uppercased and
      *                            whitespace-stripped
-     * @return the matching card, or empty if no card has this print code
+     * @return the matching card, or empty if no card has this print code under any of the above
      */
     static Optional<Card> findByPrintCode(String normalizedPrintCode) {
         try {
@@ -570,15 +629,126 @@ public final class CardTextMatcher {
             if (directMatch != null) {
                 return Optional.of(directMatch);
             }
-            for (Map.Entry<String, Card> entry : printedCards.entrySet()) {
-                if (entry.getKey().equalsIgnoreCase(normalizedPrintCode)) {
-                    return Optional.of(entry.getValue());
-                }
+
+            Map<String, Card> upperCaseIndex = getUpperCasePrintCodeIndex();
+            Card caseInsensitiveMatch = upperCaseIndex.get(normalizedPrintCode);
+            if (caseInsensitiveMatch != null) {
+                return Optional.of(caseInsensitiveMatch);
             }
-            return Optional.empty();
+
+            return findByPrintCodeWithConfusableCharacters(normalizedPrintCode, upperCaseIndex);
         } catch (URISyntaxException uriSyntaxException) {
             throw new RuntimeException(uriSyntaxException);
         }
+    }
+
+    /**
+     * Fallback for {@link #findByPrintCode} once both the direct and case-insensitive lookups
+     * have missed: a print code containing a character OCR commonly confuses with another
+     * ({@link #CONFUSABLE_PRINT_CODE_CHARACTERS}) won't match its correct database entry at all
+     * otherwise, since neither of those lookups fixes a wrong character, only a wrong case.
+     *
+     * <p>Rather than a general fuzzy/edit-distance search (the right tool once a name match has
+     * already narrowed things to a handful of valid codes — see
+     * {@link CardNameIndex#matchPrintCode} — but far too broad here, where nothing has narrowed
+     * the candidate set yet, and would mean scoring every print code in the database against this
+     * one candidate), this generates only the small, bounded set of print codes that swapping
+     * confusable characters could plausibly produce, and checks each with the same O(1) lookup as
+     * everything else in this class — cost stays flat regardless of database size.
+     *
+     * <p>Each confusable position is classified by {@link #isLikelyDigitPosition} so the single
+     * most plausible correction (real print codes are almost always
+     * {@code [set code]-[language letters][number]}) is tried first — combination 0 in the loop
+     * below, by construction. Only if that single best guess misses does this move on to every
+     * other combination, so the common case (one confusable character, in an unambiguous
+     * position) costs exactly one extra lookup beyond the direct and case-insensitive ones
+     * {@link #findByPrintCode} already tried. Order beyond that first guess doesn't matter — the
+     * whole search space is at most 2^{@link #MAX_CONFUSABLE_POSITIONS_TO_SUBSTITUTE} lookups —
+     * so a tie (more than one combination matching a real print code) would be broken by nothing
+     * more principled than "combination 0 counted upward"; two officially distinct print codes
+     * differing only by a 0/O or 1/I swap in the same position would be a genuinely unlikely
+     * design collision on Konami's part, not something this needs to guard against carefully.
+     *
+     * @param upperCaseCode           the candidate print code, already uppercased and whitespace-stripped
+     * @param upperCasePrintCodeIndex the index {@link #findByPrintCode} already fetched, passed
+     *                                in rather than re-fetched here
+     * @return the matching card, or empty if no combination of confusable-character substitutions
+     * produces a print code the database actually has
+     */
+    private static Optional<Card> findByPrintCodeWithConfusableCharacters(
+            String upperCaseCode, Map<String, Card> upperCasePrintCodeIndex) {
+        List<Integer> confusablePositions = new ArrayList<>();
+        for (int index = 0; index < upperCaseCode.length(); index++) {
+            if (CONFUSABLE_PRINT_CODE_CHARACTERS.containsKey(upperCaseCode.charAt(index))) {
+                confusablePositions.add(index);
+            }
+        }
+        if (confusablePositions.isEmpty()
+                || confusablePositions.size() > MAX_CONFUSABLE_POSITIONS_TO_SUBSTITUTE) {
+            return Optional.empty();
+        }
+
+        int lastHyphenIndex = upperCaseCode.lastIndexOf('-');
+        int positionCount = confusablePositions.size();
+        char[] digitForms = new char[positionCount];
+        char[] letterForms = new char[positionCount];
+        boolean[] digitIsLikely = new boolean[positionCount];
+        for (int i = 0; i < positionCount; i++) {
+            int position = confusablePositions.get(i);
+            char confusableCharacter = upperCaseCode.charAt(position);
+            char pairedCharacter = CONFUSABLE_PRINT_CODE_CHARACTERS.get(confusableCharacter);
+            digitForms[i] = Character.isDigit(confusableCharacter) ? confusableCharacter : pairedCharacter;
+            letterForms[i] = Character.isDigit(confusableCharacter) ? pairedCharacter : confusableCharacter;
+            digitIsLikely[i] = isLikelyDigitPosition(position, upperCaseCode.length(), lastHyphenIndex);
+        }
+
+        int combinationCount = 1 << positionCount;
+        for (int combination = 0; combination < combinationCount; combination++) {
+            char[] variantCharacters = upperCaseCode.toCharArray();
+            for (int i = 0; i < positionCount; i++) {
+                boolean flipped = (combination & (1 << i)) != 0;
+                boolean useDigitForm = flipped != digitIsLikely[i];
+                variantCharacters[confusablePositions.get(i)] = useDigitForm ? digitForms[i] : letterForms[i];
+            }
+            Card variantMatch = upperCasePrintCodeIndex.get(new String(variantCharacters));
+            if (variantMatch != null) {
+                return Optional.of(variantMatch);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Classifies a confusable-character position as "almost always meant to be a digit" (true)
+     * or "almost always meant to be a letter" (false), per real print codes' own
+     * {@code [set code]-[language letters][number]} shape:
+     * <ul>
+     *   <li>no hyphen at all — the whole code is treated as the trailing number-shaped segment,
+     *       since a hyphen-less print code (older/regional formats) is typically all digits</li>
+     *   <li>the last 3 characters of the segment after the final hyphen — almost always the card
+     *       number, so digit</li>
+     *   <li>the character immediately before the final hyphen — the one place the set-code
+     *       segment itself often ends in a digit (e.g. {@code "RA01-EN001"}) — genuinely
+     *       ambiguous either way; this method still has to return one answer, and picks digit as
+     *       the slightly more likely of the two per that same observation</li>
+     *   <li>everywhere else — the set-code prefix and the language-letters part of the suffix are
+     *       both almost always letters, so letter</li>
+     * </ul>
+     * A heuristic tie-break for which single guess to try first, not a hard rule — see
+     * {@link #findByPrintCodeWithConfusableCharacters}'s own fallback for what covers a position
+     * this guesses wrong on.
+     */
+    private static boolean isLikelyDigitPosition(int position, int codeLength, int lastHyphenIndex) {
+        if (lastHyphenIndex < 0) {
+            return true;
+        }
+        if (position == lastHyphenIndex - 1) {
+            return true;
+        }
+        if (position > lastHyphenIndex) {
+            return (codeLength - 1 - position) < 3;
+        }
+        return false;
     }
 
     /**
