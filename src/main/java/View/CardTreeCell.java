@@ -1823,10 +1823,18 @@ public class CardTreeCell extends TreeCell<String> {
         GridView<CardElement> reusedGrid = null;
         java.lang.ref.WeakReference<GridView<CardElement>> existingGridRef =
                 CardGroupRegistry.GROUP_GRID_VIEWS.get(group);
-        if (existingGridRef != null) {
+        String gridReuseOutcome;
+        if (existingGridRef == null) {
+            gridReuseOutcome = "no registry entry";
+        } else {
             GridView<CardElement> existingGrid = existingGridRef.get();
-            if (existingGrid != null && existingGrid.getItems() == filteredItems) {
+            if (existingGrid == null) {
+                gridReuseOutcome = "registry entry GC'd";
+            } else if (existingGrid.getItems() != filteredItems) {
+                gridReuseOutcome = "registry entry points at a different FilteredList";
+            } else {
                 reusedGrid = existingGrid;
+                gridReuseOutcome = "reused";
                 // A reused grid may still be parented under a previous rebuild's now-discarded
                 // VBox -- JavaFX throws if a Node already has a parent when added to a new one.
                 javafx.scene.Parent oldParent = reusedGrid.getParent();
@@ -1835,6 +1843,14 @@ public class CardTreeCell extends TreeCell<String> {
                 }
             }
         }
+        // TEMPORARY diagnostic, paired with the createCardsGroupCell log a few lines up: unlike
+        // the FilteredList reuse check there, this one had no visibility into whether it's
+        // actually succeeding at runtime, or -- if not -- which of its three failure modes is
+        // responsible. Remove alongside the other [PERF-DIAG] instrumentation once that's
+        // confirmed.
+        logger.info("[PERF-DIAG] buildMosaicModeGroupContent: GridView reuse for group '{}' "
+                        + "(group identity {}): {}",
+                group.getName(), System.identityHashCode(group), gridReuseOutcome);
         // Effectively-final for the lambdas captured further down this method (drag handlers,
         // the triangle click handler) -- assigned exactly once, here.
         final GridView<CardElement> grid = reusedGrid != null ? reusedGrid : new GridView<>();
