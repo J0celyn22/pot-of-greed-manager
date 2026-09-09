@@ -169,12 +169,61 @@ public final class CardTextMatcher {
 
         Optional<Card> printCodeMatch = findByPrintCode(codeCandidate);
         if (printCodeMatch.isPresent()) {
-            MatchResult result = new MatchResult(printCodeMatch.get(), MatchField.PRINT_CODE);
-            logMatch(trimmed, result);
-            Resolution resolution = result;
-            return Optional.of(resolution);
+            return Optional.of(resolvePrintCodeMatch(printCodeMatch.get(), codeCandidate, trimmed));
         }
         return Optional.empty();
+    }
+
+    /**
+     * Wraps an exact print-code match ({@code matchedCard}, already the correct card for
+     * {@code exactPrintCode} via {@link #findByPrintCode}) as a {@link MatchResult}, unless its
+     * Konami ID has more than one alias-card artwork variant
+     * ({@link CardDatabaseManager#getAliasCards}) — in which case this returns a
+     * {@link CardCandidates} instead, via {@link #buildCardCandidates} with
+     * {@code exactPrintCode} as its only offered print code (already known exactly, unlike
+     * {@link #resolveKonamiId}'s own name/pass-code callers, which don't yet know which print
+     * code applies), so the caller renders the same artwork-choice UI a name match with multiple
+     * artworks already gets.
+     *
+     * <p>An exact print code fully determines which <em>printing</em> (set, language, number) is
+     * in frame, but not which <em>artwork</em> is on it: {@link Database#getAllPrintedCardsList()}
+     * always resolves a print code to the same representative artwork for its Konami ID (see
+     * {@code Database#createAllPrintedCardsList}), regardless of which of that Konami ID's actual
+     * alias-card artworks the physical card in frame really shows. OCR has no way to read "which
+     * picture is this" the way it reads text, so a Konami ID with more than one artwork genuinely
+     * needs the person to pick — this was previously skipped for print-code matches entirely,
+     * unlike the name/pass-code tiers, which already route through {@link #resolveKonamiId} (and
+     * so already get an artwork picker whenever a name/pass-code match leaves more than one print
+     * code to offer — though notably not, today, when it narrows to exactly one print code but the
+     * Konami ID still has multiple artworks; this method closes that same gap for print codes,
+     * which have exactly one code to offer by construction, but doesn't attempt to close it for
+     * the name/pass-code tiers' own "one print code, several artworks" case, a separate,
+     * pre-existing gap this fix wasn't asked to touch).
+     *
+     * @param matchedCard    the card {@link #findByPrintCode} returned for {@code exactPrintCode}
+     * @param exactPrintCode the exact, already-normalized print code that was matched
+     * @param matchedText    the original recognized text, for logging
+     */
+    private static Resolution resolvePrintCodeMatch(Card matchedCard, String exactPrintCode, String matchedText) {
+        Integer konamiId = parseKonamiId(matchedCard.getKonamiId());
+        if (konamiId != null) {
+            try {
+                Integer representativePassCode = CardDatabaseManager.getKonamiIdToPassCode().get(konamiId);
+                List<Card> artworkOptions = representativePassCode != null
+                        ? CardDatabaseManager.getAliasCards(representativePassCode)
+                        : List.of();
+                if (artworkOptions.size() > 1) {
+                    logger.debug("Print code \"{}\" resolved to Konami ID {} with {} artwork variants; "
+                                    + "deferring the artwork choice to the caller",
+                            exactPrintCode, konamiId, artworkOptions.size());
+                    return buildCardCandidates(
+                            konamiId, List.of(exactPrintCode), MatchField.PRINT_CODE, matchedText);
+                }
+            } catch (Exception exception) {
+                throw new RuntimeException(exception);
+            }
+        }
+        return wrapAsMatch(matchedCard, MatchField.PRINT_CODE, matchedText);
     }
 
     /**
@@ -801,8 +850,8 @@ public final class CardTextMatcher {
      * paying even a cheap cost for a tier that can never win in this mode.
      *
      * @param skipNameMatching {@code true} to return {@link Optional#empty()} immediately once
-     *                         every candidate has missed {@link #matchExactCode}, rather than
-     *                         falling back to {@link #matchByFuzzyNameAndPrintCode}
+     *                          every candidate has missed {@link #matchExactCode}, rather than
+     *                          falling back to {@link #matchByFuzzyNameAndPrintCode}
      */
     public static Optional<Resolution> matchCandidates(
             List<String> recognizedCandidates, boolean skipNameMatching) {

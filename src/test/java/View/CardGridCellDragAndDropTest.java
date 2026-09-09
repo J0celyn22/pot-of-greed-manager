@@ -1,0 +1,172 @@
+package View;
+
+import Controller.CardGroupRegistry;
+import Controller.CardGroupRegistryTestSupport;
+import Model.CardsLists.Box;
+import Model.CardsLists.Card;
+import Model.CardsLists.CardElement;
+import Model.CardsLists.CardsGroup;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TreeView;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * First real, end-to-end drag-and-drop test for the My Collection tab, driven through TestFX's
+ * {@link FxRobot} rather than by calling {@link CardGroupRegistry} methods directly.
+ *
+ * <p>This builds a minimal but faithful My Collection scene -- a real {@link TreeView} inside a
+ * {@link Tab} titled "My Collection" inside a {@link TabPane}, with the same {@code Box} to
+ * {@code CardsGroup} nesting {@code Controller.MyCollectionController#displayMyCollection} builds
+ * from the real model -- so the actual, live drag handlers wired in {@link CardGridCell} (see
+ * {@code setupDragSource}/{@code setupDropTarget}) run exactly as they would in the running app.
+ * Nothing here bypasses them by calling {@link CardGroupRegistry#dropInsertIntoGroup} directly.</p>
+ *
+ * <p><b>Note:</b> {@code View.CardGridCellDropHandler} is never actually instantiated anywhere in
+ * the main source -- the live drag/drop wiring for card grid cells is the inline code in
+ * {@link CardGridCell#setupDragSource} / {@link CardGridCell#setupDropTarget}, which is what this
+ * test exercises. {@code CardGridCellDropHandler} appears to be dead code left over from an
+ * extraction that was never wired in; flagging it here rather than acting on it, since cleaning
+ * it up is out of scope for this test.</p>
+ *
+ * <p>The drop position matters: {@link GridViewSizer#isRightHalf} decides "insert before" vs.
+ * "insert after" the anchor card based on where inside its cell the drop lands, so the drop in
+ * this test is offset well clear of that midpoint rather than landing exactly on it.</p>
+ *
+ * <p>This drives a real, OS-level native drag-and-drop gesture (JavaFX's {@code Dragboard}), not
+ * a simulated {@code DragEvent}. It needs an actual display to run against -- native
+ * drag-and-drop is known to be unreliable under headless/Monocle setups without further
+ * configuration, and behavior can vary across operating systems. Run this locally with a real
+ * display first; headless CI support can be revisited once the basic case is confirmed working.</p>
+ */
+@ExtendWith(ApplicationExtension.class)
+class CardGridCellDragAndDropTest {
+
+    private static final double CARD_WIDTH = 100;
+    private static final double CARD_HEIGHT = 140;
+
+    /**
+     * How far past a card's horizontal center to land a drop, in pixels. Comfortably clears
+     * {@link GridViewSizer#isRightHalf}'s midpoint threshold in either direction, so a drop lands
+     * unambiguously before or after the anchor card rather than right on the boundary.
+     */
+    private static final double DROP_SIDE_OFFSET = 30;
+
+    private CardsGroup categoryGroup;
+
+    private static List<CardElement> buildInitialCards() {
+        List<CardElement> cards = new ArrayList<>();
+        cards.add(new CardElement(card("Alpha")));
+        cards.add(new CardElement(card("Bravo")));
+        cards.add(new CardElement(card("Charlie")));
+        return cards;
+    }
+
+    private static Card card(String nameEnglish) {
+        Card newCard = new Card();
+        newCard.setName_EN(nameEnglish);
+        return newCard;
+    }
+
+    private static CardGridCell findCardGridCell(FxRobot robot, String cardName) {
+        Node foundNode = robot.lookup((Node node) -> isCardGridCellFor(node, cardName)).query();
+        return (CardGridCell) foundNode;
+    }
+
+    private static boolean isCardGridCellFor(Node node, String cardName) {
+        if (!(node instanceof CardGridCell cardGridCell)) {
+            return false;
+        }
+        CardElement item = cardGridCell.getItem();
+        return item != null && item.getCard() != null && cardName.equals(item.getCard().getName_EN());
+    }
+
+    @Start
+    void start(Stage stage) {
+        DoubleProperty cardWidthProperty = new SimpleDoubleProperty(CARD_WIDTH);
+        DoubleProperty cardHeightProperty = new SimpleDoubleProperty(CARD_HEIGHT);
+
+        Box ownedBox = new Box("Test Box");
+        categoryGroup = new CardsGroup("Test Category", buildInitialCards());
+        ownedBox.getContent().add(categoryGroup);
+
+        DataTreeItem<Object> rootItem = new DataTreeItem<>("My Cards Collection", "ROOT");
+        rootItem.setExpanded(true);
+
+        DataTreeItem<Object> boxItem = new DataTreeItem<>(ownedBox.getName(), ownedBox);
+        boxItem.setExpanded(true);
+        rootItem.getChildren().add(boxItem);
+
+        DataTreeItem<Object> groupItem = new DataTreeItem<>(categoryGroup.getName(), categoryGroup);
+        groupItem.setExpanded(true);
+        boxItem.getChildren().add(groupItem);
+
+        TreeView<String> treeView = new TreeView<>(rootItem);
+        treeView.setShowRoot(false);
+        treeView.setCellFactory(view -> new CardTreeCell(cardWidthProperty, cardHeightProperty));
+
+        Tab myCollectionTab = new Tab("My Collection", treeView);
+        myCollectionTab.setClosable(false);
+        TabPane tabPane = new TabPane(myCollectionTab);
+
+        stage.setScene(new Scene(tabPane, 900, 700));
+        stage.show();
+        stage.toFront();
+    }
+
+    /**
+     * {@link CardGroupRegistry}'s registries are static and shared across the whole JVM for the
+     * lifetime of a test run (see {@link CardGroupRegistryTestSupport}'s own Javadoc), so this
+     * resets them before and after every test here, the same way the existing Controller-level
+     * CardGroupRegistry tests do.
+     */
+    @BeforeEach
+    void resetSharedRegistries() {
+        CardGroupRegistryTestSupport.resetRegistries();
+    }
+
+    @AfterEach
+    void cleanUpSharedRegistries() {
+        CardGroupRegistryTestSupport.resetRegistries();
+    }
+
+    @Test
+    void draggingACardOntoAnotherCardMovesItWithinTheCategory(FxRobot robot) {
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(List.of("Alpha", "Bravo", "Charlie"), currentCardOrder());
+
+        CardGridCell sourceCell = findCardGridCell(robot, "Alpha");
+        CardGridCell targetCell = findCardGridCell(robot, "Charlie");
+
+        robot.drag(sourceCell.wrapper)
+                .dropTo(robot.offset(targetCell.wrapper, DROP_SIDE_OFFSET, 0));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertEquals(List.of("Bravo", "Charlie", "Alpha"), currentCardOrder());
+    }
+
+    private List<String> currentCardOrder() {
+        List<String> cardNames = new ArrayList<>();
+        for (CardElement element : categoryGroup.getCardList()) {
+            cardNames.add(element.getCard().getName_EN());
+        }
+        return cardNames;
+    }
+}

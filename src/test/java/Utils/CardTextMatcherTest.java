@@ -1,6 +1,7 @@
 package Utils;
 
 import Model.CardsLists.Card;
+import Model.Database.CardDatabaseManager;
 import Model.Database.Database;
 import org.junit.jupiter.api.Test;
 
@@ -151,6 +152,90 @@ class CardTextMatcherTest {
 
         assertTrue(result.isPresent(), "print code matching should be case-insensitive");
         assertEquals(CardTextMatcher.MatchField.PRINT_CODE, result.get().getMatchedField());
+    }
+
+    // --- print code tier: artwork disambiguation, against live data -----------
+
+    /**
+     * Scans {@link Database#getAllPrintedCardsList()} for a print code whose Konami ID has more
+     * than one alias-card artwork variant ({@link Model.Database.CardDatabaseManager#getAliasCards})
+     * — the same fixture-hunting approach {@link #findAnyPrintedCard} and
+     * {@link #findAnyCardWithEnglishName} already use elsewhere in this file, since a real
+     * multi-artwork card (e.g. one with several alternate arts) is common enough in the loaded
+     * data not to need a synthetic fixture, but isn't guaranteed to be any *specific* card.
+     *
+     * @return a print code for a multi-artwork Konami ID, or empty if the currently loaded data
+     * happens to have none — callers should skip (not fail) the test in that case
+     */
+    private static Optional<String> findPrintCodeForMultiArtworkKonamiId() throws Exception {
+        for (Map.Entry<String, Card> printedEntry : Database.getAllPrintedCardsList().entrySet()) {
+            String konamiIdField = printedEntry.getValue().getKonamiId();
+            if (konamiIdField == null || konamiIdField.isBlank()) {
+                continue;
+            }
+            Integer konamiId;
+            try {
+                konamiId = Integer.valueOf(konamiIdField);
+            } catch (NumberFormatException notANumber) {
+                continue;
+            }
+            Integer representativePassCode = CardDatabaseManager.getKonamiIdToPassCode().get(konamiId);
+            if (representativePassCode == null) {
+                continue;
+            }
+            if (CardDatabaseManager.getAliasCards(representativePassCode).size() > 1) {
+                return Optional.of(printedEntry.getKey());
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Test
+    void matchText_printCodeForMultiArtworkKonamiId_returnsCardCandidatesInsteadOfAddingDirectly()
+            throws Exception {
+        Optional<String> multiArtworkPrintCode = findPrintCodeForMultiArtworkKonamiId();
+        if (multiArtworkPrintCode.isEmpty()) {
+            return; // the currently loaded data has no multi-artwork card; nothing to exercise
+        }
+        String printCode = multiArtworkPrintCode.get();
+
+        Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText(printCode);
+
+        assertTrue(result.isPresent());
+        CardTextMatcher.CardCandidates candidates = assertInstanceOf(
+                CardTextMatcher.CardCandidates.class, result.get(),
+                "a print code whose Konami ID has multiple artworks should defer to the artwork "
+                        + "picker rather than adding one of them directly");
+        assertEquals(CardTextMatcher.MatchField.PRINT_CODE, candidates.getMatchedField());
+        assertTrue(candidates.getArtworkOptions().size() > 1);
+        // The exact print code that was scanned is already fully known — unlike a name match,
+        // which may leave several print codes to choose from — so exactly one should be offered.
+        assertEquals(1, candidates.getPrintCodeOptions().size());
+        assertEquals(printCode, candidates.getPrintCodeOptions().get(0).getPrintCode());
+    }
+
+    @Test
+    void matchText_printCodeForSingleArtworkKonamiId_stillResolvesDirectlyAsBefore() throws Exception {
+        // Regression check: a print code whose Konami ID has zero or one artwork option (the
+        // overwhelmingly common case) must still resolve as a direct MatchResult, unchanged from
+        // before the artwork-disambiguation fix above.
+        Map.Entry<String, Card> samplePrintedCard = findAnyPrintedCard();
+        String konamiIdField = samplePrintedCard.getValue().getKonamiId();
+        Integer konamiId = konamiIdField != null && !konamiIdField.isBlank()
+                ? Integer.valueOf(konamiIdField) : null;
+        if (konamiId != null) {
+            Integer representativePassCode = CardDatabaseManager.getKonamiIdToPassCode().get(konamiId);
+            if (representativePassCode != null
+                    && CardDatabaseManager.getAliasCards(representativePassCode).size() > 1) {
+                return; // this particular sampled card happens to be multi-artwork; skip rather
+                // than assert something this test isn't meant to cover
+            }
+        }
+
+        Optional<CardTextMatcher.Resolution> result = CardTextMatcher.matchText(samplePrintedCard.getKey());
+
+        assertTrue(result.isPresent());
+        assertInstanceOf(CardTextMatcher.MatchResult.class, result.get());
     }
 
     // --- print code tier: confusable-character (0/O, 1/I) OCR misreads, via synthetic fixtures -
