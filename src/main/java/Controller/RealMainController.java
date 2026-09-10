@@ -176,335 +176,14 @@ public class RealMainController {
     // =========================================================================
 
     /**
-     * FXML entry point — called by the FX loader after field injection.
-     *
-     * <p>Must stay in this class because {@code main_layout.fxml} has
-     * {@code fx:controller="Controller.RealMainController"}.
+     * Whether {@link #incompleteMarkingWasOnBeforeScan}/{@link #unsortedMarkingWasOnBeforeScan}
+     * currently hold a real pre-scan snapshot to restore — set by
+     * {@link #suspendMarkTogglesForScanner()}, cleared by
+     * {@link #restoreMarkTogglesAfterScanner()}. Guards against a stray restore running with no
+     * matching suspend (shouldn't happen given {@link CardScannerCoordinator} only ever calls
+     * one after the other, but cheap to guard rather than assume).
      */
-    @FXML
-    private void initialize() {
-        UserInterfaceFunctions.readPathsFromFile();
-
-        // ── 1. Warm up the archetype index ───────────────────────────────────
-        try {
-            Map<Integer, Card> allCards = Model.Database.Database.getAllCardsList();
-            if (allCards != null && !allCards.isEmpty()) {
-                SubListCreator.CreateArchetypeLists(allCards);
-                SubListCreator.UpdateCardArchetypes();
-                logger.info("SubListCreator archetypes loaded: names={}, lists={}",
-                        SubListCreator.getArchetypesList() == null ? 0
-                                : SubListCreator.getArchetypesList().size(),
-                        SubListCreator.getArchetypesCardsLists() == null ? 0
-                                : SubListCreator.getArchetypesCardsLists().size());
-            } else {
-                logger.info("Database.getAllCardsList() returned empty/null; "
-                        + "archetypes not initialised now.");
-            }
-        } catch (Exception exception) {
-            logger.warn("Failed to initialise SubListCreator archetypes at startup", exception);
-        }
-
-        // ── 2. Build tab containers ───────────────────────────────────────────
-        myCollectionTab = new SharedCollectionTab(TabType.MY_COLLECTION);
-        decksTab = new SharedCollectionTab(TabType.DECKS);
-        ouicheListTab = new SharedCollectionTab(TabType.OUICHE_LIST);
-        archetypesTab = new SharedCollectionTab(TabType.ARCHETYPES);
-        friendsTab = new SharedCollectionTab(TabType.FRIENDS);
-        shopsTab = new SharedCollectionTab(TabType.SHOPS);
-
-        zoomSettleDelay.setOnFinished(event -> {
-            int settledDecodeWidth = Utils.CardImageResolution.quantizeDecodeWidth(cardWidthProperty.get());
-            if (settledDecodeWidth == Utils.CardImageResolution.getActiveDecodeWidth()) {
-                return;
-            }
-            Utils.CardImageResolution.setActiveDecodeWidth(settledDecodeWidth);
-            View.CardCellViewportRegistry.markDirty();
-        });
-
-        setupZoom(myCollectionTab);
-        setupZoom(decksTab);
-        setupZoom(ouicheListTab);
-        setupZoom(archetypesTab);
-
-        // ── 3. Instantiate sub-controllers ───────────────────────────────────
-        myCollectionController = new MyCollectionController(
-                this, cardWidthProperty, cardHeightProperty, myCollectionTab);
-        decksController = new DecksCollectionsController(
-                this, cardWidthProperty, cardHeightProperty, decksTab);
-        ouicheListController = new OuicheListController(
-                this, cardWidthProperty, cardHeightProperty, ouicheListTab, decksController);
-        archetypesController = new ArchetypesController(
-                this, cardWidthProperty, cardHeightProperty, archetypesTab);
-
-        // ── 3b. Keyboard shortcuts / numpad-add handler ────────────────────────
-        keyboardShortcutHandler = new KeyboardShortcutHandler(
-                mainTabPane,
-                () -> cardsDisplayContainer,
-                () -> isMosaicMode,
-                this::getActiveMiddleTreeView,
-                this::updateTabDirtyIndicators);
-
-        // ── 3c. Camera scanner pane lifecycle + detection-to-insert handling ───
-        cardScannerCoordinator = new CardScannerCoordinator(
-                mainTabPane,
-                this::getActiveMiddleTreeView,
-                this::getActiveRightContentPane,
-                cardWidthProperty,
-                cardHeightProperty);
-
-        // ── 4. Wire CardDetailPane action buttons ─────────────────────────────
-        for (SharedCollectionTab tab : java.util.List.of(myCollectionTab, decksTab, ouicheListTab)) {
-            CardDetailPane cdp = tab.getCardDetailPane();
-            cdp.setOnMinusOne(keyboardShortcutHandler::handleDeleteMiddleSelection);
-            cdp.setOnPlusOne(keyboardShortcutHandler::handleDuplicateMiddleSelection);
-            cdp.setOnCompleteToThree(keyboardShortcutHandler::handleCompleteToThree);
-            cdp.setOnEdit(() -> {
-                java.util.Set<CardElement> sel =
-                        SelectionManager.getSelectedMiddleElements();
-                if (sel.isEmpty()) {
-                    return;
-                }
-                CardElement element = sel.iterator().next();
-                CardEditPopup popup = new CardEditPopup(element);
-                popup.setOnOk(() -> {
-                    UserInterfaceFunctions.refreshOwnedCollectionView();
-                    UserInterfaceFunctions.refreshDecksAndCollectionsView();
-                });
-                popup.showCenteredOn(cdp);
-            });
-        }
-
-        // Tag the archetypes tree view so cells can identify it without relying
-        // on which tab is currently selected.
-        if (archetypesTreeView != null) {
-            archetypesTreeView.getProperties().put("tabType", "ARCHETYPES");
-        }
-
-        // Lightweight D&C tree refresh: re-renders archetype-card glow states
-        // inside Collections without rebuilding the model.
-        UserInterfaceFunctions.registerDecksTreeRefresher(() -> {
-            if (decksAndCollectionsTreeView != null) {
-                decksAndCollectionsTreeView.refresh();
-                // Content-driven (archetype-card glow reflects model content — which cards
-                // exist where — not MIDDLE-pane selection) — Step 4 audit,
-                // reactive-selection-highlight plan. Left as-is.
-                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[decksTreeRefresher]");
-            }
-        });
-
-        // Refresh the archetype tab tree view whenever the model changes.
-        UserInterfaceFunctions.registerArchetypesRefresher(() -> {
-            if (archetypesTreeView != null) {
-                archetypesTreeView.refresh();
-                // Content-driven, same reasoning as decksTreeRefresher above — Step 4 audit.
-                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[archetypesRefresher]");
-            }
-        });
-
-        // ── 5. Place tabs and build shared right panel ────────────────────────
-        if (mainTabPane != null && mainTabPane.getTabs().size() >= 6) {
-            mainTabPane.getTabs().get(0).setContent(myCollectionTab);
-            mainTabPane.getTabs().get(1).setContent(decksTab);
-            mainTabPane.getTabs().get(2).setContent(ouicheListTab);
-            mainTabPane.getTabs().get(3).setContent(archetypesTab);
-            mainTabPane.getTabs().get(4).setContent(friendsTab);
-            mainTabPane.getTabs().get(5).setContent(shopsTab);
-
-            // cardsDisplayContainer holds the live cards list/mosaic view (shared across tabs).
-            cardsDisplayContainer = new AnchorPane();
-            cardsDisplayContainer.setStyle("-fx-background-color: #121216;");
-
-            // ── List/Mosaic and Printed/Unique toggle buttons ─────────────────
-            listMosaicButton = new Button("List");
-            listMosaicButton.getStyleClass().addAll("small-button", "btn-secondary");
-            listMosaicButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
-            listMosaicButton.setOnAction(event -> {
-                isMosaicMode = !isMosaicMode;
-                listMosaicButton.setText(isMosaicMode ? "List" : "Mosaic");
-                updateCardsDisplay();
-            });
-
-            printedUniqueButton = new Button("Printed");
-            printedUniqueButton.getStyleClass().addAll("small-button", "btn-secondary");
-            printedUniqueButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
-            printedUniqueButton.setOnAction(event -> {
-                isPrintedMode = !isPrintedMode;
-                printedUniqueButton.setText(isPrintedMode ? "Unique" : "Printed");
-                updateCardsDisplay();
-            });
-
-            // ── Sort toggle buttons ───────────────────────────────────────────
-            sortAzButton = new Button("AZ");
-            sortAtkButton = new Button("ATK↓");
-            sortDefButton = new Button("DEF↓");
-            sortLvlButton = new Button("LVL↓");
-            sortAzButton.getStyleClass().addAll("sort-button", "btn-secondary");
-            sortAtkButton.getStyleClass().addAll("sort-button", "btn-secondary");
-            sortDefButton.getStyleClass().addAll("sort-button", "btn-secondary");
-            sortLvlButton.getStyleClass().addAll("sort-button", "btn-secondary");
-
-            applySortButtonSelectedStyle(sortAtkButton);
-            applySortButtonUnselectedStyle(sortAzButton);
-            applySortButtonUnselectedStyle(sortDefButton);
-            applySortButtonUnselectedStyle(sortLvlButton);
-
-            sortAzButton.setOnAction(event -> {
-                if (activeSortButtonIndex == 0) {
-                    sortAzButton.setText("AZ".equals(sortAzButton.getText()) ? "ZA" : "AZ");
-                } else {
-                    activeSortButtonIndex = 0;
-                    applySortButtonSelectedStyle(sortAzButton);
-                    applySortButtonUnselectedStyle(sortAtkButton);
-                    applySortButtonUnselectedStyle(sortDefButton);
-                    applySortButtonUnselectedStyle(sortLvlButton);
-                }
-                updateCardsDisplay();
-            });
-
-            sortAtkButton.setOnAction(event -> {
-                if (activeSortButtonIndex == 1) {
-                    sortAtkButton.setText("ATK↓".equals(sortAtkButton.getText()) ? "ATK↑" : "ATK↓");
-                } else {
-                    activeSortButtonIndex = 1;
-                    applySortButtonSelectedStyle(sortAtkButton);
-                    applySortButtonUnselectedStyle(sortAzButton);
-                    applySortButtonUnselectedStyle(sortDefButton);
-                    applySortButtonUnselectedStyle(sortLvlButton);
-                }
-                updateCardsDisplay();
-            });
-
-            sortDefButton.setOnAction(event -> {
-                if (activeSortButtonIndex == 2) {
-                    sortDefButton.setText("DEF↓".equals(sortDefButton.getText()) ? "DEF↑" : "DEF↓");
-                } else {
-                    activeSortButtonIndex = 2;
-                    applySortButtonSelectedStyle(sortDefButton);
-                    applySortButtonUnselectedStyle(sortAzButton);
-                    applySortButtonUnselectedStyle(sortAtkButton);
-                    applySortButtonUnselectedStyle(sortLvlButton);
-                }
-                updateCardsDisplay();
-            });
-
-            sortLvlButton.setOnAction(event -> {
-                if (activeSortButtonIndex == 3) {
-                    sortLvlButton.setText("LVL↓".equals(sortLvlButton.getText()) ? "LVL↑" : "LVL↓");
-                } else {
-                    activeSortButtonIndex = 3;
-                    applySortButtonSelectedStyle(sortLvlButton);
-                    applySortButtonUnselectedStyle(sortAzButton);
-                    applySortButtonUnselectedStyle(sortAtkButton);
-                    applySortButtonUnselectedStyle(sortDefButton);
-                }
-                updateCardsDisplay();
-            });
-
-            // Pre-wire all tabs so their FilterPanes have listeners, then
-            // re-inject myCollectionTab last so the container lands in the right place.
-            injectSharedRightPanel(myCollectionTab);
-            injectSharedRightPanel(decksTab);
-            injectSharedRightPanel(ouicheListTab);
-            injectSharedRightPanel(archetypesTab);
-            injectSharedRightPanel(friendsTab);
-            injectSharedRightPanel(shopsTab);
-            injectSharedRightPanel(myCollectionTab);
-
-            myCollectionTabHandle = mainTabPane.getTabs().get(0);
-            decksTabHandle = mainTabPane.getTabs().get(1);
-            ouicheListTabHandle = mainTabPane.getTabs().get(2);
-
-            UserInterfaceFunctions.registerTabDirtyIndicatorUpdater(
-                    this::updateTabDirtyIndicators);
-        }
-
-        // ── 7. Wire save buttons ──────────────────────────────────────────────
-        saveStateCoordinator = new SaveStateCoordinator(
-                myCollectionTab, decksTab, ouicheListTab,
-                myCollectionTabHandle, decksTabHandle, ouicheListTabHandle,
-                myCollectionController, decksController);
-        saveStateCoordinator.wireSaveButtons();
-        wireViewToggleButtons();
-
-        // ── 8. Display My Collection (the always-visible default tab) ─────────
-        try {
-            myCollectionController.displayMyCollection();
-            myCollectionController.populateMyCollectionMenu();
-        } catch (Exception exception) {
-            logger.error("Error displaying My Collection", exception);
-        }
-
-        // ── 9. Wire tab-switch listener ───────────────────────────────────────
-        tabSwitchCoordinator = new TabSwitchCoordinator(
-                this, decksController, ouicheListController, archetypesController, decksTab);
-        if (mainTabPane != null) {
-            mainTabPane.getSelectionModel().selectedItemProperty()
-                    .addListener((obs, oldTab, newTab) ->
-                            tabSwitchCoordinator.handleTabSwitch(mainTabPane.getTabs().indexOf(newTab)));
-        }
-
-        // ── 11. Wire OuicheList toggle buttons ────────────────────────────────
-        ouicheListController.setupOuicheListButtons();
-
-        // ── 12. Decks "Load" button ───────────────────────────────────────────
-        decksTab.setOnDecksLoad(() -> {
-            try {
-                decksController.displayDecksAndCollections();
-            } catch (Exception exception) {
-                logger.error("Error displaying Decks and Collections", exception);
-            }
-        });
-
-        // ── 13. Initial right-panel display ──────────────────────────────────
-        updateCardsDisplay();
-
-        // ── 14. Selection-change listener (keeps all trees in sync) ──────────
-        SelectionManager.addSelectionChangeListener(() -> Platform.runLater(() -> {
-            // myCollectionTreeView is deliberately NOT refreshed here (perf pass, see
-            // refreshFromModel()'s javadoc for the sibling fix this pairs with):
-            // CardTreeCell — myCollectionTreeView's cell factory — never reads
-            // SelectionManager anywhere in its rendering, so this refresh had no visual
-            // effect for that tree. It was previously the third of three
-            // myCollectionTreeView.refresh() calls firing on every single card add (each
-            // one able to force a full GridView-content rebuild for the visible group —
-            // see CardTreeCell.createCardsGroupCell's rebuild-counter log), for zero
-            // benefit here.
-            if (decksAndCollectionsTreeView != null) {
-                decksAndCollectionsTreeView.refresh();
-            }
-            if (ouicheListTreeView != null) {
-                ouicheListTreeView.refresh();
-            }
-            if (archetypesTreeView != null) {
-                archetypesTreeView.refresh();
-            }
-            // Grid-cell selection borders are kept correct reactively (each rendered
-            // CardGridCell observes its own SelectionHighlightRegistry property directly —
-            // see the reactive-selection-highlight plan), so no grid sweep is needed here.
-            if (cardsDisplayContainer != null) {
-                for (Node node : cardsDisplayContainer.getChildren()) {
-                    if (node instanceof ListView) {
-                        ((ListView<?>) node).refresh();
-                    }
-                }
-            }
-        }));
-
-        UserInterfaceFunctions.registerOwnedCollectionRefresher(this::refreshFromModel);
-
-        // ── 15. Global keyboard shortcuts ─────────────────────────────────────
-        keyboardShortcutHandler.setupGlobalKeyShortcuts();
-
-        // ── 16. Window close interception ────────────────────────────────────
-        Platform.runLater(() -> {
-            if (mainTabPane != null
-                    && mainTabPane.getScene() != null
-                    && mainTabPane.getScene().getWindow() instanceof Stage) {
-                ((Stage) mainTabPane.getScene().getWindow())
-                        .setOnCloseRequest(saveStateCoordinator::handleWindowCloseRequest);
-            }
-        });
-    }
+    private boolean markTogglesSuspendedForScanner;
 
     // =========================================================================
     // Shared right panel
@@ -1021,30 +700,464 @@ public class RealMainController {
     // View toggle buttons (incomplete-mark, unsorted-mark, hide-archetypes,
     // condition/rarity)
     // =========================================================================
+    private boolean incompleteMarkingWasOnBeforeScan;
+    private boolean unsortedMarkingWasOnBeforeScan;
+    /**
+     * Whether the person has clicked {@code incompleteMarkButton}/{@code unsortedMarkButton}
+     * themselves since {@link #suspendMarkTogglesForScanner()} last ran — checked by
+     * {@link #restoreMarkTogglesAfterScanner()} to decide whether restoring the pre-scan state
+     * would clobber a choice the person just made on purpose. Reset to {@code false} at the
+     * start of every suspend, not just once, so an earlier scan session's click doesn't linger
+     * and suppress a later session's restore.
+     */
+    private boolean incompleteMarkingChangedSinceSuspend;
+    private boolean unsortedMarkingChangedSinceSuspend;
+
+    /**
+     * FXML entry point — called by the FX loader after field injection.
+     *
+     * <p>Must stay in this class because {@code main_layout.fxml} has
+     * {@code fx:controller="Controller.RealMainController"}.
+     */
+    @FXML
+    private void initialize() {
+        UserInterfaceFunctions.readPathsFromFile();
+
+        // ── 1. Warm up the archetype index ───────────────────────────────────
+        try {
+            Map<Integer, Card> allCards = Model.Database.Database.getAllCardsList();
+            if (allCards != null && !allCards.isEmpty()) {
+                SubListCreator.CreateArchetypeLists(allCards);
+                SubListCreator.UpdateCardArchetypes();
+                logger.info("SubListCreator archetypes loaded: names={}, lists={}",
+                        SubListCreator.getArchetypesList() == null ? 0
+                                : SubListCreator.getArchetypesList().size(),
+                        SubListCreator.getArchetypesCardsLists() == null ? 0
+                                : SubListCreator.getArchetypesCardsLists().size());
+            } else {
+                logger.info("Database.getAllCardsList() returned empty/null; "
+                        + "archetypes not initialised now.");
+            }
+        } catch (Exception exception) {
+            logger.warn("Failed to initialise SubListCreator archetypes at startup", exception);
+        }
+
+        // ── 2. Build tab containers ───────────────────────────────────────────
+        myCollectionTab = new SharedCollectionTab(TabType.MY_COLLECTION);
+        decksTab = new SharedCollectionTab(TabType.DECKS);
+        ouicheListTab = new SharedCollectionTab(TabType.OUICHE_LIST);
+        archetypesTab = new SharedCollectionTab(TabType.ARCHETYPES);
+        friendsTab = new SharedCollectionTab(TabType.FRIENDS);
+        shopsTab = new SharedCollectionTab(TabType.SHOPS);
+
+        zoomSettleDelay.setOnFinished(event -> {
+            int settledDecodeWidth = Utils.CardImageResolution.quantizeDecodeWidth(cardWidthProperty.get());
+            if (settledDecodeWidth == Utils.CardImageResolution.getActiveDecodeWidth()) {
+                return;
+            }
+            Utils.CardImageResolution.setActiveDecodeWidth(settledDecodeWidth);
+            View.CardCellViewportRegistry.markDirty();
+        });
+
+        setupZoom(myCollectionTab);
+        setupZoom(decksTab);
+        setupZoom(ouicheListTab);
+        setupZoom(archetypesTab);
+
+        // ── 3. Instantiate sub-controllers ───────────────────────────────────
+        myCollectionController = new MyCollectionController(
+                this, cardWidthProperty, cardHeightProperty, myCollectionTab);
+        decksController = new DecksCollectionsController(
+                this, cardWidthProperty, cardHeightProperty, decksTab);
+        ouicheListController = new OuicheListController(
+                this, cardWidthProperty, cardHeightProperty, ouicheListTab, decksController);
+        archetypesController = new ArchetypesController(
+                this, cardWidthProperty, cardHeightProperty, archetypesTab);
+
+        // ── 3b. Keyboard shortcuts / numpad-add handler ────────────────────────
+        keyboardShortcutHandler = new KeyboardShortcutHandler(
+                mainTabPane,
+                () -> cardsDisplayContainer,
+                () -> isMosaicMode,
+                this::getActiveMiddleTreeView,
+                this::updateTabDirtyIndicators);
+
+        // ── 3c. Camera scanner pane lifecycle + detection-to-insert handling ───
+        cardScannerCoordinator = new CardScannerCoordinator(
+                mainTabPane,
+                this::getActiveMiddleTreeView,
+                this::getActiveRightContentPane,
+                cardWidthProperty,
+                cardHeightProperty,
+                this::suspendMarkTogglesForScanner,
+                this::restoreMarkTogglesAfterScanner);
+
+        // ── 4. Wire CardDetailPane action buttons ─────────────────────────────
+        for (SharedCollectionTab tab : java.util.List.of(myCollectionTab, decksTab, ouicheListTab)) {
+            CardDetailPane cdp = tab.getCardDetailPane();
+            cdp.setOnMinusOne(keyboardShortcutHandler::handleDeleteMiddleSelection);
+            cdp.setOnPlusOne(keyboardShortcutHandler::handleDuplicateMiddleSelection);
+            cdp.setOnCompleteToThree(keyboardShortcutHandler::handleCompleteToThree);
+            cdp.setOnEdit(() -> {
+                java.util.Set<CardElement> sel =
+                        SelectionManager.getSelectedMiddleElements();
+                if (sel.isEmpty()) {
+                    return;
+                }
+                CardElement element = sel.iterator().next();
+                CardEditPopup popup = new CardEditPopup(element);
+                popup.setOnOk(() -> {
+                    UserInterfaceFunctions.refreshOwnedCollectionView();
+                    UserInterfaceFunctions.refreshDecksAndCollectionsView();
+                });
+                popup.showCenteredOn(cdp);
+            });
+        }
+
+        // Tag the archetypes tree view so cells can identify it without relying
+        // on which tab is currently selected.
+        if (archetypesTreeView != null) {
+            archetypesTreeView.getProperties().put("tabType", "ARCHETYPES");
+        }
+
+        // Lightweight D&C tree refresh: re-renders archetype-card glow states
+        // inside Collections without rebuilding the model.
+        UserInterfaceFunctions.registerDecksTreeRefresher(() -> {
+            if (decksAndCollectionsTreeView != null) {
+                decksAndCollectionsTreeView.refresh();
+                // Content-driven (archetype-card glow reflects model content — which cards
+                // exist where — not MIDDLE-pane selection) — Step 4 audit,
+                // reactive-selection-highlight plan. Left as-is.
+                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[decksTreeRefresher]");
+            }
+        });
+
+        // Refresh the archetype tab tree view whenever the model changes.
+        UserInterfaceFunctions.registerArchetypesRefresher(() -> {
+            if (archetypesTreeView != null) {
+                archetypesTreeView.refresh();
+                // Content-driven, same reasoning as decksTreeRefresher above — Step 4 audit.
+                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[archetypesRefresher]");
+            }
+        });
+
+        // ── 5. Place tabs and build shared right panel ────────────────────────
+        if (mainTabPane != null && mainTabPane.getTabs().size() >= 6) {
+            mainTabPane.getTabs().get(0).setContent(myCollectionTab);
+            mainTabPane.getTabs().get(1).setContent(decksTab);
+            mainTabPane.getTabs().get(2).setContent(ouicheListTab);
+            mainTabPane.getTabs().get(3).setContent(archetypesTab);
+            mainTabPane.getTabs().get(4).setContent(friendsTab);
+            mainTabPane.getTabs().get(5).setContent(shopsTab);
+
+            // cardsDisplayContainer holds the live cards list/mosaic view (shared across tabs).
+            cardsDisplayContainer = new AnchorPane();
+            cardsDisplayContainer.setStyle("-fx-background-color: #121216;");
+
+            // ── List/Mosaic and Printed/Unique toggle buttons ─────────────────
+            listMosaicButton = new Button("List");
+            listMosaicButton.getStyleClass().addAll("small-button", "btn-secondary");
+            listMosaicButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
+            listMosaicButton.setOnAction(event -> {
+                isMosaicMode = !isMosaicMode;
+                listMosaicButton.setText(isMosaicMode ? "List" : "Mosaic");
+                updateCardsDisplay();
+            });
+
+            printedUniqueButton = new Button("Printed");
+            printedUniqueButton.getStyleClass().addAll("small-button", "btn-secondary");
+            printedUniqueButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
+            printedUniqueButton.setOnAction(event -> {
+                isPrintedMode = !isPrintedMode;
+                printedUniqueButton.setText(isPrintedMode ? "Unique" : "Printed");
+                updateCardsDisplay();
+            });
+
+            // ── Sort toggle buttons ───────────────────────────────────────────
+            sortAzButton = new Button("AZ");
+            sortAtkButton = new Button("ATK↓");
+            sortDefButton = new Button("DEF↓");
+            sortLvlButton = new Button("LVL↓");
+            sortAzButton.getStyleClass().addAll("sort-button", "btn-secondary");
+            sortAtkButton.getStyleClass().addAll("sort-button", "btn-secondary");
+            sortDefButton.getStyleClass().addAll("sort-button", "btn-secondary");
+            sortLvlButton.getStyleClass().addAll("sort-button", "btn-secondary");
+
+            applySortButtonSelectedStyle(sortAtkButton);
+            applySortButtonUnselectedStyle(sortAzButton);
+            applySortButtonUnselectedStyle(sortDefButton);
+            applySortButtonUnselectedStyle(sortLvlButton);
+
+            sortAzButton.setOnAction(event -> {
+                if (activeSortButtonIndex == 0) {
+                    sortAzButton.setText("AZ".equals(sortAzButton.getText()) ? "ZA" : "AZ");
+                } else {
+                    activeSortButtonIndex = 0;
+                    applySortButtonSelectedStyle(sortAzButton);
+                    applySortButtonUnselectedStyle(sortAtkButton);
+                    applySortButtonUnselectedStyle(sortDefButton);
+                    applySortButtonUnselectedStyle(sortLvlButton);
+                }
+                updateCardsDisplay();
+            });
+
+            sortAtkButton.setOnAction(event -> {
+                if (activeSortButtonIndex == 1) {
+                    sortAtkButton.setText("ATK↓".equals(sortAtkButton.getText()) ? "ATK↑" : "ATK↓");
+                } else {
+                    activeSortButtonIndex = 1;
+                    applySortButtonSelectedStyle(sortAtkButton);
+                    applySortButtonUnselectedStyle(sortAzButton);
+                    applySortButtonUnselectedStyle(sortDefButton);
+                    applySortButtonUnselectedStyle(sortLvlButton);
+                }
+                updateCardsDisplay();
+            });
+
+            sortDefButton.setOnAction(event -> {
+                if (activeSortButtonIndex == 2) {
+                    sortDefButton.setText("DEF↓".equals(sortDefButton.getText()) ? "DEF↑" : "DEF↓");
+                } else {
+                    activeSortButtonIndex = 2;
+                    applySortButtonSelectedStyle(sortDefButton);
+                    applySortButtonUnselectedStyle(sortAzButton);
+                    applySortButtonUnselectedStyle(sortAtkButton);
+                    applySortButtonUnselectedStyle(sortLvlButton);
+                }
+                updateCardsDisplay();
+            });
+
+            sortLvlButton.setOnAction(event -> {
+                if (activeSortButtonIndex == 3) {
+                    sortLvlButton.setText("LVL↓".equals(sortLvlButton.getText()) ? "LVL↑" : "LVL↓");
+                } else {
+                    activeSortButtonIndex = 3;
+                    applySortButtonSelectedStyle(sortLvlButton);
+                    applySortButtonUnselectedStyle(sortAzButton);
+                    applySortButtonUnselectedStyle(sortAtkButton);
+                    applySortButtonUnselectedStyle(sortDefButton);
+                }
+                updateCardsDisplay();
+            });
+
+            // Pre-wire all tabs so their FilterPanes have listeners, then
+            // re-inject myCollectionTab last so the container lands in the right place.
+            injectSharedRightPanel(myCollectionTab);
+            injectSharedRightPanel(decksTab);
+            injectSharedRightPanel(ouicheListTab);
+            injectSharedRightPanel(archetypesTab);
+            injectSharedRightPanel(friendsTab);
+            injectSharedRightPanel(shopsTab);
+            injectSharedRightPanel(myCollectionTab);
+
+            myCollectionTabHandle = mainTabPane.getTabs().get(0);
+            decksTabHandle = mainTabPane.getTabs().get(1);
+            ouicheListTabHandle = mainTabPane.getTabs().get(2);
+
+            UserInterfaceFunctions.registerTabDirtyIndicatorUpdater(
+                    this::updateTabDirtyIndicators);
+        }
+
+        // ── 7. Wire save buttons ──────────────────────────────────────────────
+        saveStateCoordinator = new SaveStateCoordinator(
+                myCollectionTab, decksTab, ouicheListTab,
+                myCollectionTabHandle, decksTabHandle, ouicheListTabHandle,
+                myCollectionController, decksController);
+        saveStateCoordinator.wireSaveButtons();
+        wireViewToggleButtons();
+
+        // ── 8. Display My Collection (the always-visible default tab) ─────────
+        try {
+            myCollectionController.displayMyCollection();
+            myCollectionController.populateMyCollectionMenu();
+        } catch (Exception exception) {
+            logger.error("Error displaying My Collection", exception);
+        }
+
+        // ── 9. Wire tab-switch listener ───────────────────────────────────────
+        tabSwitchCoordinator = new TabSwitchCoordinator(
+                this, decksController, ouicheListController, archetypesController, decksTab);
+        if (mainTabPane != null) {
+            mainTabPane.getSelectionModel().selectedItemProperty()
+                    .addListener((obs, oldTab, newTab) ->
+                            tabSwitchCoordinator.handleTabSwitch(mainTabPane.getTabs().indexOf(newTab)));
+        }
+
+        // ── 11. Wire OuicheList toggle buttons ────────────────────────────────
+        ouicheListController.setupOuicheListButtons();
+
+        // ── 12. Decks "Load" button ───────────────────────────────────────────
+        decksTab.setOnDecksLoad(() -> {
+            try {
+                decksController.displayDecksAndCollections();
+            } catch (Exception exception) {
+                logger.error("Error displaying Decks and Collections", exception);
+            }
+        });
+
+        // ── 13. Initial right-panel display ──────────────────────────────────
+        updateCardsDisplay();
+
+        // ── 14. Selection-change listener (keeps all trees in sync) ──────────
+        SelectionManager.addSelectionChangeListener(() -> Platform.runLater(() -> {
+            // myCollectionTreeView is deliberately NOT refreshed here (perf pass, see
+            // refreshFromModel()'s javadoc for the sibling fix this pairs with):
+            // CardTreeCell — myCollectionTreeView's cell factory — never reads
+            // SelectionManager anywhere in its rendering, so this refresh had no visual
+            // effect for that tree. It was previously the third of three
+            // myCollectionTreeView.refresh() calls firing on every single card add (each
+            // one able to force a full GridView-content rebuild for the visible group —
+            // see CardTreeCell.createCardsGroupCell's rebuild-counter log), for zero
+            // benefit here.
+            if (decksAndCollectionsTreeView != null) {
+                decksAndCollectionsTreeView.refresh();
+            }
+            if (ouicheListTreeView != null) {
+                ouicheListTreeView.refresh();
+            }
+            if (archetypesTreeView != null) {
+                archetypesTreeView.refresh();
+            }
+            // Grid-cell selection borders are kept correct reactively (each rendered
+            // CardGridCell observes its own SelectionHighlightRegistry property directly —
+            // see the reactive-selection-highlight plan), so no grid sweep is needed here.
+            if (cardsDisplayContainer != null) {
+                for (Node node : cardsDisplayContainer.getChildren()) {
+                    if (node instanceof ListView) {
+                        ((ListView<?>) node).refresh();
+                    }
+                }
+            }
+        }));
+
+        UserInterfaceFunctions.registerOwnedCollectionRefresher(this::refreshFromModel);
+
+        // ── 15. Global keyboard shortcuts ─────────────────────────────────────
+        keyboardShortcutHandler.setupGlobalKeyShortcuts();
+
+        // ── 16. Window close interception ────────────────────────────────────
+        Platform.runLater(() -> {
+            if (mainTabPane != null
+                    && mainTabPane.getScene() != null
+                    && mainTabPane.getScene().getWindow() instanceof Stage) {
+                ((Stage) mainTabPane.getScene().getWindow())
+                        .setOnCloseRequest(saveStateCoordinator::handleWindowCloseRequest);
+            }
+        });
+    }
+
+    /**
+     * Sets {@link CardTreeCell}'s incomplete-marking flag, restyles {@code incompleteMarkButton}
+     * to match, and refreshes everything that flag's glow affects — the same three steps the
+     * button's own click handler always did, pulled out here so
+     * {@link #suspendMarkTogglesForScanner()}/{@link #restoreMarkTogglesAfterScanner()} can drive
+     * the exact same state change a click would, without duplicating it.
+     */
+    private void setIncompleteMarkingEnabled(boolean enabled) {
+        CardTreeCell.setIncompleteMarkingEnabled(enabled);
+        if (myCollectionTab.getIncompleteMarkButton() != null) {
+            myCollectionTab.getIncompleteMarkButton().getStyleClass().setAll(
+                    enabled ? "toggle-button-on" : "toggle-button-off");
+        }
+        try {
+            myCollectionController.populateMyCollectionMenu();
+        } catch (Exception exception) {
+            logger.error("Error refreshing My Collection menu after incomplete-mark toggle", exception);
+        }
+        if (myCollectionTreeView != null) {
+            myCollectionTreeView.refresh();
+            // Content-driven (toggles the incomplete-marking glow flag every cell
+            // reads via outer.incompleteMarkingEnabled, not a selection change) —
+            // Step 4 audit, reactive-selection-highlight plan. Left as-is.
+            CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[incompleteMarkToggle]");
+        }
+    }
+
+    /**
+     * {@link #setIncompleteMarkingEnabled}'s counterpart for the unsorted-marking flag.
+     */
+    private void setUnsortedMarkingEnabled(boolean enabled) {
+        CardTreeCell.setUnsortedMarkingEnabled(enabled);
+        if (myCollectionTab.getUnsortedMarkButton() != null) {
+            myCollectionTab.getUnsortedMarkButton().getStyleClass().setAll(
+                    enabled ? "toggle-button-on" : "toggle-button-off");
+        }
+        try {
+            myCollectionController.populateMyCollectionMenu();
+        } catch (Exception exception) {
+            logger.error("Error refreshing My Collection menu after unsorted-mark toggle", exception);
+        }
+        if (myCollectionTreeView != null) {
+            myCollectionTreeView.refresh();
+            // Content-driven (toggles the unsorted-marking glow flag every cell
+            // reads via outer.unsortedMarkingEnabled, not a selection change),
+            // mirroring the incomplete-mark toggle above.
+            CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[unsortedMarkToggle]");
+        }
+    }
+
+    /**
+     * Turns both marking toggles off (if currently on) for as long as the scanner stays open,
+     * recording whatever they were set to first so {@link #restoreMarkTogglesAfterScanner()} can
+     * put them back. Wired as {@link CardScannerCoordinator}'s {@code onScannerStarted} callback,
+     * so it runs once per scanner pane open — see that field's own javadoc for why that's not the
+     * same as every individual camera (re)start.
+     *
+     * <p>Scanning already glows every newly-added card as a lightweight "just added" cue (see
+     * {@code CardScannerPane}); leaving the incomplete/unsorted glows on top of that at the same
+     * time made a freshly-scanned collection look noisier than it needed to, which is the actual
+     * motivation here — the toggles aren't disabled outright (see {@link #wireViewToggleButtons}
+     * below, unchanged: both buttons stay clickable the whole time), just defaulted off while
+     * scanning, on the assumption that's rarely what someone actively adding cards wants to look
+     * at anyway.
+     */
+    private void suspendMarkTogglesForScanner() {
+        markTogglesSuspendedForScanner = true;
+        incompleteMarkingChangedSinceSuspend = false;
+        unsortedMarkingChangedSinceSuspend = false;
+
+        incompleteMarkingWasOnBeforeScan = CardTreeCell.isIncompleteMarkingEnabled();
+        if (incompleteMarkingWasOnBeforeScan) {
+            setIncompleteMarkingEnabled(false);
+        }
+        unsortedMarkingWasOnBeforeScan = CardTreeCell.isUnsortedMarkingEnabled();
+        if (unsortedMarkingWasOnBeforeScan) {
+            setUnsortedMarkingEnabled(false);
+        }
+    }
+
+    /**
+     * Restores whichever of the two marking toggles {@link #suspendMarkTogglesForScanner()}
+     * turned off, unless the person clicked that specific button themselves in the meantime (see
+     * {@link #incompleteMarkingChangedSinceSuspend}/{@link #unsortedMarkingChangedSinceSuspend}) —
+     * a deliberate choice made while scanning should stick, not get silently reverted the moment
+     * the scanner closes. Wired as {@link CardScannerCoordinator}'s {@code onScannerStopped}
+     * callback, so this runs whether the scanner closed via its own close button or a tab switch
+     * closing it instead — {@link CardScannerCoordinator#closeIfOpenIn} routes through the same
+     * {@code onScannerStopped} call, so both are already covered without this needing to know
+     * which one happened.
+     */
+    private void restoreMarkTogglesAfterScanner() {
+        if (!markTogglesSuspendedForScanner) {
+            return;
+        }
+        markTogglesSuspendedForScanner = false;
+
+        if (!incompleteMarkingChangedSinceSuspend) {
+            setIncompleteMarkingEnabled(incompleteMarkingWasOnBeforeScan);
+        }
+        if (!unsortedMarkingChangedSinceSuspend) {
+            setUnsortedMarkingEnabled(unsortedMarkingWasOnBeforeScan);
+        }
+    }
 
     private void wireViewToggleButtons() {
         if (myCollectionTab.getIncompleteMarkButton() != null) {
             Button incompleteMarkButton = myCollectionTab.getIncompleteMarkButton();
             incompleteMarkButton.getStyleClass().setAll("toggle-button-on");
             incompleteMarkButton.setOnAction(event -> {
-                boolean nowEnabled = !CardTreeCell.isIncompleteMarkingEnabled();
-                CardTreeCell.setIncompleteMarkingEnabled(nowEnabled);
-                incompleteMarkButton.getStyleClass().setAll(
-                        nowEnabled ? "toggle-button-on" : "toggle-button-off");
-                try {
-                    myCollectionController.populateMyCollectionMenu();
-                } catch (Exception exception) {
-                    logger.error(
-                            "Error refreshing My Collection menu after incomplete-mark toggle",
-                            exception);
-                }
-                if (myCollectionTreeView != null) {
-                    myCollectionTreeView.refresh();
-                    // Content-driven (toggles the incomplete-marking glow flag every cell
-                    // reads via outer.incompleteMarkingEnabled, not a selection change) —
-                    // Step 4 audit, reactive-selection-highlight plan. Left as-is.
-                    CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[incompleteMarkToggle]");
-                }
+                incompleteMarkingChangedSinceSuspend = true;
+                setIncompleteMarkingEnabled(!CardTreeCell.isIncompleteMarkingEnabled());
             });
         }
 
@@ -1052,24 +1165,8 @@ public class RealMainController {
             Button unsortedMarkButton = myCollectionTab.getUnsortedMarkButton();
             unsortedMarkButton.getStyleClass().setAll("toggle-button-on");
             unsortedMarkButton.setOnAction(event -> {
-                boolean nowEnabled = !CardTreeCell.isUnsortedMarkingEnabled();
-                CardTreeCell.setUnsortedMarkingEnabled(nowEnabled);
-                unsortedMarkButton.getStyleClass().setAll(
-                        nowEnabled ? "toggle-button-on" : "toggle-button-off");
-                try {
-                    myCollectionController.populateMyCollectionMenu();
-                } catch (Exception exception) {
-                    logger.error(
-                            "Error refreshing My Collection menu after unsorted-mark toggle",
-                            exception);
-                }
-                if (myCollectionTreeView != null) {
-                    myCollectionTreeView.refresh();
-                    // Content-driven (toggles the unsorted-marking glow flag every cell
-                    // reads via outer.unsortedMarkingEnabled, not a selection change),
-                    // mirroring the incomplete-mark toggle above.
-                    CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[unsortedMarkToggle]");
-                }
+                unsortedMarkingChangedSinceSuspend = true;
+                setUnsortedMarkingEnabled(!CardTreeCell.isUnsortedMarkingEnabled());
             });
         }
 

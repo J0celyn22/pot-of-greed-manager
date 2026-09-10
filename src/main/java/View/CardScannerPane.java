@@ -515,6 +515,14 @@ public class CardScannerPane extends VBox {
      * shown there before. Reveals {@link #candidatesScrollPane} if it was hidden. Passing an
      * empty or {@code null} list is equivalent to calling {@link #clearPrintCodeCandidates()}.
      *
+     * <p>When {@code candidates} has exactly one entry and it isn't already
+     * {@link PrintCodeCandidate#hasSingleArtwork()} (i.e. more than one artwork is on offer, so
+     * the button renders as a multi-artwork "select" button rather than an immediately-addable
+     * one — see {@link #buildCandidateButton}), that one button is pre-selected here, as if it had
+     * already been clicked. A printCode that's the only option was never actually a choice — the
+     * only real decision left is which artwork — so this means a single artwork click is enough to
+     * complete the add, rather than also requiring a click on a button with nothing to choose.
+     *
      * @param candidates every printCode candidate for the name match currently in frame, in the
      *                   order they should be rendered
      */
@@ -523,8 +531,16 @@ public class CardScannerPane extends VBox {
         if (candidates == null || candidates.isEmpty()) {
             return;
         }
+        Button onlyCandidateButton = null;
         for (PrintCodeCandidate candidate : candidates) {
-            candidatesTilePane.getChildren().add(buildCandidateButton(candidate));
+            Button candidateButton = buildCandidateButton(candidate);
+            candidatesTilePane.getChildren().add(candidateButton);
+            if (candidates.size() == 1) {
+                onlyCandidateButton = candidateButton;
+            }
+        }
+        if (onlyCandidateButton != null && !candidates.get(0).hasSingleArtwork()) {
+            selectPrintCodeButton(onlyCandidateButton, candidates.get(0).printCode());
         }
         candidatesScrollPane.setManaged(true);
         candidatesScrollPane.setVisible(true);

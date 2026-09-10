@@ -284,17 +284,42 @@ public class CardScannerCoordinator {
      */
     private CardTextMatcher.CardCandidates activeCardCandidates;
 
+    /**
+     * Notified once every time the scanner pane actually becomes the one showing in a
+     * right-header pane (see {@link #showCardScannerPaneInHeader}) — not on every individual
+     * camera (re)start, since {@link #startCardScanner()} also runs from
+     * {@link #selectCamera(int)} without the pane itself opening or closing, and firing this a
+     * second time mid-session would look like a fresh "scanner just opened" to whatever this is
+     * wired to. {@code RealMainController} uses it to suspend the "mark incomplete/unsorted
+     * cards" toggles for as long as the pane stays open — see {@link #onScannerStopped} for the
+     * matching restore. May be {@code null} (guarded before every call) for a caller that doesn't
+     * need this.
+     */
+    private final Runnable onScannerStarted;
+    /**
+     * The {@link #onScannerStarted} counterpart, notified once every time the scanner pane
+     * actually stops showing (see {@link #showFilterPaneInHeader}) — including when a tab switch
+     * is what closed it, since {@link #closeIfOpenIn} also routes through
+     * {@link #showFilterPaneInHeader} rather than being a separate path. May be {@code null}
+     * (guarded before every call) for a caller that doesn't need this.
+     */
+    private final Runnable onScannerStopped;
+
     public CardScannerCoordinator(
             TabPane mainTabPane,
             Supplier<TreeView<String>> activeMiddleTreeViewSupplier,
             Supplier<AnchorPane> activeRightContentPaneSupplier,
             DoubleProperty cardWidthProperty,
-            DoubleProperty cardHeightProperty) {
+            DoubleProperty cardHeightProperty,
+            Runnable onScannerStarted,
+            Runnable onScannerStopped) {
         this.mainTabPane = mainTabPane;
         this.activeMiddleTreeViewSupplier = activeMiddleTreeViewSupplier;
         this.activeRightContentPaneSupplier = activeRightContentPaneSupplier;
         this.cardWidthProperty = cardWidthProperty;
         this.cardHeightProperty = cardHeightProperty;
+        this.onScannerStarted = onScannerStarted;
+        this.onScannerStopped = onScannerStopped;
     }
 
     /**
@@ -374,6 +399,9 @@ public class CardScannerCoordinator {
         AnchorPane.setLeftAnchor(sharedCardScannerPane, 0.0);
         AnchorPane.setRightAnchor(sharedCardScannerPane, 0.0);
         setHeaderRowHeight(headerPane, CARD_SCANNER_HEADER_ROW_HEIGHT);
+        if (onScannerStarted != null) {
+            onScannerStarted.run();
+        }
         startCardScanner();
     }
 
@@ -387,6 +415,9 @@ public class CardScannerCoordinator {
         AnchorPane.setLeftAnchor(filterPane, 0.0);
         AnchorPane.setRightAnchor(filterPane, 0.0);
         setHeaderRowHeight(headerPane, SharedCollectionTab.DEFAULT_HEADER_ROW_HEIGHT);
+        if (onScannerStopped != null) {
+            onScannerStopped.run();
+        }
     }
 
     /**
@@ -856,12 +887,18 @@ public class CardScannerCoordinator {
             CardTextMatcher.CardCandidates cardCandidates, int activeTabIndex, TreeView<String> activeTreeView) {
         String cardLabel = cardCandidates.getDisplayName();
         String forCardName = cardLabel != null ? " for " + cardLabel : "";
+        // A print code that resolved here (see CardTextMatcher#resolvePrintCodeMatch) always has
+        // exactly one printCode option — the one that was actually scanned — with several
+        // artworks; a name/pass-code match that resolved here always has more than one printCode
+        // option (that's the only way this method gets reached from that side). Distinguishing
+        // the two changes what's actually left to choose, and so what the feedback text should say.
+        boolean singlePrintCode = cardCandidates.getPrintCodeOptions().size() == 1;
 
         if (activeTabIndex != INSERT_ALLOWED_TAB_INDEX) {
             resetCandidateSelectionState();
             sharedCardScannerPane.setDetectionFeedbackText(
-                    "Multiple printings detected" + forCardName
-                            + " \u2014 scanning to add isn't wired up for this tab yet");
+                    (singlePrintCode ? "Multiple artworks detected" : "Multiple printings detected")
+                            + forCardName + " \u2014 scanning to add isn't wired up for this tab yet");
             return;
         }
 
@@ -875,7 +912,9 @@ public class CardScannerCoordinator {
             showArtworkGalleryInRightContentPane(cardCandidates);
         }
         sharedCardScannerPane.setDetectionFeedbackText(
-                "Multiple printings detected" + forCardName + (singleArtwork
+                singlePrintCode
+                        ? "Multiple artworks detected" + forCardName + " \u2014 choose an artwork to add"
+                        : "Multiple printings detected" + forCardName + (singleArtwork
                         ? " \u2014 choose a printCode to add"
                         : " \u2014 choose a printCode and an artwork to add"));
     }
