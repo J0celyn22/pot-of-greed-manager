@@ -340,10 +340,34 @@ public class UserInterfaceFunctions {
      * directory. If the file does not exist, the method does nothing.
      */
     public static void playLaughSound() {
+        playSoundEffect("PotOfGreedLaugh.mp3");
+    }
+
+    /**
+     * Plays the sound effect used by the camera scanner when a detected card has more than one
+     * artwork, cueing the user to pick one from the artwork gallery before it moves on to
+     * whatever card is detected next.
+     * <p>
+     * The sound effect is loaded from the file "Millennium.mp3" in the resources directory. If
+     * the file does not exist, the method does nothing.
+     */
+    public static void playMillenniumSound() {
+        playSoundEffect("Millennium.mp3");
+    }
+
+    /**
+     * Shared by {@link #playLaughSound()} and {@link #playMillenniumSound()}: loads {@code
+     * fileName} from the resources directory — falling back the same way {@code
+     * playLaughSound()} always has, from the project-root-relative path (running from an IDE) to
+     * the working-directory-relative one (running from a packaged build) — and plays it.
+     *
+     * @param fileName the resource file's name, e.g. "PotOfGreedLaugh.mp3"
+     */
+    private static void playSoundEffect(String fileName) {
         String audioFilePath = "." + File.separator + "src" + File.separator + "main"
-                + File.separator + "resources" + File.separator + "PotOfGreedLaugh.mp3";
+                + File.separator + "resources" + File.separator + fileName;
         if (!new File(audioFilePath).exists()) {
-            audioFilePath = "resources" + File.separator + "PotOfGreedLaugh.mp3";
+            audioFilePath = "resources" + File.separator + fileName;
         }
         Media media = new Media(new File(audioFilePath).toURI().toString());
         MediaPlayer mediaPlayer = new MediaPlayer(media);

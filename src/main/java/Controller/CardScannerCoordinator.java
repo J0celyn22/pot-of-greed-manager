@@ -1,5 +1,6 @@
 package Controller;
 
+import Model.CardScanner.ArtworkGallerySwitchDelay;
 import Model.CardScanner.PythonCardScannerBridge;
 import Model.CardScanner.ScanLockDebouncer;
 import Model.CardsLists.Card;
@@ -117,6 +118,15 @@ public class CardScannerCoordinator {
      * delay imposed on whatever comes next. See {@link #matchResumeAtMillis} for how it's tracked.
      */
     private static final long MATCH_PAUSE_AFTER_LOCK_MILLIS = 1000;
+
+    /**
+     * How long {@link #artworkGallerySwitchDelay}'s window stays open after {@link
+     * #handleCandidateResolution} shows a multi-artwork gallery — the user's last chance to pick
+     * an artwork from the card currently on screen before a newly detected, genuinely different
+     * card is allowed to replace it. Ended early the instant an artwork from that gallery is
+     * actually added; see {@link #completeArtworkDisambiguationAdd}.
+     */
+    private static final long ARTWORK_GALLERY_SWITCH_DELAY_MILLIS = 5_000;
 
     /**
      * How often {@link #memoryDiagnosticsTimer} logs a snapshot while the scanner is open. 15s
@@ -253,6 +263,60 @@ public class CardScannerCoordinator {
      * {@link #matchResumeAtMillis} is.
      */
     private String lockedResolutionIdentity = null;
+
+    /**
+     * Holds back a genuinely different detection for as long as its window stays open, once
+     * {@link #handleCandidateResolution} shows a multi-artwork gallery — see {@link
+     * #ARTWORK_GALLERY_SWITCH_DELAY_MILLIS} for why, {@link #handleDetectionEvent} for where a
+     * differing detection gets held, and {@link #applyPendingDelayedResolutionIfDue} for where a
+     * held one gets applied. Reset fresh in {@link #startCardScanner()} for the same reason
+     * {@link #debouncer} is.
+     */
+    private final ArtworkGallerySwitchDelay<PendingResolution> artworkGallerySwitchDelay =
+            new ArtworkGallerySwitchDelay<>(ARTWORK_GALLERY_SWITCH_DELAY_MILLIS);
+
+    /**
+     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
+     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
+     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
+     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
+     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
+     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
+     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
+     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
+     */
+    private void startCardScanner() {
+        sharedCardScannerPane.resetPreview();
+        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
+        // Re-registered on every open (harmless — always the same method reference) purely for
+        // symmetry with resetPreview()/the frame and error listeners just below being reset per
+        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
+        // fresh from this instance's fields at call time, not from anything captured here.
+        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
+        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
+        matchResumeAtMillis = 0;
+        lastLockedCandidates = List.of();
+        lockedResolutionIdentity = null;
+        artworkGallerySwitchDelay.reset();
+
+        activeCardScannerBridge = new PythonCardScannerBridge(
+                sharedCardScannerPane::showPreviewFrame,
+                sharedCardScannerPane::setPreviewStatusText,
+                this::handleDetectionEvent);
+        try {
+            activeCardScannerBridge.start(selectedCameraIndex);
+            startMemoryDiagnosticsTimer();
+            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
+        } catch (IOException startupIoException) {
+            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
+                            + "PATH with the packages in python/requirements.txt installed, and that "
+                            + "python/card_scanner_bridge.py is present relative to the working directory.",
+                    startupIoException);
+            sharedCardScannerPane.setPreviewStatusText(
+                    "Could not start the camera process. See the application log for details.");
+            activeCardScannerBridge = null;
+        }
+    }
 
     /**
      * Which camera device {@link #startCardScanner()} opens, set via {@link #selectCamera(int)}
@@ -634,48 +698,6 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
-     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
-     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
-     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
-     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
-     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
-     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
-     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
-     */
-    private void startCardScanner() {
-        sharedCardScannerPane.resetPreview();
-        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
-        // Re-registered on every open (harmless — always the same method reference) purely for
-        // symmetry with resetPreview()/the frame and error listeners just below being reset per
-        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
-        // fresh from this instance's fields at call time, not from anything captured here.
-        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
-        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
-        matchResumeAtMillis = 0;
-        lastLockedCandidates = List.of();
-        lockedResolutionIdentity = null;
-
-        activeCardScannerBridge = new PythonCardScannerBridge(
-                sharedCardScannerPane::showPreviewFrame,
-                sharedCardScannerPane::setPreviewStatusText,
-                this::handleDetectionEvent);
-        try {
-            activeCardScannerBridge.start(selectedCameraIndex);
-            startMemoryDiagnosticsTimer();
-            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
-        } catch (IOException startupIoException) {
-            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
-                            + "PATH with the packages in python/requirements.txt installed, and that "
-                            + "python/card_scanner_bridge.py is present relative to the working directory.",
-                    startupIoException);
-            sharedCardScannerPane.setPreviewStatusText(
-                    "Could not start the camera process. See the application log for details.");
-            activeCardScannerBridge = null;
-        }
-    }
-
-    /**
      * Resolves one detection cycle's OCR candidates via {@link CardTextMatcher#matchCandidates},
      * feeds whether anything matched into {@link #debouncer}, and — only on the specific call
      * that transitions the debouncer from released to locked, i.e. exactly once per "a card was
@@ -703,6 +725,8 @@ public class CardScannerCoordinator {
             return; // a stray event arrived after the session already ended; ignore it
         }
         try {
+            applyPendingDelayedResolutionIfDue();
+
             boolean withinPauseWindow = debouncer.isLocked() && System.currentTimeMillis() < matchResumeAtMillis;
             if (withinPauseWindow && !looksLikeADifferentCard(recognizedCandidates)) {
                 feedDebouncerWithoutMatching(recognizedCandidates);
@@ -764,6 +788,19 @@ public class CardScannerCoordinator {
             activeTabIndex = mainTabPane.getSelectionModel().getSelectedIndex();
             activeTreeView = activeMiddleTreeViewSupplier.get();
 
+            if (activeCardCandidates != null && artworkGallerySwitchDelay.isActive()
+                    && !resolutionIdentityKey(activeCardCandidates).equals(resolvedIdentity)) {
+                // A multi-artwork gallery is currently showing and this cycle resolved to a
+                // genuinely different card — hold it instead of swapping the display away right
+                // now, giving whoever's still looking at the gallery a last chance to pick an
+                // artwork from it. applyPendingDelayedResolutionIfDue() applies this once the
+                // delay elapses (or immediately, on the next cycle, if completeArtworkDisambiguationAdd
+                // ends it early first).
+                artworkGallerySwitchDelay.hold(
+                        new PendingResolution(resolution.get(), activeTabIndex, activeTreeView));
+                return;
+            }
+
             if (resolution.get() instanceof CardTextMatcher.CardCandidates cardCandidates) {
                 handleCandidateResolution(cardCandidates, activeTabIndex, activeTreeView);
                 return;
@@ -779,6 +816,87 @@ public class CardScannerCoordinator {
                         "Something went wrong resolving that card. See the application log for details.");
             }
         }
+    }
+
+    /**
+     * Applies whatever detection {@link #artworkGallerySwitchDelay} is currently holding back,
+     * once its window has elapsed (or been ended early by a completed artwork add — see {@link
+     * #completeArtworkDisambiguationAdd}) — the counterpart to the hold-back branch near the end
+     * of {@link #handleDetectionEvent} that captures a pending resolution in the first place.
+     * Called at the very start of every detection cycle so the swap happens on the next cycle
+     * after the delay elapses, whether or not the card that triggered the hold-back is still the
+     * one in frame by then — whatever was most recently held is what should replace the current
+     * display, per {@link ArtworkGallerySwitchDelay#hold}'s own "latest wins" behavior. A no-op
+     * whenever nothing is currently held or the window is still open.
+     */
+    private void applyPendingDelayedResolutionIfDue() {
+        artworkGallerySwitchDelay.takeIfDue().ifPresent(pending -> {
+            if (pending.resolution() instanceof CardTextMatcher.CardCandidates cardCandidates) {
+                handleCandidateResolution(cardCandidates, pending.activeTabIndex(), pending.activeTreeView());
+            } else if (pending.resolution() instanceof CardTextMatcher.MatchResult matchResult) {
+                handleUnambiguousResolution(matchResult, pending.activeTabIndex(), pending.activeTreeView());
+            }
+            // unreachable otherwise: Resolution has exactly these two subtypes
+        });
+    }
+
+    /**
+     * A name or pass code narrowed to a Konami ID with more than one valid printing — Unit 8's
+     * addition, replacing Unit 7's placeholder "picking a specific one isn't wired up yet"
+     * message with actual printCode buttons via
+     * {@link CardScannerPane#showPrintCodeCandidates(List)}.
+     *
+     * <p>{@link CardTextMatcher.CardCandidates#getPrintCodeOptions()} and
+     * {@link CardTextMatcher.CardCandidates#getArtworkOptions()} are two independent axes, not
+     * one artwork list per printCode — every printCode button in a given candidates set shares
+     * the same artwork-ambiguity question, so whether a click adds immediately or only selects is
+     * decided once for the whole set (see {@link #buildPaneCandidates}), not per button. When
+     * {@code getArtworkOptions().size() > 1}, this also renders the artwork gallery via
+     * {@link #showArtworkGalleryInRightContentPane} alongside the printCode buttons, plays the
+     * "several artworks detected" cue via {@link UserInterfaceFunctions#playMillenniumSound()},
+     * and opens {@link #artworkGallerySwitchDelay}'s window so a genuinely different card
+     * detected shortly after doesn't immediately replace this gallery.
+     *
+     * <p>Same tab restriction as the unambiguous case: rendering clickable buttons that could
+     * only ever fail to insert isn't useful, so a disallowed tab gets the same kind of "not
+     * wired up yet" message instead, with any previously-shown candidates cleared.
+     */
+    private void handleCandidateResolution(
+            CardTextMatcher.CardCandidates cardCandidates, int activeTabIndex, TreeView<String> activeTreeView) {
+        String cardLabel = cardCandidates.getDisplayName();
+        String forCardName = cardLabel != null ? " for " + cardLabel : "";
+        // A print code that resolved here (see CardTextMatcher#resolvePrintCodeMatch) always has
+        // exactly one printCode option — the one that was actually scanned — with several
+        // artworks; a name/pass-code match that resolved here always has more than one printCode
+        // option (that's the only way this method gets reached from that side). Distinguishing
+        // the two changes what's actually left to choose, and so what the feedback text should say.
+        boolean singlePrintCode = cardCandidates.getPrintCodeOptions().size() == 1;
+
+        if (activeTabIndex != INSERT_ALLOWED_TAB_INDEX) {
+            resetCandidateSelectionState();
+            sharedCardScannerPane.setDetectionFeedbackText(
+                    (singlePrintCode ? "Multiple artworks detected" : "Multiple printings detected")
+                            + forCardName + " \u2014 scanning to add isn't wired up for this tab yet");
+            return;
+        }
+
+        boolean singleArtwork = cardCandidates.getArtworkOptions().size() <= 1;
+        activeCardCandidates = singleArtwork ? null : cardCandidates;
+        sharedCardScannerPane.showPrintCodeCandidates(
+                buildPaneCandidates(cardCandidates, singleArtwork, activeTabIndex, activeTreeView));
+        if (singleArtwork) {
+            hideArtworkGallery();
+        } else {
+            showArtworkGalleryInRightContentPane(cardCandidates);
+            UserInterfaceFunctions.playMillenniumSound();
+            artworkGallerySwitchDelay.start();
+        }
+        sharedCardScannerPane.setDetectionFeedbackText(
+                singlePrintCode
+                        ? "Multiple artworks detected" + forCardName + " \u2014 choose an artwork to add"
+                        : "Multiple printings detected" + forCardName + (singleArtwork
+                        ? " \u2014 choose a printCode to add"
+                        : " \u2014 choose a printCode and an artwork to add"));
     }
 
     /**
@@ -866,57 +984,52 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * A name or pass code narrowed to a Konami ID with more than one valid printing — Unit 8's
-     * addition, replacing Unit 7's placeholder "picking a specific one isn't wired up yet"
-     * message with actual printCode buttons via
-     * {@link CardScannerPane#showPrintCodeCandidates(List)}.
+     * Completes a printCode+artwork add reported by {@link CardScannerPane}'s click matrix (see
+     * {@link CardScannerPane#setOnCandidateAdd}) — the counterpart to
+     * {@link #insertPrintCode}/{@link #insertResolvedCard} for the artwork-disambiguation path.
+     * Resolves {@code artworkId} back to its {@link Card} via
+     * {@link CardScannerArtworkResolver#resolveArtworkCard}, against {@link #activeCardCandidates}
+     * (set by {@link #handleCandidateResolution} for exactly this purpose) — see this class's own
+     * javadoc note on why an artwork option's {@link Card} and a printCode option are two
+     * independent axes with no existing combined lookup: the artwork card already carries the
+     * correct identity/image for the artwork half, and setting its printCode field is how
+     * {@link Model.CardsLists.CardElement#toCollectionString()} persists the printCode half
+     * alongside it, without this class needing a new database lookup for the combined pair.
      *
-     * <p>{@link CardTextMatcher.CardCandidates#getPrintCodeOptions()} and
-     * {@link CardTextMatcher.CardCandidates#getArtworkOptions()} are two independent axes, not
-     * one artwork list per printCode — every printCode button in a given candidates set shares
-     * the same artwork-ambiguity question, so whether a click adds immediately or only selects is
-     * decided once for the whole set (see {@link #buildPaneCandidates}), not per button. When
-     * {@code getArtworkOptions().size() > 1}, this also renders the artwork gallery via
-     * {@link #showArtworkGalleryInRightContentPane} alongside the printCode buttons.
+     * <p>Copies the resolved card via {@link Card#Card(Card)} before setting its printCode and
+     * inserting it — {@link #activeCardCandidates} (and the {@link Card} this resolves to inside
+     * it) can now, as of Unit 10, be reused across several adds from the same detection, so
+     * mutating the resolved card in place would corrupt whichever previous add already inserted a
+     * {@link Model.CardsLists.CardElement} pointing at that same instance (see the copy
+     * constructor's own javadoc for exactly how). The copy is what actually gets inserted;
+     * {@link #activeCardCandidates}'s own artwork list is never mutated by this method.
      *
-     * <p>Same tab restriction as the unambiguous case: rendering clickable buttons that could
-     * only ever fail to insert isn't useful, so a disallowed tab gets the same kind of "not
-     * wired up yet" message instead, with any previously-shown candidates cleared.
+     * <p>Also ends {@link #artworkGallerySwitchDelay} early on a successful add — a deliberate
+     * pick from the currently-showing gallery is exactly the signal that the user is done with it,
+     * so whatever card has shown up in frame since no longer needs to wait out the rest of the
+     * delay before replacing it.
      */
-    private void handleCandidateResolution(
-            CardTextMatcher.CardCandidates cardCandidates, int activeTabIndex, TreeView<String> activeTreeView) {
-        String cardLabel = cardCandidates.getDisplayName();
-        String forCardName = cardLabel != null ? " for " + cardLabel : "";
-        // A print code that resolved here (see CardTextMatcher#resolvePrintCodeMatch) always has
-        // exactly one printCode option — the one that was actually scanned — with several
-        // artworks; a name/pass-code match that resolved here always has more than one printCode
-        // option (that's the only way this method gets reached from that side). Distinguishing
-        // the two changes what's actually left to choose, and so what the feedback text should say.
-        boolean singlePrintCode = cardCandidates.getPrintCodeOptions().size() == 1;
-
-        if (activeTabIndex != INSERT_ALLOWED_TAB_INDEX) {
-            resetCandidateSelectionState();
-            sharedCardScannerPane.setDetectionFeedbackText(
-                    (singlePrintCode ? "Multiple artworks detected" : "Multiple printings detected")
-                            + forCardName + " \u2014 scanning to add isn't wired up for this tab yet");
+    private void completeArtworkDisambiguationAdd(String printCode, String artworkId) {
+        if (activeCardCandidates == null) {
+            logger.warn("Received a printCode+artwork add callback with no active candidates set; ignoring "
+                    + "(printCode={}, artworkId={})", printCode, artworkId);
             return;
         }
-
-        boolean singleArtwork = cardCandidates.getArtworkOptions().size() <= 1;
-        activeCardCandidates = singleArtwork ? null : cardCandidates;
-        sharedCardScannerPane.showPrintCodeCandidates(
-                buildPaneCandidates(cardCandidates, singleArtwork, activeTabIndex, activeTreeView));
-        if (singleArtwork) {
-            hideArtworkGallery();
-        } else {
-            showArtworkGalleryInRightContentPane(cardCandidates);
+        Card artworkCard = CardScannerArtworkResolver.resolveArtworkCard(
+                activeCardCandidates.getArtworkOptions(), artworkId);
+        if (artworkCard == null) {
+            logger.warn("Could not resolve artwork identifier \"{}\" back to a Card among the active "
+                    + "candidates; ignoring click", artworkId);
+            sharedCardScannerPane.setDetectionFeedbackText(
+                    "Couldn't find that artwork. See the application log for details.");
+            return;
         }
-        sharedCardScannerPane.setDetectionFeedbackText(
-                singlePrintCode
-                        ? "Multiple artworks detected" + forCardName + " \u2014 choose an artwork to add"
-                        : "Multiple printings detected" + forCardName + (singleArtwork
-                        ? " \u2014 choose a printCode to add"
-                        : " \u2014 choose a printCode and an artwork to add"));
+        Card cardToInsert = new Card(artworkCard);
+        cardToInsert.setPrintCode(printCode);
+        insertResolvedCard(cardToInsert, activeTabIndex, activeTreeView);
+        // A deliberate pick from this gallery means whatever's shown up in frame since no longer
+        // needs to wait out the rest of the switch delay before it can take over.
+        artworkGallerySwitchDelay.endEarly();
     }
 
     /**
@@ -984,44 +1097,15 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * Completes a printCode+artwork add reported by {@link CardScannerPane}'s click matrix (see
-     * {@link CardScannerPane#setOnCandidateAdd}) — the counterpart to
-     * {@link #insertPrintCode}/{@link #insertResolvedCard} for the artwork-disambiguation path.
-     * Resolves {@code artworkId} back to its {@link Card} via
-     * {@link CardScannerArtworkResolver#resolveArtworkCard}, against {@link #activeCardCandidates}
-     * (set by {@link #handleCandidateResolution} for exactly this purpose) — see this class's own
-     * javadoc note on why an artwork option's {@link Card} and a printCode option are two
-     * independent axes with no existing combined lookup: the artwork card already carries the
-     * correct identity/image for the artwork half, and setting its printCode field is how
-     * {@link Model.CardsLists.CardElement#toCollectionString()} persists the printCode half
-     * alongside it, without this class needing a new database lookup for the combined pair.
-     *
-     * <p>Copies the resolved card via {@link Card#Card(Card)} before setting its printCode and
-     * inserting it — {@link #activeCardCandidates} (and the {@link Card} this resolves to inside
-     * it) can now, as of Unit 10, be reused across several adds from the same detection, so
-     * mutating the resolved card in place would corrupt whichever previous add already inserted a
-     * {@link Model.CardsLists.CardElement} pointing at that same instance (see the copy
-     * constructor's own javadoc for exactly how). The copy is what actually gets inserted;
-     * {@link #activeCardCandidates}'s own artwork list is never mutated by this method.
+     * A detection {@link #artworkGallerySwitchDelay} is currently holding back — the resolved
+     * candidates/match together with the tab and tree view it was detected against, exactly what
+     * {@link #handleCandidateResolution}/{@link #handleUnambiguousResolution} need to process it
+     * once the delay elapses, captured at detection time since the active tab could in principle
+     * change before then (though in practice it can't — see {@link #activeTabIndex}'s own note on
+     * why a tab switch already closes the scanner first).
      */
-    private void completeArtworkDisambiguationAdd(String printCode, String artworkId) {
-        if (activeCardCandidates == null) {
-            logger.warn("Received a printCode+artwork add callback with no active candidates set; ignoring "
-                    + "(printCode={}, artworkId={})", printCode, artworkId);
-            return;
-        }
-        Card artworkCard = CardScannerArtworkResolver.resolveArtworkCard(
-                activeCardCandidates.getArtworkOptions(), artworkId);
-        if (artworkCard == null) {
-            logger.warn("Could not resolve artwork identifier \"{}\" back to a Card among the active "
-                    + "candidates; ignoring click", artworkId);
-            sharedCardScannerPane.setDetectionFeedbackText(
-                    "Couldn't find that artwork. See the application log for details.");
-            return;
-        }
-        Card cardToInsert = new Card(artworkCard);
-        cardToInsert.setPrintCode(printCode);
-        insertResolvedCard(cardToInsert, activeTabIndex, activeTreeView);
+    private record PendingResolution(
+            CardTextMatcher.Resolution resolution, int activeTabIndex, TreeView<String> activeTreeView) {
     }
 
     /**
