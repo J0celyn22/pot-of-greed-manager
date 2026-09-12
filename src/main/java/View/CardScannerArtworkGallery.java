@@ -6,12 +6,10 @@ import javafx.beans.property.DoubleProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
+import javafx.scene.layout.*;
 
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -35,6 +33,11 @@ import java.util.function.BiConsumer;
  * job, via the {@code onArtworkClicked} callback passed to {@link #showArtworkOptions}, which
  * also reports whether the click was CTRL-held so that decision can tell a select-only click
  * from an ordinary one.
+ *
+ * <p>Also renders a "Cancel" button above the artwork grid (see {@link #cancelButton}) —
+ * {@code CardScannerCoordinator} passes it a callback via {@link #showArtworkOptions} that ends
+ * the artwork-gallery switch delay and dismisses the whole candidate set early, the same outcome
+ * as {@code CardScannerCoordinator}'s Esc-key handling.
  */
 public class CardScannerArtworkGallery extends VBox {
 
@@ -42,6 +45,7 @@ public class CardScannerArtworkGallery extends VBox {
 
     private final FlowPane artworkFlowPane;
     private final ScrollPane scrollPane;
+    private final Button cancelButton;
     private final CardImageLoader imageLoader;
 
     private StackPane selectedTile;
@@ -50,6 +54,14 @@ public class CardScannerArtworkGallery extends VBox {
             DoubleProperty cardWidthProperty,
             DoubleProperty cardHeightProperty) {
         this.imageLoader = new CardImageLoader(cardWidthProperty, cardHeightProperty);
+
+        cancelButton = new Button("Cancel");
+        cancelButton.setStyle("-fx-background-color: #b00020; -fx-text-fill: white; -fx-font-weight: bold;");
+
+        HBox header = new HBox(cancelButton);
+        header.setAlignment(Pos.CENTER_RIGHT);
+        header.setPadding(new Insets(6, 8, 6, 8));
+        header.setStyle("-fx-background-color: #121216;");
 
         artworkFlowPane = new FlowPane();
         artworkFlowPane.setHgap(8);
@@ -63,7 +75,7 @@ public class CardScannerArtworkGallery extends VBox {
         scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scrollPane.setStyle("-fx-background: #121216; -fx-background-color: #121216;");
 
-        this.getChildren().add(scrollPane);
+        this.getChildren().addAll(header, scrollPane);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
         this.setVisible(false);
         this.setManaged(false);
@@ -79,13 +91,22 @@ public class CardScannerArtworkGallery extends VBox {
      *                         should be called with when it's clicked
      * @param onArtworkClicked invoked with an option's identifier and whether CTRL was held when
      *                         its tile is clicked
+     * @param onCancelClicked  invoked when {@link #cancelButton} is clicked; may be {@code null}
+     *                         if cancelling shouldn't do anything for this render
      */
     public void showArtworkOptions(
-            List<ArtworkOption> artworkOptions, BiConsumer<String, Boolean> onArtworkClicked) {
+            List<ArtworkOption> artworkOptions,
+            BiConsumer<String, Boolean> onArtworkClicked,
+            Runnable onCancelClicked) {
         clearArtworkOptions();
         if (artworkOptions == null || artworkOptions.isEmpty()) {
             return;
         }
+        cancelButton.setOnAction(event -> {
+            if (onCancelClicked != null) {
+                onCancelClicked.run();
+            }
+        });
         for (ArtworkOption option : artworkOptions) {
             artworkFlowPane.getChildren().add(buildArtworkTile(option, onArtworkClicked));
         }

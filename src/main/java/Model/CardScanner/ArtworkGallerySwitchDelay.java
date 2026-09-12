@@ -34,7 +34,7 @@ public class ArtworkGallerySwitchDelay<T> {
 
     /**
      * @param delayMillis how long {@link #isActive()} reports {@code true} after each
-     *                    {@link #start()} call.
+     *                     {@link #start()} call.
      */
     public ArtworkGallerySwitchDelay(long delayMillis) {
         this(delayMillis, System::currentTimeMillis);
