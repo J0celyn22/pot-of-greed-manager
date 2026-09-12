@@ -178,6 +178,9 @@ public class CardScannerPane extends VBox {
 
         rapidScanToggle = new ToggleButton("Rapid Scan");
         rapidScanToggle.setPrefWidth(110);
+        // Neutralizes ToggleButton's own darker default :selected look — see styles.css's own
+        // comment on this class for why, and why Camera/Close (plain Buttons) need no such fix.
+        rapidScanToggle.getStyleClass().add("rapid-scan-toggle");
 
         closeButton = new Button("Close");
         closeButton.setPrefWidth(80);

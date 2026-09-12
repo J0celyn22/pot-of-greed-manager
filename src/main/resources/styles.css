@@ -389,6 +389,75 @@
 }
 
 /* ---------------------------
+   Rapid Scan toggle (CardScannerPane). Camera and Close, right next to it in the
+   scanner pane's top bar, are plain javafx.scene.control.Button, so they're already
+   styled by the base ".header-pane Button" rule above (a type + pane-class selector) —
+   the scanner pane lives inside a header pane tagged "header-pane" (see
+   SharedCollectionTab), so that rule reaches them automatically. Rapid Scan is a
+   ToggleButton, a different element type than Button, so that same selector's type
+   half never matches it at all — it was rendering in JavaFX's own unstyled default
+   look the whole time, nothing to do with :selected specifically (an earlier version
+   of this fix wrongly assumed that was the cause and only patched :selected).
+   This copies that base rule's actual properties for the unselected state, so Rapid
+   Scan matches Camera/Close exactly when off, and reuses toggle-button-on's own
+   established "this feature is active" look (raised surface, green border, bold) for
+   :selected, rather than either Modena's default toggle look or no visible state at
+   all.
+   --------------------------- */
+.rapid-scan-toggle.rapid-scan-toggle {
+    -fx-background-color: -surface-raised;
+    -fx-text-fill: -text;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: -edge-highlight;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 12, 0.18, 0, 4);
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-padding: 6 10 6 10;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+.rapid-scan-toggle.rapid-scan-toggle:hover {
+    -fx-background-color: -surface-lift;
+    -fx-text-fill: -text;
+    -fx-border-color: -edge-highlight;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 16, 0.2, 0, 6);
+}
+.rapid-scan-toggle.rapid-scan-toggle:pressed {
+    -fx-background-color: -surface-sunken;
+    -fx-text-fill: -text-muted;
+    -fx-font-weight: normal;
+    -fx-effect: innershadow(gaussian, rgba(0,0,0,0.6), 8, 0.2, 0, 2);
+}
+.rapid-scan-toggle.rapid-scan-toggle:disabled {
+    -fx-opacity: 0.4;
+    -fx-text-fill: -text-faint;
+}
+.rapid-scan-toggle.rapid-scan-toggle:selected {
+    -fx-background-color: -surface-raised;
+    -fx-text-fill: -text;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: -edge-highlight;
+    -fx-border-width: 1;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 10, 0.18, 0, 3);
+}
+.rapid-scan-toggle.rapid-scan-toggle:selected:hover {
+    -fx-background-color: -surface-lift;
+    -fx-text-fill: -text;
+    -fx-border-color: -edge-highlight;
+    -fx-border-width: 1;
+    -fx-font-weight: bold;
+}
+
+/* ---------------------------
    Inline action buttons (CardTreeCell title-row buttons) — geometry only,
    pair with btn-secondary/btn-tertiary for color.
    --------------------------- */
