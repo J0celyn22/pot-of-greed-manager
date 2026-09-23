@@ -38,6 +38,14 @@ public class CardMarketLiveDiagnosticTest {
     /** A handful of real expansion IDs from DateACard's own list, for the sequential test. */
     private static final String[] SAMPLE_EXPANSION_IDS = {"1651", "5420", "1433", "1497", "1672"};
 
+    /**
+     * The listing filtered to one expansion, built by the same class the real scraper uses so
+     * this test can't drift from the URL format CardMarket actually filters on.
+     */
+    private static String expansionUrl(String expansionId) {
+        return CardMarketOffersUrl.forSeller(SELLER, 0.30).withExpansionIds(List.of(expansionId)).build();
+    }
+
     @Test
     @Disabled("Live network test against real cardmarket.com — run manually, by itself")
     public void mainSellerPage() {
@@ -48,7 +56,7 @@ public class CardMarketLiveDiagnosticTest {
     @Disabled("Live network test against real cardmarket.com — run manually, by itself, "
             + "and only as a separate step after checking mainSellerPage()")
     public void oneFilteredSetPage() {
-        fetchOnceAndReport("One filtered set page (idExpansion=1651)", BASE_URL + "&idExpansion=1651");
+        fetchOnceAndReport("One filtered set page (idExpansions=1651)", expansionUrl("1651"));
     }
 
     @Test
@@ -70,7 +78,7 @@ public class CardMarketLiveDiagnosticTest {
             }
             firstRequest = false;
             fetchOnceAndReport("Sequential test, expansion id=" + expansionId,
-                    BASE_URL + "&idExpansion=" + expansionId);
+                    expansionUrl(expansionId));
         }
     }
 
@@ -94,7 +102,7 @@ public class CardMarketLiveDiagnosticTest {
                     CardScraper.politeDelay();
                 }
                 firstRequest = false;
-                String url = BASE_URL + "&idExpansion=" + SAMPLE_EXPANSION_IDS[i];
+                String url = expansionUrl(SAMPLE_EXPANSION_IDS[i]);
                 reportOnePageSameSession(driver, "Same-session request #" + (i + 1), url);
             }
         } finally {
@@ -188,7 +196,7 @@ public class CardMarketLiveDiagnosticTest {
                         + "to dismiss the cookie banner)...");
                 CardScraper.warmUpFreshProfile(driver);
             }
-            String startUrl = BASE_URL + "&idExpansion=" + SAMPLE_EXPANSION_IDS[0];
+            String startUrl = expansionUrl(SAMPLE_EXPANSION_IDS[0]);
             System.out.println("Opened: " + startUrl);
             System.out.println("Switch to the Chrome window now and navigate by hand — click a "
                     + "card, go to another page, whatever you'd normally do. Every URL change and "
@@ -252,8 +260,8 @@ public class CardMarketLiveDiagnosticTest {
         if (CardScraper.isEmptyResultsPage(doc)) {
             return "OK \u2014 empty results page";
         }
-        if (doc.text().contains("300+ results")) {
-            return "OK \u2014 \"300+ results\" banner shown";
+        if (CardScraper.hasTooManyResults(doc)) {
+            return "OK \u2014 capped listing (open-ended hit count) shown";
         }
         if (CardScraper.pageHasOfferRows(doc)) {
             return "OK \u2014 real offer rows found";

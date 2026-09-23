@@ -322,6 +322,26 @@ public class CardScannerCoordinator {
      * {@link Card} it names.
      */
     private CardTextMatcher.CardCandidates activeCardCandidates;
+    /**
+     * Whatever {@link CardTextMatcher.CardCandidates} is currently displayed as printCode
+     * buttons, regardless of artwork count — unlike {@link #activeCardCandidates}, which is
+     * {@code null} whenever there's only one artwork (that field exists purely for
+     * {@link #completeArtworkDisambiguationAdd} to resolve an artwork click, which only matters
+     * when a gallery is actually showing). Set by {@link #handleCandidateResolution} in every
+     * case it renders candidates at all, cleared by {@link #resetCandidateSelectionState()}.
+     *
+     * <p>Used only by {@link #handleDetectedPrintCodeAmongDisplayedCandidates} to recognize a
+     * printCode reading that corroborates the currently-displayed card rather than describing a
+     * different one — a narrower, more specific question than {@link #artworkGallerySwitchDelay}
+     * answers: that field holds back a detection already known to resolve to a genuinely
+     * different identity, giving the person a last chance to act on the current gallery first;
+     * this field exists to recognize when a detection *isn't* actually different at all, despite
+     * {@link #resolutionIdentityKey} disagreeing (a printCode-only resolution has a different key
+     * than the name/pass-code resolution that originally showed it — see that method's own
+     * javadoc), so it should complete or narrow the display immediately rather than ever being
+     * held back or treated as a different card in the first place.
+     */
+    private CardTextMatcher.CardCandidates lastDisplayedCardCandidates;
 
     /**
      * Notified once every time the scanner pane actually becomes the one showing in a
@@ -379,46 +399,24 @@ public class CardScannerCoordinator {
     }
 
     /**
-     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
-     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
-     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
-     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
-     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
-     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
-     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
-     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
+     * The one printCode a {@link CardTextMatcher.Resolution} names, if it names exactly one:
+     * {@link Card#getPrintCode()} for a direct match, or the sole entry of
+     * {@link CardTextMatcher.CardCandidates#getPrintCodeOptions()} for a candidates result that —
+     * per {@code CardTextMatcher#resolvePrintCodeMatch} — only ever has more than one entry when
+     * it came from a name/pass-code match rather than an exact printCode reading.
+     *
+     * @return the printCode, or {@code null} for that many-options case, or if a direct match's
+     * card has no printCode set at all
      */
-    private void startCardScanner() {
-        sharedCardScannerPane.resetPreview();
-        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
-        // Re-registered on every open (harmless — always the same method reference) purely for
-        // symmetry with resetPreview()/the frame and error listeners just below being reset per
-        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
-        // fresh from this instance's fields at call time, not from anything captured here.
-        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
-        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
-        matchResumeAtMillis = 0;
-        lastLockedCandidates = List.of();
-        lockedResolutionIdentity = null;
-        artworkGallerySwitchDelay.reset();
-
-        activeCardScannerBridge = new PythonCardScannerBridge(
-                sharedCardScannerPane::showPreviewFrame,
-                sharedCardScannerPane::setPreviewStatusText,
-                this::handleDetectionEvent);
-        try {
-            activeCardScannerBridge.start(selectedCameraIndex);
-            startMemoryDiagnosticsTimer();
-            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
-        } catch (IOException startupIoException) {
-            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
-                            + "PATH with the packages in python/requirements.txt installed, and that "
-                            + "python/card_scanner_bridge.py is present relative to the working directory.",
-                    startupIoException);
-            sharedCardScannerPane.setPreviewStatusText(
-                    "Could not start the camera process. See the application log for details.");
-            activeCardScannerBridge = null;
+    private static String singlePrintCodeOf(CardTextMatcher.Resolution resolution) {
+        if (resolution instanceof CardTextMatcher.MatchResult matchResult) {
+            return matchResult.getCard().getPrintCode();
         }
+        if (resolution instanceof CardTextMatcher.CardCandidates candidates
+                && candidates.getPrintCodeOptions().size() == 1) {
+            return candidates.getPrintCodeOptions().get(0).getPrintCode();
+        }
+        return null;
     }
 
     /**
@@ -757,6 +755,50 @@ public class CardScannerCoordinator {
     }
 
     /**
+     * Starts a fresh {@link PythonCardScannerBridge} subprocess and wires its frame/error/
+     * detection events into {@link #sharedCardScannerPane} and {@link #handleDetectionEvent},
+     * and resets {@link #debouncer} for the new session. Called every time the scanner pane is
+     * shown (not just the first time), matching Unit 4's "opening the pane starts the camera"
+     * rule — see {@link #activeCardScannerBridge}'s own comment for why a fresh subprocess per
+     * open, rather than one reused across opens, keeps that rule simple to guarantee. Opens on
+     * whichever camera {@link #selectedCameraIndex} currently holds — also called by
+     * {@link #selectCamera(int)} to restart an already-running session on a newly picked camera.
+     */
+    private void startCardScanner() {
+        sharedCardScannerPane.resetPreview();
+        sharedCardScannerPane.setPreviewStatusText("Starting camera\u2026");
+        // Re-registered on every open (harmless — always the same method reference) purely for
+        // symmetry with resetPreview()/the frame and error listeners just below being reset per
+        // session; completeArtworkDisambiguationAdd itself reads activeTabIndex/activeTreeView
+        // fresh from this instance's fields at call time, not from anything captured here.
+        sharedCardScannerPane.setOnCandidateAdd(this::completeArtworkDisambiguationAdd);
+        debouncer = new ScanLockDebouncer(DEBOUNCE_RELEASE_MILLIS);
+        matchResumeAtMillis = 0;
+        lastLockedCandidates = List.of();
+        lockedResolutionIdentity = null;
+        lastDisplayedCardCandidates = null;
+        artworkGallerySwitchDelay.reset();
+
+        activeCardScannerBridge = new PythonCardScannerBridge(
+                sharedCardScannerPane::showPreviewFrame,
+                sharedCardScannerPane::setPreviewStatusText,
+                this::handleDetectionEvent);
+        try {
+            activeCardScannerBridge.start(selectedCameraIndex);
+            startMemoryDiagnosticsTimer();
+            applyRapidScanMode(sharedCardScannerPane.getRapidScanToggle().isSelected());
+        } catch (IOException startupIoException) {
+            logger.error("Could not start the Python card-scanner bridge \u2014 check that Python is on "
+                            + "PATH with the packages in python/requirements.txt installed, and that "
+                            + "python/card_scanner_bridge.py is present relative to the working directory.",
+                    startupIoException);
+            sharedCardScannerPane.setPreviewStatusText(
+                    "Could not start the camera process. See the application log for details.");
+            activeCardScannerBridge = null;
+        }
+    }
+
+    /**
      * Resolves one detection cycle's OCR candidates via {@link CardTextMatcher#matchCandidates},
      * feeds whether anything matched into {@link #debouncer}, and — only on the specific call
      * that transitions the debouncer from released to locked, i.e. exactly once per "a card was
@@ -810,6 +852,11 @@ public class CardScannerCoordinator {
                 // it's no longer in frame; they're only replaced once a new detection actually
                 // resolves, in handleCandidateResolution/handleUnambiguousResolution below.
                 debouncer.onNoConfidentDetection();
+                return;
+            }
+
+            if (lastDisplayedCardCandidates != null
+                    && handleDetectedPrintCodeAmongDisplayedCandidates(resolution.get(), recognizedCandidates)) {
                 return;
             }
 
@@ -875,6 +922,77 @@ public class CardScannerCoordinator {
                         "Something went wrong resolving that card. See the application log for details.");
             }
         }
+    }
+
+    /**
+     * Handles the specific case where this cycle's {@code resolution} is an exact printCode
+     * match whose code is one of {@link #lastDisplayedCardCandidates}'s own
+     * {@link CardTextMatcher.CardCandidates#getPrintCodeOptions()} — meaning a name or pass-code
+     * detection earlier already narrowed to this same Konami ID and put candidate buttons on
+     * screen, and this cycle's printCode reading corroborates exactly which one the card in
+     * frame actually is, rather than describing a different card. Without this,
+     * {@link #handleDetectionEvent}'s normal flow would treat it as a genuinely different
+     * identity (see {@link #resolutionIdentityKey}'s own note on why a printCode-only resolution
+     * never shares a key with the name/pass-code resolution that originally showed these
+     * candidates) — either resetting the whole debounce/candidate state outright, or, since
+     * {@link #artworkGallerySwitchDelay} started tracking that case, holding it back for up to
+     * {@link #ARTWORK_GALLERY_SWITCH_DELAY_MILLIS} as if a possibly-unrelated card had shown up.
+     * Both outcomes are wrong for a printCode that isn't actually a different card at all —
+     * this runs first specifically so neither one gets the chance to.
+     *
+     * <p>Acts immediately rather than waiting for {@link #debouncer}'s own confidence timing, or
+     * {@link #artworkGallerySwitchDelay}'s grace window — a printCode this specific, corroborating
+     * a Konami ID already established with enough confidence to be showing candidate buttons in
+     * the first place, is about as sure as this scanner ever gets. If
+     * {@link #lastDisplayedCardCandidates} has only one artwork, this completes the add outright,
+     * mirroring what clicking that one printCode button would have done; with several artworks,
+     * this narrows the displayed set down to just the one matching printCode, pre-selected exactly
+     * as {@link CardScannerPane#showPrintCodeCandidates} already does whenever there's only one
+     * option — so all that's left is a single artwork click. Dispatching through
+     * {@link #handleCandidateResolution}/{@link #handleUnambiguousResolution} rather than
+     * duplicating either one also means {@link #artworkGallerySwitchDelay} restarts its own window
+     * exactly as it would for a fresh detection, if the narrowed result still has several artworks.
+     *
+     * @param resolution           this cycle's resolution, already confirmed non-empty by the caller
+     * @param recognizedCandidates this cycle's raw OCR candidates, so {@link #lastLockedCandidates}
+     *                             stays in sync the same way the normal flow keeps it, in case a
+     *                             later cycle needs {@link #looksLikeADifferentCard} to compare
+     *                             against this cycle rather than the older name/pass-code one
+     * @return {@code true} if this method fully handled the cycle — the caller should return
+     * without falling through to its own identity/debounce/switch-delay logic — or {@code false}
+     * if {@code resolution} doesn't describe a printCode among
+     * {@link #lastDisplayedCardCandidates}'s own options, meaning the caller should proceed with
+     * its normal handling
+     */
+    private boolean handleDetectedPrintCodeAmongDisplayedCandidates(
+            CardTextMatcher.Resolution resolution, List<String> recognizedCandidates) {
+        if (resolution.getMatchedField() != CardTextMatcher.MatchField.PRINT_CODE) {
+            return false;
+        }
+        String detectedPrintCode = singlePrintCodeOf(resolution);
+        if (detectedPrintCode == null) {
+            return false;
+        }
+        boolean matchesDisplayedCandidates = lastDisplayedCardCandidates.getPrintCodeOptions().stream()
+                .anyMatch(option -> option.getPrintCode().equalsIgnoreCase(detectedPrintCode));
+        if (!matchesDisplayedCandidates) {
+            return false;
+        }
+
+        debouncer.onConfidentDetection();
+        matchResumeAtMillis = System.currentTimeMillis() + MATCH_PAUSE_AFTER_LOCK_MILLIS;
+        lastLockedCandidates = recognizedCandidates;
+        lockedResolutionIdentity = resolutionIdentityKey(resolution);
+
+        activeTabIndex = mainTabPane.getSelectionModel().getSelectedIndex();
+        activeTreeView = activeMiddleTreeViewSupplier.get();
+        if (resolution instanceof CardTextMatcher.MatchResult matchResult) {
+            handleUnambiguousResolution(matchResult, activeTabIndex, activeTreeView);
+        } else if (resolution instanceof CardTextMatcher.CardCandidates narrowedCandidates) {
+            handleCandidateResolution(narrowedCandidates, activeTabIndex, activeTreeView);
+        }
+        // unreachable otherwise: Resolution has exactly these two subtypes
+        return true;
     }
 
     /**
@@ -961,6 +1079,7 @@ public class CardScannerCoordinator {
             sharedCardScannerPane.clearPrintCodeCandidates();
         }
         hideArtworkGallery();
+        lastDisplayedCardCandidates = null;
     }
 
     /**
@@ -1007,6 +1126,7 @@ public class CardScannerCoordinator {
 
         boolean singleArtwork = cardCandidates.getArtworkOptions().size() <= 1;
         activeCardCandidates = singleArtwork ? null : cardCandidates;
+        lastDisplayedCardCandidates = cardCandidates;
         sharedCardScannerPane.showPrintCodeCandidates(
                 buildPaneCandidates(cardCandidates, singleArtwork, activeTabIndex, activeTreeView));
         if (singleArtwork) {

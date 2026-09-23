@@ -40,29 +40,39 @@ import static Model.FilePaths.outputPath;
  * Scrapes a single CardMarket seller's Yu-Gi-Oh singles offers for cards present in the
  * OuicheList.
  * <p>
- * CardMarket's own "Singles" listing for a seller only sorts/paginates cleanly up to 300
- * results; beyond that it shows "These results haven't been sorted (300+ results)." and
- * ignores {@code sortBy}. When that happens, this scraper falls back to looping over every
- * expansion the seller stocks (read straight out of the page's own filter-widget data,
- * see {@link #extractExpansionMap(Document)}) and paginating each one individually, since
- * a single expansion is very unlikely to also exceed 300 offers.
+ * CardMarket's own "Singles" listing for a seller only sorts/paginates cleanly up to a cap
+ * on the number of results (300 in the original layout, 2000 in the current one). Beyond it,
+ * the listing ignores {@code sortBy} and shows an open-ended hit count ("2000+ Hits", "Page 1
+ * of 100+") instead of an exact one — see {@link #hasTooManyResults(Document)}, which keys on
+ * that open-ended "+" rather than on any particular cap value. When that happens, this scraper
+ * falls back to the expansions the seller stocks (read straight out of the page's own
+ * filter-widget data, see {@link #extractExpansionMap(Document)}). CardMarket's filter accepts
+ * several expansions at once, so they are requested in batches of {@link #EXPANSIONS_PER_BATCH}
+ * and each batch is paginated normally when it fits under the cap. A batch that is itself
+ * still capped is split in two, and both halves go back to the front of an
+ * {@link ExpansionBatchBacklog}, as many times as needed, until every batch fits or is down
+ * to a single expansion.
  * <p>
- * A single expansion CAN still exceed 300 offers though — confirmed live (a seller's own
- * unfiltered "2019 Gold Sarcophagus Tin Mega Pack" listing alone showed the same "300+
- * results" banner and an open-ended "Page 1 of 15+" pagination label). When one expansion is
- * itself still 300+, {@link #scrapeByExpansion} narrows further by rarity (the seller's own
- * {@code idRarity} filter, read the same way as expansions — see
+ * A single expansion CAN still exceed the cap though — it did under the original 300-result
+ * cap (a seller's own unfiltered "2019 Gold Sarcophagus Tin Mega Pack" listing alone came back
+ * capped, with an open-ended "Page 1 of 15+" pagination label). When one expansion is itself
+ * still capped, {@link #scrapeByExpansion} narrows further by rarity (the seller's own
+ * {@code idRarities} filter, read the same way as expansions — see
  * {@link #extractRarityMap(Document)}), one rarity value at a time, since rarity × expansion
- * is very unlikely to also exceed 300. If some rarity slice is somehow STILL 300+ (no further
- * filter dimension left to add), that slice is logged to the console and summarized with a
- * single link to its own first page in the output file, rather than iterating potentially
- * dozens of pages for it.
+ * is very unlikely to also exceed the cap. If some rarity slice is somehow STILL capped, it is
+ * read from both ends by {@link CappedListingSweep}: sorted A-Z until CardMarket stops
+ * returning pages, then Z-A until the descending pages reach the last card the A-Z pass saw,
+ * which covers up to twice the cap. Only a slice larger than that is logged to the console and
+ * summarized with a single link to its own first page in the output file.
+ * <p>
+ * Every filtered URL is built by {@link CardMarketOffersUrl}, which emits the parameters in the
+ * order CardMarket's own filter form does.
  * <p>
  * Either way, "is there a next page" is answered from CardMarket's own "Page X of Y" label
  * (see {@link #extractTotalPageCount}) when it's present — stopping right after the last real
  * page instead of always fetching one page past the end just to confirm it's empty. Falls back
  * to fetch-and-check-if-empty when that label isn't found. That label can also be the
- * open-ended "Page X of Y+" form on a still-300+ page, which {@link #extractTotalPageCount}
+ * open-ended "Page X of Y+" form on a capped page, which {@link #extractTotalPageCount}
  * deliberately refuses to treat as an exact count (Y is a floor, not the true last page).
  * <p>
  * Pages are fetched with a real, Selenium-driven Chrome browser rather than a plain HTTP
@@ -76,7 +86,20 @@ public class CardScraper {
 
     private static final Logger logger = LoggerFactory.getLogger(CardScraper.class);
 
+    /**
+     * Banner text CardMarket showed on a capped listing in its original layout, under a 300-result
+     * cap. The current layout no longer renders it — {@link #hasTooManyResults} detects a capped
+     * listing from the open-ended hit count instead — but it is still checked there, and still
+     * counts as real content in {@link #hasRecognizedContent}, so a page in the old form is
+     * handled the same way.
+     */
     private static final String TOO_MANY_RESULTS_MARKER = "300+ results";
+    /**
+     * A hit count that ends in a literal "+" (e.g. "2000+"): CardMarket's open-ended form for a
+     * listing past its result cap, as opposed to an exact count like "1234". Deliberately
+     * ignores the number itself, since the cap has already moved once (300, then 2000).
+     */
+    private static final Pattern OPEN_ENDED_HIT_COUNT_PATTERN = Pattern.compile("\\d\\+$");
     private static final String NO_OFFERS_MARKER = "There are no offers for your selected category";
     private static final String CLOUDFLARE_BLOCKED_MARKER = "Attention Required! | Cloudflare";
     /**
@@ -160,6 +183,17 @@ public class CardScraper {
     private static final int MAX_EXPANSIONS_PER_RUN = Integer.MAX_VALUE;
 
     /**
+     * How many expansions {@link #scrapeByExpansion} asks CardMarket for in one request. Sized
+     * from DateACard's own counts: about 20,000 offers under 0.30€ spread over roughly 630
+     * expansions, i.e. around 30 offers per expansion, so 30 expansions is about 1000 hits per
+     * batch, comfortably under the 2000-result cap. A batch that still overflows is split
+     * automatically (see {@link ExpansionBatchBacklog}), so this only trades one wasted
+     * first-page request per overflow against fewer partly-filled last pages; 1 requests
+     * expansions one at a time.
+     */
+    private static final int EXPANSIONS_PER_BATCH = 30;
+
+    /**
      * Switches page fetching from a fresh direct-Selenium session per page (see
      * {@link #fetchPage(String)}) to a single {@link PythonCardMarketBridge} session reused
      * across the whole run. Exists as a separate switch, not a replacement, so the direct
@@ -173,127 +207,31 @@ public class CardScraper {
      * isolation before trusting it for a real run.
      */
     private static final boolean USE_PYTHON_BRIDGE = true;
-
     /**
-     * Retrieves cards from the given CardMarket seller's offers that are present in the
-     * OuicheList.
-     *
-     * <p>The returned list is sorted by price (cheapest first), but entries for the same
-     * card name are kept consecutive: if a card appears at prices 0.10€ and 0.50€, both
-     * entries will appear together even if another card costs 0.20€.
-     *
-     * <p>Results are also written to {@code outputPath/ListeCardMarket_<username>.txt}.
-     *
-     * @param maOuicheList flat list of card elements from the OuicheList
-     * @param maxPrice     entries above this price are skipped
-     * @param seller       the CardMarket seller to scrape
-     * @return list of {@link ShopResultEntry} objects ready for display
+     * Regex for CardMarket's own "Page X of Y" pagination label — e.g. "Page 1 of 2" — used
+     * by {@link #extractTotalPageCount} to read how many pages a filtered result set actually
+     * has. Matched against {@link Document#text()} rather than a specific CSS selector: the
+     * exact markup around this label hasn't been confirmed against a live page (CardMarket's
+     * Cloudflare protection blocks a plain fetch even for inspection purposes), while the text
+     * itself is what was actually confirmed live. A text-pattern match is also more resilient
+     * to markup/class changes than a specific selector would be.
+     * <p>
+     * {@code Y} is intentionally unbounded digits, not capped — CardMarket could show
+     * three-or-more-digit page counts for a very large unfiltered result set.
+     * <p>
+     * The trailing {@code (\+)?} captures an optional literal {@code "+"} right after the
+     * digits — confirmed live on capped pages, which showed "Page 1 of 15+" under the original
+     * 300-result cap and "Page 1 of 100+" under the current 2000-result cap, not a plain
+     * "Page 1 of 15". That "+" means "at least 15, true count unknown" (matches the open-ended
+     * "300+" / "2000+" hit count shown elsewhere on the same page), not "exactly 15". A
+     * naive {@code \d+} capture still matches and returns 15 from "15+", which is wrong in a
+     * way that actively loses data rather than just missing an optimization: stopping after
+     * page 15 would silently drop every offer on pages 16 and beyond, for a result set that
+     * can run into the hundreds of pages. {@link #extractTotalPageCount} checks this capture
+     * group and refuses to return a count at all when it's present, falling back to
+     * fetch-until-empty for exactly this case, the same as when the label is missing entirely.
      */
-    public static List<ShopResultEntry> getCardNamesFromWebsite(
-            List<CardElement> maOuicheList, double maxPrice, CardMarketSeller seller) throws Exception {
-
-        Map<String, Integer> ouicheCountMap = ShopCardMatcher.buildOuicheCountMap(maOuicheList);
-        List<ShopResultEntry> result = new ArrayList<>();
-        logger.debug("Starting CardMarket scrape for {} with {} OuicheList entries to match against.",
-                seller.getDisplayName(), maOuicheList.size());
-
-        String baseUrl = "https://www.cardmarket.com/en/YuGiOh/Users/" + seller.getUsername()
-                + "/Offers/Singles?" + buildBaseQueryString(maxPrice);
-
-        PythonCardMarketBridge bridge = null;
-        if (USE_PYTHON_BRIDGE) {
-            try {
-                bridge = new PythonCardMarketBridge();
-                bridge.start();
-            } catch (IOException startupIoException) {
-                logger.error("Could not start the Python CardMarket bridge \u2014 check that Python is on "
-                        + "PATH with seleniumbase installed, and that python/cardmarket_bridge.py is present "
-                        + "relative to the working directory.", startupIoException);
-                return result;
-            }
-        }
-
-        try {
-            try (BufferedWriter writer = new BufferedWriter(
-                    new OutputStreamWriter(
-                            new FileOutputStream(outputPath + "ListeCardMarket_" + seller.getUsername() + ".txt"),
-                            StandardCharsets.UTF_8))) {
-
-                List<Entry> collected = new ArrayList<>();
-
-                politeDelay();
-                Document firstPageDocument;
-                try {
-                    firstPageDocument = fetchPage(baseUrl, bridge);
-                } catch (Exception exception) {
-                    logger.error("Could not fetch the base page for {}. Make sure Google Chrome is installed on "
-                            + "this machine.", seller.getDisplayName(), exception);
-                    return result;
-                }
-
-                if (firstPageDocument.text().contains(TOO_MANY_RESULTS_MARKER)) {
-                    logger.debug("{} has more than 300 unfiltered results; scraping expansion by expansion.",
-                            seller.getDisplayName());
-                    collected.addAll(scrapeByExpansion(baseUrl, firstPageDocument, maOuicheList, maxPrice,
-                            ouicheCountMap, seller, writer, bridge));
-                } else {
-                    collected.addAll(scrapeSimplePagination(baseUrl, firstPageDocument, maOuicheList, maxPrice,
-                            ouicheCountMap, seller, writer, bridge));
-                }
-
-                // ── 1. Sort all matched entries by price ascending ────────────────────────
-                collected.sort(Comparator.comparingDouble(entry -> entry.price));
-
-                // ── 2. Group same-name entries together ───────────────────────────────────
-                //    The first occurrence of each name keeps its position in the price-sorted
-                //    order; subsequent copies of the same card are placed immediately after it,
-                //    even if their price is higher than the next card's first occurrence.
-                Map<String, List<Entry>> entriesByName = new LinkedHashMap<>();
-                for (Entry entry : collected) {
-                    entriesByName.computeIfAbsent(entry.name, key -> new ArrayList<>()).add(entry);
-                }
-                List<Entry> regrouped = new ArrayList<>(collected.size());
-                for (List<Entry> group : entriesByName.values()) {
-                    regrouped.addAll(group);
-                }
-                collected = regrouped;
-
-                // ── 3. Write to txt file and build the result list ────────────────────────
-                Map<String, Integer> occurrenceCounts = new HashMap<>();
-                for (Entry entry : collected) {
-                    int occurrence = occurrenceCounts.getOrDefault(entry.name, 0) + 1;
-                    occurrenceCounts.put(entry.name, occurrence);
-
-                    String priceString = String.format(Locale.US, "%.2f", entry.price);
-                    StringBuilder line = new StringBuilder();
-                    line.append(entry.name).append(", Price: ").append(priceString).append("€");
-
-                    if (occurrence > 1) {
-                        line.append(", Occurrence: ").append(occurrence);
-                    }
-                    line.append(", InOuicheList: ").append(entry.ouicheCount);
-                    line.append(" Link: ").append(entry.productUrl);
-
-                    writer.write(line + "\n");
-                    logger.debug("{}", line);
-
-                    result.add(new ShopResultEntry(
-                            entry.card, entry.name, entry.price, entry.ouicheCount, entry.productUrl, occurrence));
-                }
-
-                writer.write("\n");
-
-            } catch (IOException ioException) {
-                logger.error("Error writing CardMarket results file for {}.", seller.getDisplayName(), ioException);
-            }
-        } finally {
-            if (bridge != null) {
-                bridge.close();
-            }
-        }
-
-        return result;
-    }
+    private static final Pattern PAGE_COUNT_PATTERN = Pattern.compile("Page\\s+\\d+\\s+of\\s+(\\d+)(\\+)?");
 
     // ── Scraping strategies ────────────────────────────────────────────────────────────
     private static final String CHALLENGE_PROMPT_TITLE = "Cloudflare needs manual verification";
@@ -521,29 +459,10 @@ public class CardScraper {
         }
     }
     /**
-     * Regex for CardMarket's own "Page X of Y" pagination label — e.g. "Page 1 of 2" — used
-     * by {@link #extractTotalPageCount} to read how many pages a filtered result set actually
-     * has. Matched against {@link Document#text()} rather than a specific CSS selector: the
-     * exact markup around this label hasn't been confirmed against a live page (CardMarket's
-     * Cloudflare protection blocks a plain fetch even for inspection purposes), while the text
-     * itself is what was actually confirmed live. A text-pattern match is also more resilient
-     * to markup/class changes than a specific selector would be.
-     * <p>
-     * {@code Y} is intentionally unbounded digits, not capped — CardMarket could show
-     * three-or-more-digit page counts for a very large unfiltered result set.
-     * <p>
-     * The trailing {@code (\+)?} captures an optional literal {@code "+"} right after the
-     * digits — confirmed live on a 300+-results page, which showed "Page 1 of 15+", not a
-     * plain "Page 1 of 15". That "+" means "at least 15, true count unknown" (matches this
-     * seller's own "300+" hit count shown elsewhere on the same page), not "exactly 15". A
-     * naive {@code \d+} capture still matches and returns 15 from "15+", which is wrong in a
-     * way that actively loses data rather than just missing an optimization: stopping after
-     * page 15 would silently drop every offer on pages 16 and beyond, for a result set that
-     * can run into the hundreds of pages. {@link #extractTotalPageCount} checks this capture
-     * group and refuses to return a count at all when it's present, falling back to
-     * fetch-until-empty for exactly this case, the same as when the label is missing entirely.
+     * Every offer row of the seller's offers table, and, inside a row, the link to the card's
+     * product page whose text is the card name.
      */
-    private static final Pattern PAGE_COUNT_PATTERN = Pattern.compile("Page\\s+\\d+\\s+of\\s+(\\d+)(\\+)?");
+    private static final String OFFER_ROW_SELECTOR = "#UserOffersTable div.article-row";
 
     /**
      * Simple case: the base (unfiltered) query already sorts/paginates cleanly. Pages through
@@ -593,112 +512,134 @@ public class CardScraper {
 
         return collected;
     }
+    private static final String PRODUCT_LINK_SELECTOR = "a[href*=/Products/Singles/]";
+    /**
+     * Prefix of an offer row's element id: the row of offer 1762757797 has id
+     * {@code stockRow1762757797}.
+     */
+    private static final String STOCK_ROW_ID_PREFIX = "stockRow";
 
     /**
-     * Fallback for sellers with 300+ unfiltered results: read the seller's own expansion
-     * list (with counts) straight out of the page we already fetched, then loop each
-     * expansion individually, stopping each one as soon as CardMarket's own "Page X of Y"
-     * label says there's nothing left, the same way {@link #scrapeSimplePagination} does — see
-     * {@link #extractTotalPageCount} for why and its fallback when that label isn't found.
-     * <p>
-     * A single expansion can itself still be 300+ results (confirmed live — see this class's
-     * own doc comment). When that happens for a given expansion, this method narrows further
-     * by rarity via {@link #scrapeExpansionByRarity}, one rarity value at a time, instead of
-     * paginating that expansion's raw (still-300+, unsorted) result set directly.
+     * Retrieves cards from the given CardMarket seller's offers that are present in the
+     * OuicheList.
+     *
+     * <p>The returned list is sorted by price (cheapest first), but entries for the same
+     * card name are kept consecutive: if a card appears at prices 0.10€ and 0.50€, both
+     * entries will appear together even if another card costs 0.20€.
+     *
+     * <p>Results are also written to {@code outputPath/ListeCardMarket_<username>.txt}.
+     *
+     * @param maOuicheList flat list of card elements from the OuicheList
+     * @param maxPrice     entries above this price are skipped
+     * @param seller       the CardMarket seller to scrape
+     * @return list of {@link ShopResultEntry} objects ready for display
      */
-    private static List<Entry> scrapeByExpansion(
-            String baseUrl, Document firstPageDocument, List<CardElement> maOuicheList,
-            double maxPrice, Map<String, Integer> ouicheCountMap, CardMarketSeller seller, BufferedWriter writer,
-            PythonCardMarketBridge bridge) {
+    public static List<ShopResultEntry> getCardNamesFromWebsite(
+            List<CardElement> maOuicheList, double maxPrice, CardMarketSeller seller) throws Exception {
 
-        List<Entry> collected = new ArrayList<>();
-        Map<String, String> expansionMap = extractExpansionMap(firstPageDocument);
-        logger.debug("Found {} expansions to check for {}.", expansionMap.size(), seller.getDisplayName());
-        if (expansionMap.size() > MAX_EXPANSIONS_PER_RUN) {
-            logger.warn("MAX_EXPANSIONS_PER_RUN is set to {}, well below the {} expansions found for {} — "
-                            + "only checking the first {} this run.",
-                    MAX_EXPANSIONS_PER_RUN, expansionMap.size(), seller.getDisplayName(), MAX_EXPANSIONS_PER_RUN);
-        }
+        Map<String, Integer> ouicheCountMap = ShopCardMatcher.buildOuicheCountMap(maOuicheList);
+        List<ShopResultEntry> result = new ArrayList<>();
+        logger.debug("Starting CardMarket scrape for {} with {} OuicheList entries to match against.",
+                seller.getDisplayName(), maOuicheList.size());
 
-        int expansionsProcessed = 0;
-        for (Map.Entry<String, String> expansionEntry : expansionMap.entrySet()) {
-            if (expansionsProcessed >= MAX_EXPANSIONS_PER_RUN) {
-                break;
-            }
-            expansionsProcessed++;
-            String expansionLabel = stripTrailingCount(expansionEntry.getKey());
-            String expansionId = expansionEntry.getValue();
-            logger.debug("Scraping expansion: {} (id={})", expansionLabel, expansionId);
+        String baseUrl = "https://www.cardmarket.com/en/YuGiOh/Users/" + seller.getUsername()
+                + "/Offers/Singles?" + buildBaseQueryString(maxPrice);
+        CardMarketOffersUrl unfilteredQuery = CardMarketOffersUrl.forSeller(seller.getUsername(), maxPrice);
 
-            String expansionUrl = baseUrl + "&idExpansion=" + expansionId;
-            PaginatedScrapeResult expansionResult = scrapePaginated(
-                    expansionUrl, maOuicheList, maxPrice, ouicheCountMap, seller, writer, bridge,
-                    "expansion " + expansionLabel);
-            collected.addAll(expansionResult.entries);
-
-            if (expansionResult.stillTooManyResults) {
-                collected.addAll(scrapeExpansionByRarity(
-                        expansionUrl, firstPageDocument, expansionLabel, maOuicheList, maxPrice, ouicheCountMap,
-                        seller, writer, bridge));
+        PythonCardMarketBridge bridge = null;
+        if (USE_PYTHON_BRIDGE) {
+            try {
+                bridge = new PythonCardMarketBridge();
+                bridge.start();
+            } catch (IOException startupIoException) {
+                logger.error("Could not start the Python CardMarket bridge \u2014 check that Python is on "
+                        + "PATH with seleniumbase installed, and that python/cardmarket_bridge.py is present "
+                        + "relative to the working directory.", startupIoException);
+                return result;
             }
         }
 
-        return collected;
-    }
+        try {
+            try (BufferedWriter writer = new BufferedWriter(
+                    new OutputStreamWriter(
+                            new FileOutputStream(outputPath + "ListeCardMarket_" + seller.getUsername() + ".txt"),
+                            StandardCharsets.UTF_8))) {
 
-    /**
-     * Narrows a single expansion that's itself still 300+ results (see {@link #scrapeByExpansion}'s
-     * own doc comment for when this is reached) by looping over the seller's rarity filter
-     * ({@link #extractRarityMap}) on top of the expansion filter already applied, one rarity
-     * value at a time — {@code &idExpansion=X&idRarity=Y}. Rarity × expansion is very unlikely
-     * to also exceed 300 offers, the same assumption {@link #scrapeByExpansion} itself makes
-     * about expansion alone relative to a seller's whole unfiltered catalog.
-     * <p>
-     * {@code firstPageDocument} is the seller's original unfiltered (or not-yet-rarity-filtered)
-     * page — the same one {@link #extractExpansionMap} already read expansions from — since the
-     * rarity filter's own option list ({@code options.rarityOptions}) lives in that same JSON
-     * blob and doesn't need a fresh fetch to read.
-     * <p>
-     * If some rarity slice is somehow STILL 300+ even narrowed by both expansion and rarity —
-     * no further filter dimension is applied here — that slice is not paginated at all. Instead:
-     * a warning is logged to the console, and {@link #writeUnresolvedOverflowSummaryLine} adds
-     * one line to the output file naming the slice and linking only its first page, rather than
-     * silently iterating a potentially large number of pages for a sliver of the catalog this
-     * scraper has no further way to narrow automatically.
-     */
-    private static List<Entry> scrapeExpansionByRarity(
-            String expansionUrl, Document firstPageDocument, String expansionLabel,
-            List<CardElement> maOuicheList, double maxPrice, Map<String, Integer> ouicheCountMap,
-            CardMarketSeller seller, BufferedWriter writer, PythonCardMarketBridge bridge) {
+                List<Entry> collected = new ArrayList<>();
 
-        List<Entry> collected = new ArrayList<>();
-        Map<String, String> rarityMap = extractRarityMap(firstPageDocument);
-        logger.info("Expansion \"{}\" for {} is still 300+ results on its own; narrowing further by "
-                        + "rarity ({} rarity values to check).",
-                expansionLabel, seller.getDisplayName(), rarityMap.size());
+                politeDelay();
+                Document firstPageDocument;
+                try {
+                    firstPageDocument = fetchPage(baseUrl, bridge);
+                } catch (Exception exception) {
+                    logger.error("Could not fetch the base page for {}. Make sure Google Chrome is installed on "
+                            + "this machine.", seller.getDisplayName(), exception);
+                    return result;
+                }
 
-        for (Map.Entry<String, String> rarityEntry : rarityMap.entrySet()) {
-            String rarityLabel = rarityEntry.getKey();
-            String rarityId = rarityEntry.getValue();
-            String expansionAndRarityUrl = expansionUrl + "&idRarity=" + rarityId;
-            String sliceDescription = "expansion " + expansionLabel + ", rarity " + rarityLabel;
-            logger.debug("Scraping {} (idRarity={})", sliceDescription, rarityId);
+                if (hasTooManyResults(firstPageDocument)) {
+                    logger.debug("{} has more unfiltered results than CardMarket sorts and paginates "
+                                    + "(open-ended hit count); scraping expansion by expansion.",
+                            seller.getDisplayName());
+                    collected.addAll(scrapeByExpansion(unfilteredQuery, firstPageDocument, maOuicheList, maxPrice,
+                            ouicheCountMap, seller, writer, bridge));
+                } else {
+                    collected.addAll(scrapeSimplePagination(baseUrl, firstPageDocument, maOuicheList, maxPrice,
+                            ouicheCountMap, seller, writer, bridge));
+                }
 
-            PaginatedScrapeResult rarityResult = scrapePaginated(
-                    expansionAndRarityUrl, maOuicheList, maxPrice, ouicheCountMap, seller, writer, bridge,
-                    sliceDescription);
-            collected.addAll(rarityResult.entries);
+                // ── 1. Sort all matched entries by price ascending ────────────────────────
+                collected.sort(Comparator.comparingDouble(entry -> entry.price));
 
-            if (rarityResult.stillTooManyResults) {
-                logger.warn("{} is STILL 300+ results even narrowed by rarity \u2014 no further filter "
-                                + "available. Only its first page is linked in the output file; this "
-                                + "slice was not fully paginated.",
-                        sliceDescription);
-                writeUnresolvedOverflowSummaryLine(writer, sliceDescription, expansionAndRarityUrl);
+                // ── 2. Group same-name entries together ───────────────────────────────────
+                //    The first occurrence of each name keeps its position in the price-sorted
+                //    order; subsequent copies of the same card are placed immediately after it,
+                //    even if their price is higher than the next card's first occurrence.
+                Map<String, List<Entry>> entriesByName = new LinkedHashMap<>();
+                for (Entry entry : collected) {
+                    entriesByName.computeIfAbsent(entry.name, key -> new ArrayList<>()).add(entry);
+                }
+                List<Entry> regrouped = new ArrayList<>(collected.size());
+                for (List<Entry> group : entriesByName.values()) {
+                    regrouped.addAll(group);
+                }
+                collected = regrouped;
+
+                // ── 3. Write to txt file and build the result list ────────────────────────
+                Map<String, Integer> occurrenceCounts = new HashMap<>();
+                for (Entry entry : collected) {
+                    int occurrence = occurrenceCounts.getOrDefault(entry.name, 0) + 1;
+                    occurrenceCounts.put(entry.name, occurrence);
+
+                    String priceString = String.format(Locale.US, "%.2f", entry.price);
+                    StringBuilder line = new StringBuilder();
+                    line.append(entry.name).append(", Price: ").append(priceString).append("€");
+
+                    if (occurrence > 1) {
+                        line.append(", Occurrence: ").append(occurrence);
+                    }
+                    line.append(", InOuicheList: ").append(entry.ouicheCount);
+                    line.append(" Link: ").append(entry.productUrl);
+
+                    writer.write(line + "\n");
+                    logger.debug("{}", line);
+
+                    result.add(new ShopResultEntry(
+                            entry.card, entry.name, entry.price, entry.ouicheCount, entry.productUrl, occurrence));
+                }
+
+                writer.write("\n");
+
+            } catch (IOException ioException) {
+                logger.error("Error writing CardMarket results file for {}.", seller.getDisplayName(), ioException);
+            }
+        } finally {
+            if (bridge != null) {
+                bridge.close();
             }
         }
 
-        return collected;
+        return result;
     }
 
     /**
@@ -933,100 +874,130 @@ public class CardScraper {
     }
 
     /**
-     * Fetches {@code filterUrl}'s first page, and if it's still showing CardMarket's "300+
-     * results" banner, stops right there and reports {@code stillTooManyResults = true} without
-     * fetching any further pages — pagination past page 1 only makes sense once a caller has
-     * applied enough filters to bring a result set under 300 and CardMarket actually sorts and
-     * paginates it normally; paginating a still-unsorted 300+ set would mean fetching a
-     * potentially huge, arbitrarily-ordered number of pages for the same slice a caller is
-     * about to re-fetch anyway under a narrower filter.
+     * Fallback for sellers whose unfiltered listing is capped ({@link #hasTooManyResults}): read
+     * the seller's own expansion list straight out of the page we already fetched and work
+     * through it in batches of {@link #EXPANSIONS_PER_BATCH} expansions per request, since
+     * CardMarket's filter accepts several expansion ids at once (see {@link CardMarketOffersUrl}).
      * <p>
-     * Otherwise, pages through {@code filterUrl} with {@code &site=N}, stopping once CardMarket's
-     * own "Page X of Y" label (read from the first page, see {@link #extractTotalPageCount})
-     * says there's nothing left, falling back to fetch-until-empty when that label isn't found —
-     * the same pagination behavior {@link #scrapeSimplePagination} implements for the site-wide
-     * unfiltered case, extracted here so {@link #scrapeByExpansion} and
-     * {@link #scrapeExpansionByRarity} share one implementation instead of three copies of the
-     * same loop.
-     *
-     * @param descriptionForLogging short human-readable label for this slice (e.g. "expansion
-     *                              Foo" or "expansion Foo, rarity Bar"), used only in log/error
-     *                              messages so they identify which slice a failure came from.
+     * Each batch goes through {@link #scrapePaginated}: when it fits under the cap it is paginated
+     * normally, stopping as soon as CardMarket's own "Page X of Y" label says there's nothing
+     * left, the same way {@link #scrapeSimplePagination} does — see
+     * {@link #extractTotalPageCount} for why and its fallback when that label isn't found. When
+     * it is itself still capped, nothing is paginated: a batch of several expansions is split in
+     * two and both halves go back to the front of the {@link ExpansionBatchBacklog}, as many
+     * times as needed, so every expansion ends up in exactly one batch that fits.
+     * <p>
+     * A single expansion can itself still be capped (confirmed live under the original
+     * 300-result cap — see this class's own doc comment). When a batch is already down to one
+     * expansion, this method narrows further by rarity via {@link #scrapeExpansionByRarity},
+     * one rarity value at a time, instead of paginating that expansion's raw (still-capped,
+     * unsorted) result set directly.
      */
-    private static PaginatedScrapeResult scrapePaginated(
-            String filterUrl, List<CardElement> maOuicheList, double maxPrice,
-            Map<String, Integer> ouicheCountMap, CardMarketSeller seller, BufferedWriter writer,
-            PythonCardMarketBridge bridge, String descriptionForLogging) {
+    private static List<Entry> scrapeByExpansion(
+            CardMarketOffersUrl unfilteredQuery, Document firstPageDocument, List<CardElement> maOuicheList,
+            double maxPrice, Map<String, Integer> ouicheCountMap, CardMarketSeller seller, BufferedWriter writer,
+            PythonCardMarketBridge bridge) {
 
         List<Entry> collected = new ArrayList<>();
-        int pageNumber = 1;
-        Document pageDocument;
-
-        politeDelay();
-        try {
-            pageDocument = fetchPage(filterUrl, bridge);
-        } catch (WebDriverException webDriverException) {
-            logFetchFailure(writer, seller, descriptionForLogging + " page 1", webDriverException);
-            return new PaginatedScrapeResult(collected, false);
+        Map<String, String> expansionMap = extractExpansionMap(firstPageDocument);
+        logger.debug("Found {} expansions to check for {}.", expansionMap.size(), seller.getDisplayName());
+        if (expansionMap.size() > MAX_EXPANSIONS_PER_RUN) {
+            logger.warn("MAX_EXPANSIONS_PER_RUN is set to {}, well below the {} expansions found for {} — "
+                            + "only checking the first {} this run.",
+                    MAX_EXPANSIONS_PER_RUN, expansionMap.size(), seller.getDisplayName(), MAX_EXPANSIONS_PER_RUN);
         }
 
-        if (pageDocument.text().contains(TOO_MANY_RESULTS_MARKER)) {
-            return new PaginatedScrapeResult(collected, true);
+        List<ExpansionBatchBacklog.Expansion> expansionsToScrape = new ArrayList<>();
+        for (Map.Entry<String, String> expansionEntry : expansionMap.entrySet()) {
+            if (expansionsToScrape.size() >= MAX_EXPANSIONS_PER_RUN) {
+                break;
+            }
+            expansionsToScrape.add(new ExpansionBatchBacklog.Expansion(
+                    stripTrailingCount(expansionEntry.getKey()), expansionEntry.getValue()));
         }
 
-        Optional<Integer> totalPages = Optional.empty();
-        while (true) {
-            if (isEmptyResultsPage(pageDocument)) {
-                break;
-            }
-            if (!pageHasOfferRows(pageDocument)) {
-                dumpUnexpectedPage(writer, seller, descriptionForLogging + " page " + pageNumber, pageDocument);
-                break;
-            }
-            if (pageNumber == 1) {
-                totalPages = extractTotalPageCount(pageDocument);
-            }
-            String currentPageUrl = pageNumber == 1 ? filterUrl : filterUrl + "&site=" + pageNumber;
-            List<Entry> pageEntries = parseOfferRows(pageDocument, maOuicheList, maxPrice, ouicheCountMap,
-                    currentPageUrl);
-            collected.addAll(pageEntries);
+        ExpansionBatchBacklog backlog = new ExpansionBatchBacklog(expansionsToScrape, EXPANSIONS_PER_BATCH);
+        logger.debug("Grouped {} expansions into {} batch(es) of up to {}.",
+                expansionsToScrape.size(), backlog.pendingBatchCount(), EXPANSIONS_PER_BATCH);
 
-            if (totalPages.isPresent() && pageNumber >= totalPages.get()) {
-                break; // Just parsed the last page per CardMarket's own count — no next-page fetch needed.
-            }
+        while (!backlog.isEmpty()) {
+            ExpansionBatchBacklog.Batch batch = backlog.pollNext();
+            String batchDescription = batch.describe();
+            logger.debug("Scraping {} ({} more batch(es) pending).", batchDescription, backlog.pendingBatchCount());
 
-            pageNumber++;
-            String pageUrl = filterUrl + "&site=" + pageNumber;
-            politeDelay();
-            try {
-                pageDocument = fetchPage(pageUrl, bridge);
-            } catch (WebDriverException webDriverException) {
-                logFetchFailure(writer, seller, descriptionForLogging + " page " + pageNumber, webDriverException);
-                break;
+            CardMarketOffersUrl batchQuery = unfilteredQuery.withExpansionIds(batch.ids());
+            PaginatedScrapeResult batchResult = scrapePaginated(
+                    batchQuery, maOuicheList, maxPrice, ouicheCountMap, seller, writer, bridge, batchDescription);
+            collected.addAll(batchResult.entries);
+
+            if (batchResult.stillTooManyResults) {
+                if (batch.size() > 1) {
+                    logger.info("{} is over CardMarket's result cap; splitting it and putting both halves back "
+                            + "in the backlog.", batchDescription);
+                    backlog.putBackSplit(batch);
+                } else {
+                    collected.addAll(scrapeExpansionByRarity(
+                            batchQuery, firstPageDocument, batch.onlyExpansion().label(), maOuicheList, maxPrice,
+                            ouicheCountMap, seller, writer, bridge));
+                }
             }
         }
 
-        return new PaginatedScrapeResult(collected, false);
+        return collected;
     }
 
     /**
-     * Writes one line to the output file for a result slice this scraper couldn't fully
-     * enumerate (still 300+ results even after every available filter — see
-     * {@link #scrapeExpansionByRarity}), naming the slice and linking only its own first page
-     * rather than the dozens of individual card links a fully-paginated slice would otherwise
-     * get. IO failures here are logged and swallowed rather than propagated, matching how
-     * {@link #logFetchFailure} already treats output-file writes elsewhere in this class as
-     * best-effort: losing this one summary line isn't worth aborting an otherwise-successful
-     * scrape over.
+     * Narrows a single expansion that's itself still capped (see {@link #scrapeByExpansion}'s
+     * own doc comment for when this is reached) by looping over the seller's rarity filter
+     * ({@link #extractRarityMap}) on top of the expansion filter already applied, one rarity
+     * value at a time — {@code idExpansions=X&idRarities=Y}. Rarity × expansion is very unlikely
+     * to also exceed the cap, the same assumption {@link #scrapeByExpansion} itself makes
+     * about expansion alone relative to a seller's whole unfiltered catalog.
+     * <p>
+     * {@code firstPageDocument} is the seller's original unfiltered (or not-yet-rarity-filtered)
+     * page — the same one {@link #extractExpansionMap} already read expansions from — since the
+     * rarity filter's own option list ({@code options.rarityOptions}) lives in that same JSON
+     * blob and doesn't need a fresh fetch to read.
+     * <p>
+     * If some rarity slice is somehow STILL capped even narrowed by both expansion and rarity,
+     * it is handed to {@link #sweepCappedSlice}, which reads it sorted A-Z and then Z-A. Only if
+     * those two passes don't meet (a slice larger than twice the cap) is a warning logged and
+     * {@link #writeUnresolvedOverflowSummaryLine} adds one line to the output file naming the
+     * slice and linking only its first page.
      */
-    private static void writeUnresolvedOverflowSummaryLine(
-            BufferedWriter writer, String sliceDescription, String firstPageUrl) {
-        try {
-            writer.write("STILL 300+ RESULTS (not fully scraped) \u2014 " + sliceDescription
-                    + " \u2014 first page: " + firstPageUrl + "\n");
-        } catch (IOException ignored) {
-            // Best-effort logging only; nothing more useful to do if the writer itself fails.
+    private static List<Entry> scrapeExpansionByRarity(
+            CardMarketOffersUrl expansionQuery, Document firstPageDocument, String expansionLabel,
+            List<CardElement> maOuicheList, double maxPrice, Map<String, Integer> ouicheCountMap,
+            CardMarketSeller seller, BufferedWriter writer, PythonCardMarketBridge bridge) {
+
+        List<Entry> collected = new ArrayList<>();
+        Map<String, String> rarityMap = extractRarityMap(firstPageDocument);
+        logger.info("Expansion \"{}\" for {} is still over CardMarket's result cap on its own; narrowing "
+                        + "further by rarity ({} rarity values to check).",
+                expansionLabel, seller.getDisplayName(), rarityMap.size());
+
+        for (Map.Entry<String, String> rarityEntry : rarityMap.entrySet()) {
+            String rarityLabel = stripTrailingCount(rarityEntry.getKey());
+            String rarityId = rarityEntry.getValue();
+            CardMarketOffersUrl expansionAndRarityQuery = expansionQuery.withRarityId(rarityId);
+            String sliceDescription = "expansion " + expansionLabel + ", rarity " + rarityLabel;
+            logger.debug("Scraping {} (idRarities={})", sliceDescription, rarityId);
+
+            PaginatedScrapeResult rarityResult = scrapePaginated(
+                    expansionAndRarityQuery, maOuicheList, maxPrice, ouicheCountMap, seller, writer, bridge,
+                    sliceDescription);
+            collected.addAll(rarityResult.entries);
+
+            if (rarityResult.stillTooManyResults) {
+                logger.info("{} is still over CardMarket's result cap even narrowed by rarity; reading it "
+                        + "sorted A-Z, then Z-A until the two passes meet.", sliceDescription);
+                collected.addAll(sweepCappedSlice(
+                        expansionAndRarityQuery, rarityResult.cappedFirstPage, sliceDescription, maOuicheList,
+                        maxPrice, ouicheCountMap, seller, writer, bridge));
+            }
         }
+
+        return collected;
     }
 
     /**
@@ -1382,6 +1353,147 @@ public class CardScraper {
     }
 
     /**
+     * Reads a slice that is still capped after every filter this scraper can add from both ends
+     * through {@link CappedListingSweep}, wiring its page fetching and row parsing to this
+     * class's own (the polite delay, the bridge or direct browser, failure logging, and
+     * OuicheList matching). A page that can't be fetched is logged and ends that pass instead of
+     * failing the whole scrape, like a failed page elsewhere in this class; a
+     * {@link ManualChallengeStoppedException} is not caught and still aborts the run.
+     * <p>
+     * If the ascending and descending passes don't meet, the slice is larger than twice the cap
+     * (or a page failed): a warning is logged and one line linking the slice's first page is
+     * written to the output file, the same as for any slice this scraper couldn't fully read.
+     */
+    private static List<Entry> sweepCappedSlice(
+            CardMarketOffersUrl slice, Document cappedFirstPage, String sliceDescription,
+            List<CardElement> maOuicheList, double maxPrice, Map<String, Integer> ouicheCountMap,
+            CardMarketSeller seller, BufferedWriter writer, PythonCardMarketBridge bridge) {
+
+        CappedListingSweep.PageFetcher pageFetcher = pageUrl -> {
+            politeDelay();
+            try {
+                return fetchPage(pageUrl, bridge);
+            } catch (WebDriverException webDriverException) {
+                logFetchFailure(writer, seller, sliceDescription + " page " + pageUrl, webDriverException);
+                return null;
+            }
+        };
+        CappedListingSweep.RowParser rowParser = (page, pageUrl) ->
+                parseOfferRows(page, maOuicheList, maxPrice, ouicheCountMap, pageUrl);
+
+        CappedListingSweep.Result sweepResult = CappedListingSweep.sweep(slice, cappedFirstPage, pageFetcher, rowParser);
+        logger.info("{}: read {} page(s) A-Z and {} page(s) Z-A, kept {} matching offer(s); passes {}.",
+                sliceDescription, sweepResult.ascendingPagesRead, sweepResult.descendingPagesRead,
+                sweepResult.entries.size(), sweepResult.fullyCovered ? "met" : "did NOT meet");
+
+        if (!sweepResult.fullyCovered) {
+            logger.warn("{} could not be read completely: the A-Z and Z-A passes did not meet, so offers "
+                            + "between them may be missing. Only its first page is linked in the output file.",
+                    sliceDescription);
+            writeUnresolvedOverflowSummaryLine(writer, sliceDescription, slice.build());
+        }
+        return sweepResult.entries;
+    }
+
+    /**
+     * Fetches {@code query}'s first page, and if it's still capped ({@link #hasTooManyResults}),
+     * stops right there and reports {@code stillTooManyResults = true} without fetching any
+     * further pages — pagination past page 1 only makes sense once a caller has applied enough
+     * filters to bring a result set under the cap and CardMarket actually sorts and paginates
+     * it normally; paginating a still-unsorted capped set would mean fetching a potentially
+     * huge, arbitrarily-ordered number of pages for the same slice a caller is about to
+     * re-fetch anyway under a narrower filter. The capped first page is kept in the result so a
+     * caller that ends up reading the slice with {@link #sweepCappedSlice} doesn't fetch it twice.
+     * <p>
+     * Otherwise, pages through {@code query} with {@link CardMarketOffersUrl#withPage}, stopping
+     * once CardMarket's own "Page X of Y" label (read from the first page, see
+     * {@link #extractTotalPageCount}) says there's nothing left, falling back to
+     * fetch-until-empty when that label isn't found — the same pagination behavior
+     * {@link #scrapeSimplePagination} implements for the site-wide unfiltered case, extracted
+     * here so {@link #scrapeByExpansion} and {@link #scrapeExpansionByRarity} share one
+     * implementation instead of three copies of the same loop.
+     *
+     * @param descriptionForLogging short human-readable label for this slice (e.g. "expansion
+     *                              Foo" or "expansion Foo, rarity Bar"), used only in log/error
+     *                              messages so they identify which slice a failure came from.
+     */
+    private static PaginatedScrapeResult scrapePaginated(
+            CardMarketOffersUrl query, List<CardElement> maOuicheList, double maxPrice,
+            Map<String, Integer> ouicheCountMap, CardMarketSeller seller, BufferedWriter writer,
+            PythonCardMarketBridge bridge, String descriptionForLogging) {
+
+        List<Entry> collected = new ArrayList<>();
+        int pageNumber = 1;
+        Document pageDocument;
+
+        politeDelay();
+        try {
+            pageDocument = fetchPage(query.build(), bridge);
+        } catch (WebDriverException webDriverException) {
+            logFetchFailure(writer, seller, descriptionForLogging + " page 1", webDriverException);
+            return new PaginatedScrapeResult(collected, false, null);
+        }
+
+        if (hasTooManyResults(pageDocument)) {
+            return new PaginatedScrapeResult(collected, true, pageDocument);
+        }
+
+        Optional<Integer> totalPages = Optional.empty();
+        while (true) {
+            if (isEmptyResultsPage(pageDocument)) {
+                break;
+            }
+            if (!pageHasOfferRows(pageDocument)) {
+                dumpUnexpectedPage(writer, seller, descriptionForLogging + " page " + pageNumber, pageDocument);
+                break;
+            }
+            if (pageNumber == 1) {
+                totalPages = extractTotalPageCount(pageDocument);
+            }
+            String currentPageUrl = query.withPage(pageNumber).build();
+            List<Entry> pageEntries = parseOfferRows(pageDocument, maOuicheList, maxPrice, ouicheCountMap,
+                    currentPageUrl);
+            collected.addAll(pageEntries);
+
+            if (totalPages.isPresent() && pageNumber >= totalPages.get()) {
+                break; // Just parsed the last page per CardMarket's own count — no next-page fetch needed.
+            }
+
+            pageNumber++;
+            String pageUrl = query.withPage(pageNumber).build();
+            politeDelay();
+            try {
+                pageDocument = fetchPage(pageUrl, bridge);
+            } catch (WebDriverException webDriverException) {
+                logFetchFailure(writer, seller, descriptionForLogging + " page " + pageNumber, webDriverException);
+                break;
+            }
+        }
+
+        return new PaginatedScrapeResult(collected, false, null);
+    }
+
+    /**
+     * Writes one line to the output file for a result slice this scraper couldn't fully
+     * enumerate (still capped after every available filter and a read from both ends — see
+     * {@link #sweepCappedSlice}), naming the slice and linking only its own first page
+     * rather than the dozens of individual card links a fully-paginated slice would otherwise
+     * get. IO failures here are logged and swallowed rather than propagated, matching how
+     * {@link #logFetchFailure} already treats output-file writes elsewhere in this class as
+     * best-effort: losing this one summary line isn't worth aborting an otherwise-successful
+     * scrape over.
+     */
+    private static void writeUnresolvedOverflowSummaryLine(
+            BufferedWriter writer, String sliceDescription, String firstPageUrl) {
+        try {
+            writer.write("STILL OVER CARDMARKET'S RESULT CAP (not fully scraped) \u2014 " + sliceDescription
+                    + " \u2014 first page: " + firstPageUrl + "\n");
+        } catch (IOException ignored) {
+            // Best-effort logging only; nothing more useful to do if the writer itself fails.
+        }
+    }
+
+    /**
      * Parses every offer row on a fetched page, keeping only rows at or under
      * {@code maxPrice} that match a card in the OuicheList. Matching is done the same way
      * every other shop scraper does it (see {@link ShopCardMatcher}); CardMarket doesn't
@@ -1399,12 +1511,12 @@ public class CardScraper {
                                        Map<String, Integer> ouicheCountMap, String pageUrl) {
 
         List<Entry> rowEntries = new ArrayList<>();
-        Elements rows = doc.select("#UserOffersTable div.article-row");
+        Elements rows = doc.select(OFFER_ROW_SELECTOR);
         int pricedRows = 0;
         List<String> sampleUnmatchedNames = new ArrayList<>();
 
         for (Element row : rows) {
-            Element productLink = row.selectFirst("a[href*=/Products/Singles/]");
+            Element productLink = row.selectFirst(PRODUCT_LINK_SELECTOR);
             if (productLink == null) {
                 continue;
             }
@@ -1444,6 +1556,7 @@ public class CardScraper {
 
             Entry entry = new Entry(name, price, pageUrl);
             entry.card = card;
+            entry.articleId = extractArticleId(row);
             String imagePath = card.getImagePath();
             entry.ouicheCount = (imagePath != null) ? ouicheCountMap.getOrDefault(imagePath, 0) : 0;
             rowEntries.add(entry);
@@ -1485,9 +1598,36 @@ public class CardScraper {
     }
 
     /**
+     * Whether a listing page is capped: CardMarket only sorts and paginates a result set up to
+     * its cap (300 results in the original layout, 2000 in the current one), and past it shows an
+     * open-ended count instead of an exact one. Any of three signals is enough:
+     * <ul>
+     *   <li>the page's hit count ends in "+" ("2000+ Hits") — the primary signal, independent of
+     *       which number the cap happens to be;</li>
+     *   <li>the open-ended "Page 1 of 100+" label, in case the hit-count markup changes;</li>
+     *   <li>the "300+ results" banner from the original layout.</li>
+     * </ul>
+     * An exact count, even a large one under the cap (e.g. "1234 Hits" with "Page 1 of 62"), is
+     * not capped and paginates normally.
+     */
+    static boolean hasTooManyResults(Document doc) { // package-private for tests
+        for (Element hitCount : doc.select(".total-count")) {
+            if (OPEN_ENDED_HIT_COUNT_PATTERN.matcher(hitCount.text().trim()).find()) {
+                return true;
+            }
+        }
+        String pageText = doc.text();
+        if (pageText.contains(TOO_MANY_RESULTS_MARKER)) {
+            return true;
+        }
+        Matcher pageLabelMatcher = PAGE_COUNT_PATTERN.matcher(pageText);
+        return pageLabelMatcher.find() && pageLabelMatcher.group(2) != null;
+    }
+
+    /**
      * Reads the total page count from CardMarket's own "Page X of Y" label, or empty if that
      * label isn't present, doesn't parse, or is the open-ended "Page X of Y+" form CardMarket
-     * shows for its 300+-results view (see {@link #PAGE_COUNT_PATTERN}'s own doc for why that
+     * shows for a capped listing (see {@link #PAGE_COUNT_PATTERN}'s own doc for why that
      * specific case can't be trusted as an exact count). Callers fall back to their existing
      * fetch-and-check-if-empty loop in any of these cases (see {@link #scrapeSimplePagination}
      * and {@link #scrapeByExpansion}), so an unrecognized or open-ended label degrades to the
@@ -1504,7 +1644,7 @@ public class CardScraper {
             return Optional.empty();
         }
         if (matcher.group(2) != null) {
-            // Open-ended "Page X of Y+" (seen on 300+-results pages) — Y is a floor, not the
+            // Open-ended "Page X of Y+" (seen on capped listings) — Y is a floor, not the
             // real count. Must not be treated as "stop after page Y"; see this field's own
             // Javadoc on PAGE_COUNT_PATTERN for why.
             return Optional.empty();
@@ -1519,8 +1659,8 @@ public class CardScraper {
     }
 
     /**
-     * Reads the seller's expansion filter (name, idExpansion, offer count) straight out of
-     * the JSON embedded in the page's own filter widget
+     * Reads the seller's expansion filter (name, idExpansion, and — on some expansions — a
+     * trailing offer count) straight out of the JSON embedded in the page's own filter widget
      * ({@code div[data-component-name=CategoryOffersFilterComponent]}, attribute
      * {@code data-props} → {@code options.expansionOptions}). This is present on every
      * offers page for the seller, filtered or not, so no extra request is needed.
@@ -1545,7 +1685,51 @@ public class CardScraper {
      * pagination on any page that simply had no overlap with the OuicheList.
      */
     static boolean pageHasOfferRows(Document doc) { // package-private for tests
-        return !doc.select("#UserOffersTable div.article-row").isEmpty();
+        return !doc.select(OFFER_ROW_SELECTOR).isEmpty();
+    }
+
+    /**
+     * The card name of every offer row on the page that has one, in page order and whether or
+     * not the card is in the OuicheList. {@link CappedListingSweep} reads the last of these to
+     * know how far a sorted pass got, which has to be judged over all rows, not just matched ones.
+     */
+    static List<String> extractOfferRowNames(Document doc) { // package-private for tests
+        List<String> names = new ArrayList<>();
+        for (Element row : doc.select(OFFER_ROW_SELECTOR)) {
+            Element productLink = row.selectFirst(PRODUCT_LINK_SELECTOR);
+            if (productLink != null && !productLink.text().trim().isEmpty()) {
+                names.add(productLink.text().trim());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * The article id of every offer row on the page that has one, in page order. Two pages with
+     * the same list are the same page, which is how {@link CappedListingSweep} notices a site
+     * answering an out-of-range page number with its last page again.
+     */
+    static List<String> extractOfferArticleIds(Document doc) { // package-private for tests
+        List<String> articleIds = new ArrayList<>();
+        for (Element row : doc.select(OFFER_ROW_SELECTOR)) {
+            String articleId = extractArticleId(row);
+            if (articleId != null) {
+                articleIds.add(articleId);
+            }
+        }
+        return articleIds;
+    }
+
+    /**
+     * The digits after {@code stockRow} in the row's element id, or {@code null} if the row's id
+     * doesn't have that shape.
+     */
+    private static String extractArticleId(Element row) {
+        String rowId = row.id();
+        if (rowId.startsWith(STOCK_ROW_ID_PREFIX) && rowId.length() > STOCK_ROW_ID_PREFIX.length()) {
+            return rowId.substring(STOCK_ROW_ID_PREFIX.length());
+        }
+        return null;
     }
 
     /**
@@ -1566,8 +1750,8 @@ public class CardScraper {
         if (isEmptyResultsPage(doc)) {
             return "OK \u2014 empty results page";
         }
-        if (doc.text().contains(TOO_MANY_RESULTS_MARKER)) {
-            return "OK \u2014 \"300+ results\" banner shown";
+        if (hasTooManyResults(doc)) {
+            return "OK \u2014 capped listing (open-ended hit count) shown";
         }
         if (pageHasOfferRows(doc)) {
             return "OK \u2014 real offer rows found";
@@ -1631,13 +1815,12 @@ public class CardScraper {
      * same {@code data-props} attribute (both come from CardMarket's own
      * {@code CategoryOffersFilterComponent}, not a separate widget or request).
      * <p>
-     * Unlike expansions, rarity option labels here have no trailing offer count to strip — e.g.
-     * "Ultra Rare", not "Ultra Rare (123)" — since CardMarket only shows per-rarity counts once
-     * an expansion is already selected, and this map is read from the seller's unfiltered (or
-     * expansion-only-filtered) page. {@link #scrapeByExpansion} only reaches for this map at all
-     * when a single expansion is itself still 300+ results (see the class-level doc comment),
-     * to narrow that one expansion further; it isn't used as a first-level split the way
-     * expansions are, since almost every expansion needs no rarity narrowing at all.
+     * Rarity option labels carry a trailing offer count, like expansion labels — e.g.
+     * "Rare (3040)" — which callers strip with {@link #stripTrailingCount} wherever the label is
+     * shown. {@link #scrapeByExpansion} only reaches for this map at all when a single expansion
+     * is itself still capped (see the class-level doc comment), to narrow that one expansion
+     * further; it isn't used as a first-level split the way expansions are, since almost every
+     * expansion needs no rarity narrowing at all.
      */
     static Map<String, String> extractRarityMap(Document doc) { // package-private for tests
         return extractFilterOptionMap(doc, "rarityOptions", "rarity");
@@ -1651,7 +1834,7 @@ public class CardScraper {
      * used only in log messages). The pseudo "All" entry ({@code value == "0"}) is always
      * skipped — for expansions this scraper wants each real expansion individually, and for
      * rarities the "All" entry is exactly the unfiltered request that got this page's own
-     * caller into "still 300+" trouble in the first place.
+     * caller into "still capped" trouble in the first place.
      */
     private static Map<String, String> extractFilterOptionMap(
             Document doc, String optionsArrayKey, String filterNameForLogging) {
@@ -1689,23 +1872,28 @@ public class CardScraper {
 
     /**
      * Holds what {@link #scrapePaginated} found for one filtered URL: every matched entry
-     * collected across all its pages, and whether the very first page was still showing
-     * CardMarket's "300+ results" banner — meaning this URL's own filters weren't narrow
-     * enough to bring the seller's sort-and-paginate view under CardMarket's 300-result cap,
-     * and pagination past page 1 was skipped rather than blindly followed. Callers use this
+     * collected across all its pages, and whether the very first page was still capped
+     * ({@link #hasTooManyResults}) — meaning this URL's own filters weren't narrow enough to
+     * bring the seller's sort-and-paginate view under CardMarket's result cap, and
+     * pagination past page 1 was skipped rather than blindly followed. Callers use this
      * flag to decide whether to apply another layer of filtering ({@link #scrapeByExpansion}
      * reacting to the site-wide result; {@link #scrapeExpansionByRarity} reacting to a single
      * expansion's result) or, if no further filter is available, to fall back to
      * {@link #writeUnresolvedOverflowSummaryLine} instead of paginating a possibly very large,
      * unsorted result set.
+     * <p>
+     * {@code cappedFirstPage} is that capped first page, kept so {@link #sweepCappedSlice} can
+     * start from it instead of fetching it again; {@code null} whenever the result isn't capped.
      */
     private static final class PaginatedScrapeResult {
         final List<Entry> entries;
         final boolean stillTooManyResults;
+        final Document cappedFirstPage;
 
-        PaginatedScrapeResult(List<Entry> entries, boolean stillTooManyResults) {
+        PaginatedScrapeResult(List<Entry> entries, boolean stillTooManyResults, Document cappedFirstPage) {
             this.entries = entries;
             this.stillTooManyResults = stillTooManyResults;
+            this.cappedFirstPage = cappedFirstPage;
         }
     }
 
@@ -1751,6 +1939,12 @@ public class CardScraper {
          */
         final String productUrl;
         int ouicheCount = 0;
+        /**
+         * CardMarket's own id for this offer (the digits of the row's {@code stockRow<id>}
+         * element id), or {@code null} if the row had none. Unique per offer, so it lets
+         * {@link CappedListingSweep} drop the offers its ascending and descending passes both saw.
+         */
+        String articleId = null;
         /**
          * The matched Card object.
          */
