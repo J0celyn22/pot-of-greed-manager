@@ -103,12 +103,19 @@ public class RealMainController {
 
     // ── Tab handles (for dirty-indicator updates) ─────────────────────────────
 
+    /**
+     * Gap between the List/Printed/AZ/ATK/DEF/LVL buttons, and the padding around that whole
+     * row — same value for both so the row reads as one consistent rhythm rather than two
+     * different numbers.
+     */
+    private static final double CARDS_TOP_BAR_GAP = 8;
     private static final String SORT_BTN_PADDING =
             "-fx-font-size: 11px; "
-                    + "-fx-padding: 1 3 3 3; "
-                    + "-fx-min-width: 36px; "
-                    + "-fx-pref-width: 36px; "
-                    + "-fx-max-width: 36px;";
+                    + "-fx-alignment: CENTER; "
+                    + "-fx-padding: 4 6 4 6; "
+                    + "-fx-min-width: 48px; "
+                    + "-fx-pref-width: 48px; "
+                    + "-fx-max-width: 48px;";
     private final java.util.Set<FilterPane> wiredEnterPanes = new java.util.HashSet<>();
 
     private Tab myCollectionTabHandle;
@@ -239,14 +246,15 @@ public class RealMainController {
             AnchorPane.setRightAnchor(sharedFilterPane, 0.0);
         }
 
-        HBox viewModeGroup = new HBox(4, listMosaicButton, printedUniqueButton);
+        HBox viewModeGroup = new HBox(CARDS_TOP_BAR_GAP, listMosaicButton, printedUniqueButton);
         viewModeGroup.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
-        HBox sortGroup = new HBox(4, sortAzButton, sortAtkButton, sortDefButton, sortLvlButton);
+        HBox sortGroup = new HBox(
+                CARDS_TOP_BAR_GAP, sortAzButton, sortAtkButton, sortDefButton, sortLvlButton);
         sortGroup.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
-        HBox cardsTopBar = new HBox(10, viewModeGroup, sortGroup);
-        cardsTopBar.setPadding(new Insets(5, 10, 5, 10));
+        HBox cardsTopBar = new HBox(CARDS_TOP_BAR_GAP, viewModeGroup, sortGroup);
+        cardsTopBar.setPadding(new Insets(CARDS_TOP_BAR_GAP));
         cardsTopBar.setStyle("-fx-background-color: #121216;");
 
         VBox.setVgrow(cardsDisplayContainer, Priority.ALWAYS);
@@ -857,7 +865,7 @@ public class RealMainController {
             // ── List/Mosaic and Printed/Unique toggle buttons ─────────────────
             listMosaicButton = new Button("List");
             listMosaicButton.getStyleClass().addAll("small-button", "btn-secondary");
-            listMosaicButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
+            listMosaicButton.setStyle("-fx-font-size: 12px; -fx-alignment: CENTER; -fx-padding: 4 10 4 10;");
             listMosaicButton.setOnAction(event -> {
                 isMosaicMode = !isMosaicMode;
                 listMosaicButton.setText(isMosaicMode ? "List" : "Mosaic");
@@ -866,7 +874,7 @@ public class RealMainController {
 
             printedUniqueButton = new Button("Printed");
             printedUniqueButton.getStyleClass().addAll("small-button", "btn-secondary");
-            printedUniqueButton.setStyle("-fx-font-size: 12px; -fx-padding: 3 3 7 3;");
+            printedUniqueButton.setStyle("-fx-font-size: 12px; -fx-alignment: CENTER; -fx-padding: 4 10 4 10;");
             printedUniqueButton.setOnAction(event -> {
                 isPrintedMode = !isPrintedMode;
                 printedUniqueButton.setText(isPrintedMode ? "Unique" : "Printed");

@@ -352,6 +352,8 @@ public class SharedCollectionTab extends HBox {
         browseButton.getStyleClass().addAll("small-button", "btn-secondary");
         loadButton.getStyleClass().addAll("small-button", "btn-secondary");
         generateHtmlButton.getStyleClass().addAll("small-button", "btn-secondary");
+        generateHtmlButton.setStyle(
+                "-fx-min-width: 120px; -fx-pref-width: 120px; -fx-max-width: 140px;");
 
         browseButton.setOnAction(e -> {
             Stage stage = (Stage) browseButton.getScene().getWindow();
@@ -423,6 +425,8 @@ public class SharedCollectionTab extends HBox {
         browseButton.getStyleClass().addAll("small-button", "btn-secondary");
         loadButton.getStyleClass().addAll("small-button", "btn-secondary");
         generateHtmlButton.getStyleClass().addAll("small-button", "btn-secondary");
+        generateHtmlButton.setStyle(
+                "-fx-min-width: 120px; -fx-pref-width: 120px; -fx-max-width: 140px;");
 
         browseButton.setOnAction(e -> {
             Stage stage = (Stage) browseButton.getScene().getWindow();
