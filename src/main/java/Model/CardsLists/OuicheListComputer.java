@@ -670,7 +670,7 @@ final class OuicheListComputer {
                 if (wantedPath != null) {
                     CardElement poolCard = pool.takeByImagePath(wantedPath, wantedSlot, qualityRequired);
                     if (poolCard != null) {
-                        wantedSlot.setOwnershipStatus(status);
+                        markMatchedSlot(wantedSlot, poolCard, status);
                         matched = true;
                     }
                 }
@@ -682,7 +682,7 @@ final class OuicheListComputer {
                 String wantedKonamiId = wantedSlot.getCard().getKonamiId();
                 CardElement poolCard = pool.takeByKonamiId(wantedKonamiId, wantedSlot, qualityRequired);
                 if (poolCard != null) {
-                    wantedSlot.setOwnershipStatus(status);
+                    markMatchedSlot(wantedSlot, poolCard, status);
                     matched = true;
                 }
             }
@@ -691,6 +691,20 @@ final class OuicheListComputer {
         }
 
         return updatedSection;
+    }
+
+    /**
+     * Marks {@code wantedSlot} with {@code status} after {@code ownedCopy} was taken from the
+     * pool for it. A substandard slot keeps the condition and rarity it WANTS and remembers
+     * the owned copy, so the owned condition and rarity are not lost.
+     */
+    private static void markMatchedSlot(
+            CardElement wantedSlot, CardElement ownedCopy, OwnershipStatus status) {
+
+        wantedSlot.setOwnershipStatus(status);
+        if (status == OwnershipStatus.OWNED_SUBSTANDARD) {
+            wantedSlot.setMatchedOwnedCopy(ownedCopy);
+        }
     }
 
     // =========================================================================
@@ -802,9 +816,11 @@ final class OuicheListComputer {
 
     /**
      * Loose-collection pass: for each element in {@code sectionList}, tries to find
-     * a matching element in {@code pool}. On a match the sectionList slot is replaced
-     * by the actual pool instance (marked with {@code status}) and that instance is
-     * removed from the pool. Unmatched slots are left as-is.
+     * a matching element in {@code pool}. On a match the owned copy is removed from the
+     * pool; for {@link OwnershipStatus#OWNED} the sectionList slot is replaced by the
+     * actual pool instance (marked with {@code status}), whereas for
+     * {@link OwnershipStatus#OWNED_SUBSTANDARD} the wanted slot stays in place, marked
+     * and remembering the pool copy. Unmatched slots are left as-is.
      *
      * <p>{@code mustContain} / {@code mustNotContain} filter which sectionList
      * elements are eligible for this pass (same semantics as the old
@@ -866,7 +882,12 @@ final class OuicheListComputer {
                 poolCard = pool.takeByKonamiId(sectionCard.getCard().getKonamiId(), sectionCard, qualityRequired);
             }
 
-            if (poolCard != null) {
+            if (poolCard != null && status == OwnershipStatus.OWNED_SUBSTANDARD) {
+                // The wanted slot stays in place (it carries the wanted condition, rarity,
+                // artwork and print code) and remembers the owned copy.
+                markMatchedSlot(sectionCard, poolCard, status);
+                result.add(sectionCard);
+            } else if (poolCard != null) {
                 poolCard.setOwnershipStatus(status);
                 result.add(poolCard);   // replace the slot with the real pool instance
             } else {

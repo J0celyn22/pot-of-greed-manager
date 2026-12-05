@@ -61,6 +61,7 @@ final class OuicheListUpdater {
         OuicheList.OuicheListSlotFill substandardFilled = findFillableSlot(addedCard, false);
         if (substandardFilled != null) {
             substandardFilled.slot.setOwnershipStatus(OwnershipStatus.OWNED_SUBSTANDARD);
+            substandardFilled.slot.setMatchedOwnedCopy(addedCard);
             moveSlotBetweenCompactMaps(
                     substandardFilled.slot, OwnershipStatus.MISSING, OwnershipStatus.OWNED_SUBSTANDARD);
             return substandardFilled;
@@ -595,7 +596,9 @@ final class OuicheListUpdater {
 
         removeOneFromCompactMap(movedSlot, OwnershipStatus.MISSING);
         removeOneFromCompactMap(destinationOccupant, destinationStatus);
+        CardElement transferredOwnedCopy = destinationOccupant.getMatchedOwnedCopy();
         movedSlot.setOwnershipStatus(destinationStatus);
+        movedSlot.setMatchedOwnedCopy(transferredOwnedCopy);
         destinationOccupant.setOwnershipStatus(OwnershipStatus.MISSING);
         addOneToCompactMap(movedSlot, destinationStatus);
         addOneToCompactMap(destinationOccupant, OwnershipStatus.MISSING);
@@ -819,6 +822,7 @@ final class OuicheListUpdater {
         if (substandardMatch != null) {
             unusedCards.remove(substandardMatch);
             addedCard.setOwnershipStatus(OwnershipStatus.OWNED_SUBSTANDARD);
+            addedCard.setMatchedOwnedCopy(substandardMatch);
             addNewOwnedSlotToCompactMap(addedCard, OwnershipStatus.OWNED_SUBSTANDARD);
             propagateWithinDeckGroup(addedCard, deckName, collectionName);
             return;

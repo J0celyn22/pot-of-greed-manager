@@ -33,6 +33,14 @@
       <element id="directory" name="resources">
         <element id="dir-copy" path="$PROJECT_DIR$/src/main/resources" />
       </element>
+      <element id="library" level="project" name="Maven: ch.qos.logback:logback-classic:1.2.13" />
+      <element id="library" level="project" name="Maven: org.openjfx:javafx-media:23.0.1" />
+      <element id="library" level="project" name="Maven: org.seleniumhq.selenium:selenium-chrome-driver:4.43.0" />
+      <element id="library" level="project" name="Maven: org.slf4j:slf4j-api:1.7.36" />
+      <element id="library" level="project" name="Maven: org.openjfx:javafx-fxml:23.0.1" />
+      <element id="library" level="project" name="Maven: org.openjfx:javafx-controls:23.0.1" />
+      <element id="library" level="project" name="Maven: org.seleniumhq.selenium:selenium-support:4.43.0" />
+      <element id="library" level="project" name="Maven: org.controlsfx:controlsfx:11.2.1" />
     </root>
   </artifact>
 </component>

@@ -2,6 +2,7 @@ package View;
 
 import Controller.CollectionFileIO;
 import Controller.CollectionStateTracker;
+import Controller.OuicheListMobileExportService;
 import Controller.UserInterfaceFunctions;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -521,6 +522,12 @@ public class SharedCollectionTab extends HBox {
         });
         HBox row3 = new HBox(5, generateAllButton);
 
+        // Row 3b: export of the file imported by the Android app
+        Button exportMobileButton = new Button("OuicheList mobile");
+        exportMobileButton.getStyleClass().add("large-button");
+        exportMobileButton.setOnAction(e -> OuicheListMobileExportService.exportWithFeedback());
+        HBox rowMobile = new HBox(5, exportMobileButton);
+
         // Row 4: Compact / Detailed mode toggle, Mosaic / List toggle
         compactDetailedButton = new Button("Compact mode");
         compactDetailedButton.getStyleClass().addAll("small-button", "btn-secondary");
@@ -563,7 +570,7 @@ public class SharedCollectionTab extends HBox {
         HBox row6 = new HBox(5, showConditionRarityButton);
         row6.setAlignment(Pos.CENTER_LEFT);
 
-        group.getChildren().addAll(row1, row2, row3, row4, row5, row6);
+        group.getChildren().addAll(row1, row2, row3, rowMobile, row4, row5, row6);
         return group;
     }
 

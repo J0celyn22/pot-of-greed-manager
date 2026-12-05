@@ -24,6 +24,14 @@ public class CardElement {
      */
     private OwnershipStatus ownershipStatus;
 
+    /**
+     * Computed/transient: the owned copy matched to this wanted slot while its status is
+     * {@link OwnershipStatus#OWNED_SUBSTANDARD}. Its condition and rarity are the ones the
+     * user owns, whereas this slot's own condition and rarity stay the wanted ones.
+     * Never persisted to file and never copied by the copy constructor.
+     */
+    private CardElement matchedOwnedCopy;
+
     // ── New per-copy fields (collection / owned-cards context only) ─────────
 
     /**
@@ -254,6 +262,33 @@ public class CardElement {
      */
     public void setOwnershipStatus(OwnershipStatus ownershipStatus) {
         this.ownershipStatus = ownershipStatus != null ? ownershipStatus : OwnershipStatus.MISSING;
+        if (this.ownershipStatus != OwnershipStatus.OWNED_SUBSTANDARD) {
+            this.matchedOwnedCopy = null;
+        }
+    }
+
+    /**
+     * Returns the owned copy that was matched to this wanted slot when its status became
+     * {@link OwnershipStatus#OWNED_SUBSTANDARD}, so that the condition and rarity of the
+     * copy the user actually owns are still available next to the condition and rarity
+     * this slot wants.
+     *
+     * @return the matched owned copy, or {@code null} when the slot is not substandard or
+     * the copy is unknown
+     */
+    public CardElement getMatchedOwnedCopy() {
+        return matchedOwnedCopy;
+    }
+
+    /**
+     * Remembers the owned copy matched to this slot. Call it after
+     * {@link #setOwnershipStatus(OwnershipStatus)} with
+     * {@link OwnershipStatus#OWNED_SUBSTANDARD}; any other status clears it.
+     *
+     * @param matchedOwnedCopy the owned copy, or {@code null} to forget it
+     */
+    public void setMatchedOwnedCopy(CardElement matchedOwnedCopy) {
+        this.matchedOwnedCopy = matchedOwnedCopy;
     }
 
     /**
