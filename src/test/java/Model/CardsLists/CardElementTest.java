@@ -439,11 +439,11 @@ class CardElementTest {
     }
 
     @Test
-    void toString_noQualifyingFlags_noCommaAppended() {
+    void toString_isInDeckAlone_commaAppended() {
         Card card = new Card();
         card.setPassCode("111");
-        CardElement ce = new CardElement(card, false, false, false, true); // isInDeck alone doesn't trigger the comma
-        assertEquals("111D", ce.toString());
+        CardElement ce = new CardElement(card, false, false, false, true); // every flag, D alone included, follows a comma
+        assertEquals("111,D", ce.toString());
     }
 
     // ── toCollectionString() — pipe section presence partition ──────────────

@@ -611,6 +611,16 @@ public class DecksCollectionsController {
         });
     }
 
+    /**
+     * Tells whether {@code proposedName} cannot be given to a Deck or Collection of the loaded list
+     * (Decks are unique among Decks and Collections among Collections, as the name is the file name).
+     * Tests the model, never the displayed label, which carries the "* " dirty prefix.
+     */
+    private static boolean isRenameRejected(Object modelObj, String proposedName) {
+        DecksAndCollectionsList loadedList = UserInterfaceFunctions.getDecksList();
+        return loadedList != null && loadedList.isNameTakenByAnother(modelObj, proposedName);
+    }
+
     // ── Inline renames ────────────────────────────────────────────────────────
 
     /**
@@ -664,7 +674,8 @@ public class DecksCollectionsController {
                     UserInterfaceFunctions.clearDirty(modelObj);
                     UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
                     UserInterfaceFunctions.refreshDecksAndCollectionsView();
-                }
+                },
+                proposedName -> isRenameRejected(modelObj, proposedName)
         );
     }
 
@@ -706,7 +717,8 @@ public class DecksCollectionsController {
                     UserInterfaceFunctions.clearDirty(movedDeck);
                     UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
                     UserInterfaceFunctions.refreshDecksAndCollectionsView();
-                }
+                },
+                proposedName -> isRenameRejected(newCollection, proposedName)
         );
     }
 
@@ -848,7 +860,7 @@ public class DecksCollectionsController {
      * Must be called from the FX thread after the new tree has been laid out.
      *
      * <p>{@code displayDecksAndCollections()} replaces {@code decksAndCollectionsTreeView} with a
-     * brand-new {@link javafx.scene.control.TreeView} object, whose internal {@code VirtualFlow}
+     * brand-new {@link TreeView} object, whose internal {@code VirtualFlow}
      * node — what {@link #getDecksTreeScrollPosition} and this method both look up via {@code
      * lookupAll(".virtual-flow")} — doesn't exist until the control's skin has actually been
      * created and laid out at least once. A single deferred {@code Platform.runLater} pulse
@@ -910,7 +922,7 @@ public class DecksCollectionsController {
                     javafx.collections.ObservableList<CardElement> observableList =
                             CardGroupRegistry.observableListFor(sectionGroup);
                     CardGroupRegistry.setSectionVisibilityListener(sectionGroup, observableList,
-                            (javafx.collections.ListChangeListener<CardElement>) change ->
+                            (ListChangeListener<CardElement>) change ->
                                     Platform.runLater(() -> {
                                         boolean hasCards = !observableList.isEmpty();
                                         boolean shown =
@@ -968,7 +980,7 @@ public class DecksCollectionsController {
             javafx.collections.ObservableList<CardElement> cardsObservable =
                     CardGroupRegistry.observableListFor(cardsGroup);
             CardGroupRegistry.setSectionVisibilityListener(cardsGroup, cardsObservable,
-                    (javafx.collections.ListChangeListener<CardElement>) change ->
+                    (ListChangeListener<CardElement>) change ->
                             Platform.runLater(() -> {
                                 boolean hasCards = !cardsObservable.isEmpty();
                                 boolean shown =
@@ -1051,7 +1063,7 @@ public class DecksCollectionsController {
                 javafx.collections.ObservableList<CardElement> exceptionsObservable =
                         CardGroupRegistry.observableListFor(exceptionsGroup);
                 CardGroupRegistry.setSectionVisibilityListener(exceptionsGroup, exceptionsObservable,
-                        (javafx.collections.ListChangeListener<CardElement>) change ->
+                        (ListChangeListener<CardElement>) change ->
                                 Platform.runLater(() -> {
                                     boolean hasExceptions = !exceptionsObservable.isEmpty();
                                     boolean shown =
@@ -1187,8 +1199,8 @@ public class DecksCollectionsController {
                                                 DataTreeItem<Object> archetypesParent) {
         boolean archetypesAdded = false;
         try {
-            List<String> globalNames = Model.CardsLists.SubListCreator.getArchetypesList();
-            List<List<Card>> globalLists = Model.CardsLists.SubListCreator.getArchetypesCardsLists();
+            List<String> globalNames = SubListCreator.getArchetypesList();
+            List<List<Card>> globalLists = SubListCreator.getArchetypesCardsLists();
             if (globalNames != null && globalLists != null
                     && globalNames.size() == globalLists.size()) {
                 for (int index = 0; index < globalNames.size(); index++) {

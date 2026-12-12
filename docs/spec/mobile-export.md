@@ -1,13 +1,22 @@
 # Mobile export contract (Desktop to Mobile)
 
+**Update of 12/12/2026, `[S4-81]` (owner decision):** the "OuicheList mobile" button will **disappear**, and with it the
+dedicated JSON export described in sections 2 to 6. The phone will load the **compact OuicheList**
+(`OuicheListCompact.txt`, grammar in `ouichelist.md`, "Saved files: grammar", `[S4-80]`), then later My Collection, the
+Decks and Collections and the detailed OuicheList, and even generate both OuicheLists itself (`[S4-77]`: it builds its
+own card database from the same downloaded files). Sections 2 to 6 stay as the record of what the button and the
+exporter do until the phone reader is switched; removing the button, `OuicheListMobileExportService`,
+`OuicheListMobileExporter` and their tests is a Desktop task `[CONFIRM]` (proposal: remove the button now, keep the
+exporter and its tests until the phone no longer reads the JSON).
+
 Status: DRAFT 5, 05/12/2026 (DRAFT 4 plus the owner answers of 05/12 and the Desktop implementation: `.txt` file name,
 entries merged whatever their status, base passcode, the slot that remembers the owned copy, the "OuicheList mobile"
 button). Written for the V1 Android app (roadmap of 26/11/2026). Items marked `[CONFIRM]` are
 proposals of the author, not owner decisions. Desktop facts below were read in `master` at commit `1771fb7`
 (`OuicheListComputer`, `OuicheListUpdater`, `OuicheList`, `CardElement`, `CardCondition`, `CardRarity`). The Model part
 of the
-Desktop change (sections 4 and 7) was compiled and tested offline (OuicheList tests, exporter tests); the button was
-only compiled, never run.
+Desktop change (sections 4 and 7) was compiled and tested offline (OuicheList tests, exporter tests); the button was run
+by the owner on real data on 05/12/2026 (2025 entries written, 38 wanted cards skipped, see section 7).
 
 ## 1. Purpose and scope
 
@@ -47,17 +56,17 @@ not split the entry). `[S4-57]` Entries are written in this order: all `missing`
 upgrade"). `[CONFIRM]` order. The Desktop writes every field of the table for every entry (an absent value is `null`),
 except `owned`, which only `substandard` entries carry; the reader still accepts a missing optional field.
 
-| Field        | Type            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-|--------------|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `passcode`   | string          | Decimal digits, no leading zero (the reader strips them anyway). Never the print code. The Desktop database gives each artwork variant of a card its own passcode (`CardDatabaseManager.getPassCodeToOtherPassCodes`, artwork order). The file always carries the passcode of the first artwork of the card and gives the variant in `artwork`, so that all variants group under the passcode the phone identifies. `[CONFIRM]` base passcode: read in `CardDatabaseManager`, not checked against the classifier labels (only one card was checked, roadmap 04/12).                                                                              |
-| `print_code` | string or null  | Specific edition wanted (e.g. `LOB-EN005`), `null` = any edition. Shown as text only, never checked by the scanner. Free text for the reader. The Desktop writes the print code of the wanted card when it has one (a deck or collection line written with a print code); `[CONFIRM]` deduced from `CardFactory` and the file formats, not run on a real list.                                                                                                                                                                                                                                                                                   |
-| `artwork`    | integer or null | `CardElement.artwork` (the `*N` of the files), written only when the slot has the "specific artwork" flag and N >= 1. `null` = any artwork. N >= 1 = that artwork is required. The phone cannot tell artworks apart: it only shows "artwork #N required". N is the Desktop's own numbering; it identifies an image on the phone only if the card data of the phone is produced with the same numbering (section 7).                                                                                                                                                                                                                              |
-| `count`      | integer 1..999  | Copies still wanted = the compact OuicheList count for this line (Desktop rules 1 to 3 already applied). Authoritative for "x N left".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `condition`  | string or null  | Code of `CardCondition`: `M`, `NM`, `EX`, `GD`, `PL`, `PO`, `DM`. Required condition, **that or better** (Desktop: owned ordinal <= required ordinal). `null` = no requirement shown, the card counts as fine whatever its condition (owner decision, 04/12/2026; the Desktop treats it as `GD`). The phone shows unknown codes as they are.                                                                                                                                                                                                                                                                                                     |
-| `rarity`     | string or null  | Code of `CardRarity` (e.g. `R`, `SR`, `UR`). The Desktop requires exactly this rarity. `null` = none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `status`     | string          | `missing`: at least one wanted copy is not owned at all. `substandard`: every wanted copy is covered by an owned copy that fails the condition/rarity requirement (Desktop `OWNED_SUBSTANDARD`). An entry that groups both kinds is `missing`; its `owned` array still lists the lower quality copies. Substandard lines are exported (owner decision, 04/12/2026). `[CONFIRM]` how a mixed entry is labelled: it is the author's reading of the 05/12 answer, and the phone of DRAFT 4 shows nothing from `owned` for `missing`.                                                                                                                |
-| `owned`      | array, optional | For `substandard` entries, and for a `missing` entry that also groups substandard copies: the owned copies that do not fill the slot, objects `{ "condition": string or null, "rarity": string or null }` (the owned copy's own values, `null` = not set on that copy). At most `count` objects, in display order of the slots. The phone shows them ("you own: condition PL, rarity C"). Empty or absent: the phone only says a lower quality copy is owned (the Desktop writes an empty array when it does not know the copy, which can happen after an incremental update, see section 4 rule 3). Not written when no owned copy is involved. |
-| `origins`    | array           | Where the card is wanted: objects `{ "collection": string or null, "deck": string or null }`. `collection` only: the collection's own cards. `deck` only: a standalone deck. Both: a deck of a collection. Information only, **not** a split of `count`. May be empty.                                                                                                                                                                                                                                                                                                                                                                           |
+| Field        | Type            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+|--------------|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `passcode`   | string          | Decimal digits, no leading zero (the reader strips them anyway). Never the print code. The Desktop database gives each artwork variant of a card its own passcode (`CardDatabaseManager.getPassCodeToOtherPassCodes`, artwork order). The file always carries the passcode of the first artwork of the card and gives the variant in `artwork`, so that all variants group under the passcode the phone identifies. `[CONFIRM]` base passcode: read in `CardDatabaseManager`, the roadmap (05/12/2026, `label_check`) reports that all 13,961 distinct classifier label ids are main passcodes of `cardinfo.json`, which supports this choice; the Desktop database itself has not been compared with the labels, and a real scan of a multi-artwork card is still to do. `[S4-62]` |
+| `print_code` | string or null  | Specific edition wanted (e.g. `LOB-EN005`), `null` = any edition. Shown as text only, never checked by the scanner. Free text for the reader. The Desktop writes the print code of the wanted card when it has one (a deck or collection line written with a print code); `[CONFIRM]` deduced from `CardFactory` and the file formats, not run on a real list.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `artwork`    | integer or null | `CardElement.artwork` (the `*N` of the files), written only when the slot has the "specific artwork" flag and N >= 1. `null` = any artwork. N >= 1 = that artwork is required. The phone cannot tell artworks apart: it only shows "artwork #N required". N is the Desktop's own numbering; it identifies an image on the phone only if the card data of the phone is produced with the same numbering (section 7).                                                                                                                                                                                                                                                                                                                                                                 |
+| `count`      | integer 1..999  | Copies still wanted = the compact OuicheList count for this line (Desktop rules 1 to 3 already applied). Authoritative for "x N left".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `condition`  | string or null  | Code of `CardCondition`: `M`, `NM`, `EX`, `GD`, `PL`, `PO`, `DM`. Required condition, **that or better** (Desktop: owned ordinal <= required ordinal). `null` = no requirement shown, the card counts as fine whatever its condition (owner decision, 04/12/2026; the Desktop treats it as `GD`). The phone shows unknown codes as they are.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `rarity`     | string or null  | Code of `CardRarity` (e.g. `R`, `SR`, `UR`). The Desktop requires exactly this rarity. `null` = none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `status`     | string          | `missing`: at least one wanted copy is not owned at all. `substandard`: every wanted copy is covered by an owned copy that fails the condition/rarity requirement (Desktop `OWNED_SUBSTANDARD`). An entry that groups both kinds is `missing`; its `owned` array still lists the lower quality copies. Substandard lines are exported (owner decision, 04/12/2026). `[CONFIRM]` how a mixed entry is labelled: it is the author's reading of the 05/12 answer, and the phone of DRAFT 4 shows nothing from `owned` for `missing`.                                                                                                                                                                                                                                                   |
+| `owned`      | array, optional | For `substandard` entries, and for a `missing` entry that also groups substandard copies: the owned copies that do not fill the slot, objects `{ "condition": string or null, "rarity": string or null }` (the owned copy's own values, `null` = not set on that copy). At most `count` objects, in display order of the slots. The phone shows them ("you own: condition PL, rarity C"). Empty or absent: the phone only says a lower quality copy is owned (the Desktop writes an empty array when it does not know the copy, which can happen after an incremental update, see section 4 rule 3). Not written when no owned copy is involved.                                                                                                                                    |
+| `origins`    | array           | Where the card is wanted: objects `{ "collection": string or null, "deck": string or null }`. `collection` only: the collection's own cards. `deck` only: a standalone deck. Both: a deck of a collection. Information only, **not** a split of `count`. May be empty.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## 4. Exporter rules (Desktop)
 
@@ -115,6 +124,8 @@ stays in place.)
 
 ## 6. Desktop button (OuicheList tab)
 
+**To be removed, confirmed by you (12/12/2026), `[S4-81]`: see the update at the top of this file.**
+
 Confirmed by you (05/12/2026): the button and its place, the output folder and file name, recomputing first, the result
 dialogs, no dirty mark. `[S4-58]` `[CONFIRM]` still open: it runs on the JavaFX thread without progress bar or Cancel
 (author's deviation from the proposal you accepted; see below).
@@ -138,11 +149,10 @@ dialogs, no dirty mark. `[S4-58]` `[CONFIRM]` still open: it runs on the JavaFX 
 
 ## 7. Open points
 
-- Card data on the phone (names in the user's language, card image to compare with the scanned card): a
-  separate file or pack keyed by passcode, with its own contract. Confirmed by you (05/12/2026): its source is the same
-  database as the Desktop's, so the artwork numbers match. `[S4-59]` Size and update path still to decide. Not in V1
-  scope
-  as written in the roadmap (decision of 29/11).
+- Card data on the phone (names in the user's language, card image to compare with the scanned card): **the phone builds
+  its own database from the same downloaded source files as the Desktop; the Desktop exports no card pack (confirmed by
+  you, 11/12/2026).** `[S4-77]` Section 8 says what the phone must reproduce. Confirmed by you (05/12/2026): its source
+  is the same as the Desktop's, so the artwork numbers match. `[S4-59]` Size and update path are the Mobile's own work.
 - `[CONFIRM]` Language: only expressed through the print code (e.g. `-EN`, `-FR`); no separate field.
 - Artwork: a number says nothing to the user. The needed artwork must be shown as an image, which depends on the card
   database above (owner decision, 04/12/2026). Until then the phone shows "artwork #N required".
@@ -150,7 +160,49 @@ dialogs, no dirty mark. `[S4-58]` `[CONFIRM]` still open: it runs on the JavaFX 
   Konami ID without passcode, unusable passcode). The first real export (05/12/2026) left out 38 wanted cards of 2025
   entries. Cause given by you (05/12/2026): the export is right; an earlier save, made while those cards were not
   recognised, wrote lines with `null` instead of their codes, so the defect is in the save, not in the export. `[S4-60]`
-  That save defect (codes dropped when a card is not recognised) is a data loss, not handled here, and not yet verified
-  in the save code.
+  That save defect (codes dropped when a card is not recognised) is a data loss, not handled here, and Checked in code
+  on 06/12/2026 (`OuicheListIO.ouicheListSave`, `CardElement.toString`, commit `1771fb7`): a card with neither passcode
+  nor print code is written as an empty line, not as the text `null`. Round-trip tests of 06/12/2026
+  (`CardElementRoundTripTest`, `DeckAndOuicheListSaveTest`) found two writers that lose a code: the `.ydk` writer wrote
+  the text `null` for a card with a print code and no passcode (`Deck.writeCards`), and a card line whose only flag was
+  `D` was written glued to the code (`111D`, `CardElement.toString` and `toCollectionString`). Both are fixed. `[S4-65]`
+  `[S4-66]` The 38 cards were identified on 06/12/2026 (result dialog): every one has the passcode text `null` and no
+  other code, and all are wanted in Decks of ten Collections (Dracotail, Dragon Link, Exodia, Galaxy Photon, GMX, Hero,
+  Radiant Typhoon, Sky Striker, Water Dragon, Yummy). The first reading, that the 38 are `null` lines written by the
+  `.ydk` writer, is withdrawn: you found 80 `null` lines, mostly in `.ydk` files of a sub-folder that the app does not
+  read, and none in the files it reads. The result dialog shows a card with no passcode, no print code, no Konami ID and
+  no image, which is an empty card; it cannot tell the text `null` from a missing code. Four of the ten origins are a
+  Collection alone (Radiant Typhoon, Sky Striker, Water Dragon, Yummy), which a `.ydk` cannot produce. Found by test
+  (06/12/2026): the Collection loader, `OuicheListIO.importOuicheList` and, for whitespace-only lines, the Deck loader
+  turned a blank line into an empty card; fixed. `[S4-71]` Not proven that blank lines are the whole cause: after the
+  fix, run the button again and check that the 38 are gone. A `null` line at load logs a warning naming the Deck.
+  `[S4-67]` The unrecognised-code rule itself (a code is kept on save) is confirmed by you (06/12/2026). `[S4-64]` You
+  asked to identify the 38 cards first (the list is in the result dialog), then decide if it is a bug. `[S4-63]`
 - Later, each card should have a condition on the Desktop (owner remark): `condition` null then disappears.
 - Rarity is an exact match on the Desktop (`OuicheListComputer.ownedCopySatisfiesQuality`); the phone just displays it.
+
+## 8. Card data on the phone: what the Mobile must reproduce `[S4-77]`
+
+Decision (owner, 11/12/2026): the Desktop does **not** export a card pack; the phone downloads the same source files and
+builds its own database, like the Desktop does. The facts below were read in `CardDatabaseManager.createDatabaseMaps`,
+`KonamiIdToNames` and `addresses.json` (commit `17118c2` plus deliveries 1 to 8); they are `[CONFIRM]` until run against
+real data by the Mobile.
+
+- **Sources (`addresses.json`):** `cardinfo.json` (YGOPRODeck `cardinfo.php`), the card images `<imageId>.jpg`
+  (YGOPRODeck, by image id), and the name indexes of YGOResources (`.../card/name/<language>`). `addresses.json` lists
+  `en`, `fr` and `ja`; `KonamiIdToNames` also reads `es`, `de`, `it`, `pt` and `ko`, whose addresses are not in the file
+  `[CONFIRM]` (to settle by the Mobile: same URL pattern?).
+- **Passcode and artworks:** a card's artworks are the ids of its `card_images[]` in the order of `cardinfo.json`. The
+  passcode written in the OuicheList file is the **first** id; `artwork` N (1-based) is the **N-th** id of that list
+  (`artworks[N - 1]`). Checked in code: `OuicheListMobileExporter.databaseBasePassCode` and
+  `ThemeCollection.updateCardToAlternateArtwork` (index N - 1). The numbers match on the phone only if the phone reads
+  the same `card_images[]` order.
+- **Names:** the English name index maps a name to a list of Konami IDs; a card is linked to its Konami ID by its
+  English name (`cardinfo.json` `name`), the first ID of the list being used. Names in the other languages come from the
+  same Konami ID in each language index (an index maps a name to Konami IDs; the Desktop inverts it).
+- **Artwork order, confirmed by you (11/12/2026), `[S4-78]`:** the artworks of a card must be ordered the same way in
+  both versions (the order of `card_images[]` in `cardinfo.json`). The OuicheList file keeps the artwork **number** (1,
+  2, ...) for now. If it does not work properly in practice, the file will carry the **artwork file name without its
+  extension** (the image id) instead; this is not written yet, and no field is reserved for it. No `card_data_version`
+  is written: the pack-era idea (`mobile-display.md` section 5, "to carry over" items 1 and 3) is superseded, nothing is
+  exported from the Desktop but the OuicheList file, and no code from the pack work remains.

@@ -14,7 +14,9 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 - A **Deck** has Main, Extra and Side lists of bare cards.
 - A **Collection** (`ThemeCollection`) has its own cards (with optional target condition, rarity, tags, artwork), cards
   **not to add**, linked Decks (in groups), and archetypes.
-- A **Loose Collection** applies to your whole collection, not to specific decks (confirmed).
+- A **Loose Collection** applies to your whole collection, not to specific decks (confirmed). **To be renamed Global
+  Collection** (decision of 12/12/2026, `[S4-82]`, section "Global Collections" below); until the rename is done the
+  code, the menus and the files still say Loose.
 
 ## Header controls (inventory from `SharedCollectionTab.buildDecksHeader`, `CollectionFileIO`, `SaveStateCoordinator`)
 
@@ -33,9 +35,16 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 - **One flat folder, no sub-folders.** Each `.ytc` file is a Collection, each `.ydk` file is a Deck. The name is the
   file name without extension. Load order is the operating system's listing order (no sorting).
 - **Collection file (`.ytc`):**
-    - Optional first line `#Loose`: marks a Loose Collection.
-    - Then one card per line: pass code (print code as fallback), optional `,*N` (artwork), optional
-      `|<condition>|<rarity>|tag1;tag2` (written only if at least one is set). Cards run until the first section marker.
+    - Optional first line `#Loose`: marks a Loose Collection. Target `[S4-82]`: the marker becomes `#Global`; both are
+      read, only `#Global` is written. The marker is already saved and loaded today (`ThemeCollection`, covered by the
+      round-trip tests); what is missing is a way to change it in the interface (see below).
+    - Flags of a card line: only `*N` and `+` exist in a `.ytc` (no `O`, `S` or `D`, which belong to My Collection and
+      to the OuicheList files; see `ouichelist.md`, "Saved files: grammar"). `+` means "don't remove" (`[S4-75]`).
+    - Then one card per line: pass code (print code as fallback), optional `,*N` (artwork), optional `+` ("don't
+      remove",
+      `[S4-75]`; alone it is written `,+`, after an artwork `,*N+`), optional
+      `|<condition>|<rarity>|tag1;tag2` (written only if at least one is set). Grammar:
+      `code[,*N][+][|condition|rarity|tags]`. Cards run until the first section marker.
       `*N` is written only when the card's "specific artwork" flag is set; without it the card saves no artwork and
       accepts any artwork (intended, confirmed by you). The flag must be active whenever the artwork is not the default
       one: on creation from a card (done) and when an artwork is picked in the edit popup (done); at load it is set only
@@ -45,7 +54,15 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
     - `#Linked decks` (not for Loose Collections): one deck name per line; `##` separates groups.
     - `#Archetypes` (only if not empty): one archetype name per line, to the end of the file.
 - **Deck file (`.ydk`):** `#created with PotOfGreedManager`, `#main`, `#extra`, `!side`, then pass codes only (a section
-  is written only if not empty). Unknown `#`/`!` lines are kept and re-written at the end. A line that cannot be read is
+  is written only if not empty). A card with no passcode is written with its print code, else with the code it was read
+  from, never as the text `null`; a card with no code at all is not written. A `null` line found at load is kept as a
+  card and a warning names the deck (`[S4-67]`, confirmed by you, 06/12/2026). A UTF-8 byte order mark at the start of a
+  Deck, Collection, My Collection, `OuicheList.txt` or third-party list file is ignored, so the first marker is still
+  recognised (`[S4-73]`). A blank or whitespace-only line in a Deck, a Collection (cards, Not to add, Linked decks,
+  Archetypes), `OuicheList.txt` or a third-party list never becomes a card, a deck or an archetype (confirmed by you,
+  06/12/2026: empty lines should not cause issues). `[S4-71]` `[S4-66]` `[CONFIRM]` print code in a
+  .ydk is the author's proposal (other software reads pass codes only); the "keeps its code" rule is confirmed by you
+  (06/12/2026, `[S4-64]`). Unknown `#`/`!` lines are kept and re-written at the end. A line that cannot be read is
   silently dropped.
 - **Links:** a Collection links Decks **by name only**. A `.ydk` named by any collection is not shown as standalone. A
   linked deck whose file is missing loads as an empty deck (warning in the log).
@@ -98,6 +115,34 @@ the code), then **Cards not to add**. Item header buttons are in `shared-layout.
   mark only the owner.
 - Closing the window with unsaved changes: same "Unsaved Changes" dialog as My Collection.
 
+## Global Collections `[S4-82]`
+
+Confirmed by you (12/12/2026):
+
+- **Concept.** Consider all the Collections and Decks as parts of one big Collection. A **Global Collection** then acts
+  as the **list of the cards of that big Collection** (its own card list). Its cards are **validated by the cards found
+  in the Decks and Collections**: a copy that fills a slot in a Deck or Collection also satisfies the Global one, so the
+  card is not counted twice. The exception is a card marked **`+`**, which needs its own copy. This is what the
+  OuicheList computation already does (Loose Collections are counted after the standalone Decks and the normal
+  Collections; a card is added only if not already wanted; a `+` copy is always added), so the rule below ("Loose
+  Collection" in Model rules) does not change, it gets its definition.
+- **Nested Collections (target, later).** When a Collection can contain other Collections and Decks, the same definition
+  applies to each level: a Global Collection is the card list of the Collection that contains it. `[CONFIRM]` whether a
+  Global Collection inside a nested Collection applies to that Collection only or always to the whole top-level one; to
+  settle when nesting is specified.
+- **Name.** "Loose" is not accurate. The new name is **Global** (the owner said "something like global"; `[CONFIRM]`
+  final spelling "Global Collection"). To be done **soon**, in one go: menu entries ("Add Loose Collection" becomes "Add
+  Global Collection", the default name "New Loose Collection" becomes "New Global Collection"), the file marker
+  (`#Loose` becomes `#Global` in `.ytc` and in the OuicheList detailed file, the old marker still read), the identifiers
+  (`connectToWholeCollection` and its getter/setter), the specs and the tests' names. No behavior changes.
+- **Interface.** A Collection must be **switchable between Global and not Global** from its context menu (entry labels
+  `[CONFIRM]`: "Make Global" / "Make not Global"), not only created as one. Changing it is a structural edit: the
+  OuicheList follows (`## OuicheList sync` below). A Global Collection has no linked Decks (a `#Linked decks` section is
+  not written for it); `[CONFIRM]` what happens to the linked Decks of a Collection made Global (proposal: refuse while
+  it has linked Decks, with a message).
+- **Save and load.** The Global state is saved with the special marker as the first line of the Collection's file, and
+  loaded back (works today with `#Loose`, to be renamed).
+
 ## OuicheList sync
 
 - **Card-level edits** in a Deck or Collection (add, remove, move) update the OuicheList incrementally and refresh its
@@ -110,16 +155,40 @@ the code), then **Cards not to add**. Item header buttons are in `shared-layout.
 
 ## Known defects found (not investigated)
 
-- **Likely load failure, to verify at runtime:** a Collection card line with an artwork **and** a condition, rarity or
-  tag (for example `123456,*2|NM|R`) is written by the app, but the reader splits at the comma and tries to read
-  `2|NM|R` as a number, so loading would throw and the Collection would fail to load. High confidence from reading the
-  code, not run.
+- **Fixed (`[S4-69]`):** a Collection card line with an artwork **and** a condition, rarity or tag (for example
+  `123456,*2|NM|R`) made the reader try to read `2|NM|R` as a number, so the whole Collection failed to load. The
+  reader now parses the line like every other card line. Reproduced by a test (`NumberFormatException`), then fixed.
+- **Fixed (`[S4-75]`, bug confirmed by you 07/12/2026):** the "don't remove" flag `+` of a Collection card was lost on
+  save, because `CardElement.toThemeCollectionString` did not write it (the reader already understood it). The writer
+  now writes `code[,*N][+]` before the `|` part, in the cards list and in `#Not to add`. Rule unchanged: a card of the
+  Collection marked `+` is not counted as owned when it is once in a deck and only one copy is owned (one copy for the
+  deck, one for the Collection). Reproduced by `ThemeCollectionDontRemoveFlagTest` (10 red round trips), then fixed; the
+  same class checks that the OuicheList computation uses the flag read from a file (one copy: missing once; two copies:
+  nothing missing; without the flag: nothing missing). Collections saved before the fix and re-saved since have lost
+  their `+` in the file: it must be restored by hand.
 - **Rename and delete only change memory:** renaming a Deck or Collection writes a *new* file at the next Save and
   leaves the old one; deleting one never removes its file, so it comes back at the next launch.
-- **Linked-deck groups are split at load (high confidence, not run):** the writer groups the decks and separates groups
-  with `##`, but the reader (`ThemeCollection`) calls `addDeck` for every deck line, and `addDeck` always creates a new
-  one-deck group; each `##` adds an empty group. `A`, `B`, `##`, `C` is read back as `[A] [B] [] [C]`, so the "maximum
-  per group" rule no longer applies after a reload.
+- **Fixed (`[S4-70]`):** linked-deck groups were split at load: `A`, `B`, `##`, `C` was read back as `[A] [B] [] [C]`,
+  so
+  the "maximum per group" rule stopped applying after a reload. The reader now keeps the decks between two `##` in one
+  group and creates no empty group. Reproduced by tests, then fixed. Collections saved before the fix and re-saved
+  since have already lost their grouping in the file: it must be restored by hand.
+- **Rule, confirmed by you (07/12/2026 and 10/12/2026), `[S4-76]`:** a Deck belongs to at most one Collection, because a
+  Deck occupies a physical place in the owned collection. The interface must not allow otherwise (it is low priority:
+  moves and drops already remove the Deck from its old place first). If files break the rule (edited by hand), the
+  folder loader keeps every Collection unchanged, so a later save cannot destroy a link, and logs a warning naming the
+  Deck and the Collections. Done: `DecksAndCollectionsList.findLinkedDeckConflicts()` (names compared ignoring case, as
+  the name is the file name; the same Deck twice in one Collection is not a conflict) and the loader warning, tested by
+  `DeckBelongsToOneCollectionTest`.
+    - **Names, confirmed by you (10/12/2026), `[S4-76]`:** the name is the file name, so two Decks cannot share a name
+      and two Collections cannot share a name (ignoring case and surrounding spaces); a Deck and a Collection may
+      (`.ydk` and `.ytc`). No other rule. The check is made on the model names, never on the label, which carries the
+      `* ` dirty prefix. `DecksAndCollectionsList.isNameTakenByAnother(object, name)` (tested by
+      `CollectionNameUniquenessTest`) is used by the three inline renames of Decks and Collections (new item, "Create
+      Collection", "Rename"): a refused name keeps the field open with a red border and the message "This name is
+      already used."; the item is neither renamed nor marked dirty, and Cancel behaves as before (a new item is
+      removed). Checked by hand by you (10/12/2026): refusal works. Creating a Deck by import or by code does not go
+      through this check.
 - Load never reloads (flag never reset); Browse neither loads nor remembers; Save, Load and Export fail silently (log
   only).
 - Generate HTML skips Collections and linked decks (`ThemeCollectionToHtml` is unused). Target (confirmed by you):

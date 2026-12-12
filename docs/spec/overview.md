@@ -38,7 +38,9 @@ targets, and computing what's still needed.
 
 - `OwnedCardsCollection` → Boxes → sub-Boxes → `CardsGroup`s → `CardElement`s.
 - `DecksAndCollectionsList` → `ThemeCollection`s and `Deck`s. A *Loose
-  Collection* applies to the whole collection, not to specific decks.
+  Collection* (to be renamed *Global Collection*, `[S4-82]`) is the card list of the whole collection (all the
+  Collections and Decks taken as one big Collection): its cards are validated by the cards of the Decks and Collections,
+  except those marked `+`.
 - `OuicheList` — computed, not directly owned data.
 - `CardElement` / `Card` — a card instance vs. static database data (name,
   type, attribute, level, **rank** (separate field), ATK/DEF, artwork, ...).

@@ -68,6 +68,7 @@ public class TabSwitchCoordinator {
         UserInterfaceFunctions.registerOuicheListRefresher(this::runOuicheListRefresh);
         UserInterfaceFunctions.registerOuicheListAffectedGroupsRefresher(
                 this::runOuicheListAffectedGroupsRefresh);
+        SavedOuicheListLoader.registerChangeTracking();
     }
 
     /**
@@ -291,7 +292,9 @@ public class TabSwitchCoordinator {
     private void handleOuicheListTabSelected() {
         if (!ouicheListLoaded) {
             try {
-                UserInterfaceFunctions.generateOuicheList();
+                if (!SavedOuicheListLoader.loadIfUsable()) {
+                    UserInterfaceFunctions.generateOuicheList();
+                }
                 ouicheListController.displayOuicheListUnified();
                 ouicheListController.populateOuicheListMenu();
                 ouicheListLoaded = true;

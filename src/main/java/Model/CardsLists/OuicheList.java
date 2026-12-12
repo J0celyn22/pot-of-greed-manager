@@ -26,6 +26,11 @@ public class OuicheList {
     private static List<CardElement> listsIntersection;
     private static DecksAndCollectionsList detailedOuicheList;
 
+    /**
+     * Told after each incremental update, so the application can mark the OuicheList as modified.
+     */
+    private static Runnable changeListener;
+
     private static List<CardElement> thirdPartyList;
     private static List<CardElement> thirdPartyCardsINeedList;
 
@@ -401,7 +406,9 @@ public class OuicheList {
         if (detailedOuicheList == null || addedCard == null) {
             return null;
         }
-        return OuicheListUpdater.onOwnedCardAdded(addedCard);
+        OuicheListSlotFill slotFill = OuicheListUpdater.onOwnedCardAdded(addedCard);
+        notifyChanged();
+        return slotFill;
     }
 
     /**
@@ -448,6 +455,7 @@ public class OuicheList {
             return;
         }
         OuicheListUpdater.onOwnedCardRemoved(removedCard);
+        notifyChanged();
     }
 
     /**
@@ -504,6 +512,7 @@ public class OuicheList {
             return;
         }
         OuicheListUpdater.onDeckCardAdded(addedCard, deckName, section, collectionName, insertionIndex);
+        notifyChanged();
     }
 
     /**
@@ -537,6 +546,7 @@ public class OuicheList {
             return;
         }
         OuicheListUpdater.onDeckCardRemoved(removedCard, deckName, section, collectionName, sourceIndex);
+        notifyChanged();
     }
 
     /**
@@ -577,6 +587,23 @@ public class OuicheList {
             return;
         }
         OuicheListUpdater.onDeckCardMoved(movedCard, deckName, section, collectionName, newIndex, sourceIndex);
+        notifyChanged();
+    }
+
+    /**
+     * Registers what is run after every incremental update of the detailed OuicheList (an owned card added or
+     * removed, a deck card added, removed or moved), so that the application can mark the list as modified.
+     *
+     * @param listener the action to run, or {@code null} for none
+     */
+    public static void setChangeListener(Runnable listener) {
+        changeListener = listener;
+    }
+
+    private static void notifyChanged() {
+        if (changeListener != null) {
+            changeListener.run();
+        }
     }
 
 

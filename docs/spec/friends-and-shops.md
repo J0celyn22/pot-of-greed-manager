@@ -10,7 +10,9 @@ Status: draft. `[CONFIRM]` = deduced from code, not yet confirmed by the owner.
 
 Compare the OuicheList with a list of cards a third party (friend) can provide, and export the cards of the OuicheList
 that this person can supply. Per the owner: the first visit to this tab (or to the OuicheList tab) loads a first
-OuicheList, which is then kept up to date; it is only reloaded through the **Load** button.
+OuicheList, which is then kept up to date; it is only reloaded through the **Load** button. Since 12/12/2026
+(`ouichelist.md`, `[S4-79]`) the first visit to the OuicheList tab loads the saved `OuicheList.txt` when it is current;
+the third-party **Load** reads the compact file too (`Nx` copies prefix, `[S4-80]`).
 
 Intended (confirmed by you): compare a friend's available cards with your OuicheList **and the reverse** (what you could
 give the friend from your collection, from their OuicheList). The feature was never finalized nor tested; its current

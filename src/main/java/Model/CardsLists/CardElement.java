@@ -160,6 +160,8 @@ public class CardElement {
                 if (!t.isEmpty()) this.customTags.add(t);
             }
         }
+        String ownedConditionCode = pipeParts.length > 4 ? pipeParts[4] : "";
+        String ownedRarityCode = pipeParts.length > 5 ? pipeParts[5] : "";
 
         // ── Step 2 : original parsing logic (unchanged) ────────────────────
         if (string.contains(",")) {
@@ -170,6 +172,9 @@ public class CardElement {
             if (part2.contains("O")) {
                 this.ownershipStatus = OwnershipStatus.OWNED;
                 part2 = part2.replace("O", "");
+            } else if (part2.contains("S")) {
+                this.ownershipStatus = OwnershipStatus.OWNED_SUBSTANDARD;
+                part2 = part2.replace("S", "");
             } else {
                 this.ownershipStatus = OwnershipStatus.MISSING;
             }
@@ -204,6 +209,26 @@ public class CardElement {
             this.artwork = 0;
             this.card = new Card(string);
         }
+        rememberOwnedCopyOfSubstandardSlot(ownedConditionCode, ownedRarityCode);
+    }
+
+    /**
+     * A substandard slot read from a saved OuicheList remembers the condition and rarity of the owned
+     * copy that was matched to it, when the file gives them.
+     */
+    private void rememberOwnedCopyOfSubstandardSlot(String ownedConditionCode, String ownedRarityCode) {
+        if (this.ownershipStatus != OwnershipStatus.OWNED_SUBSTANDARD
+                || (ownedConditionCode.isEmpty() && ownedRarityCode.isEmpty())) {
+            return;
+        }
+        CardElement ownedCopy = new CardElement(this.card, this.specificArtwork, true, false, false);
+        if (!ownedConditionCode.isEmpty()) {
+            ownedCopy.setCondition(CardCondition.fromCode(ownedConditionCode));
+        }
+        if (!ownedRarityCode.isEmpty()) {
+            ownedCopy.setRarity(CardRarity.fromCode(ownedRarityCode));
+        }
+        this.matchedOwnedCopy = ownedCopy;
     }
 
     /**
@@ -524,6 +549,27 @@ public class CardElement {
     }
 
     /**
+     * Returns the code the element was created from when its {@link Card} carries neither a
+     * passcode nor a print code, so that a card the database does not know is still written
+     * with its original code; an empty string when there is no raw code either.
+     */
+    private String rawCodeOrEmpty() {
+        if (rawCode == null) {
+            return "";
+        }
+        return rawCode;
+    }
+
+    /**
+     * Tells whether the line needs the {@code ,<flags>} section: a specific artwork, an owned
+     * copy, a copy in a deck or a "don't remove" mark. Every flag must trigger the comma,
+     * otherwise the flag letters are glued to the code and corrupt it on reload.
+     */
+    private boolean hasFlagSection() {
+        return specificArtwork || ownershipStatus == OwnershipStatus.OWNED || isInDeck || dontRemove;
+    }
+
+    /**
      * Converts this card element to a string.
      * <p>
      * The string representation of this card element is in the format of
@@ -541,9 +587,9 @@ public class CardElement {
             returnValue = this.getCard().getPrintCode();
         }
         if (returnValue == null) {
-            returnValue = "";
+            returnValue = rawCodeOrEmpty();
         }
-        if (specificArtwork || ownershipStatus == OwnershipStatus.OWNED || dontRemove) {
+        if (hasFlagSection()) {
             returnValue += ",";
         }
         if (specificArtwork) {
@@ -585,12 +631,17 @@ public class CardElement {
      */
     public String toCollectionString() {
         String id = null;
-        if (this.card != null) id = this.card.getPrintCode();
-        if (id == null && this.card != null) id = this.card.getPassCode();
-        if (id == null) id = this.rawCode;
-        if (id == null) id = "";
+        if (this.card != null) {
+            id = this.card.getPrintCode();
+        }
+        if (id == null && this.card != null) {
+            id = this.card.getPassCode();
+        }
+        if (id == null) {
+            id = rawCodeOrEmpty();
+        }
 
-        if (specificArtwork || ownershipStatus == OwnershipStatus.OWNED || dontRemove) {
+        if (hasFlagSection()) {
             id += ",";
         }
         if (specificArtwork) {
@@ -625,13 +676,101 @@ public class CardElement {
         return id;
     }
 
+    /**
+     * Serialises this element for the saved detailed OuicheList (format 2):
+     * {@code <code>[,<flags>][|<wanted condition>|<wanted rarity>|<tags>[|<owned condition>|<owned rarity>]]}.
+     * The flags are {@code *N} (artwork), {@code O} (owned) or {@code S} (owned but substandard), {@code D}
+     * (in a deck) and {@code +} (do not remove). The last two fields are the condition and rarity of the owned
+     * copy matched to a substandard slot. Trailing empty fields are not written.
+     *
+     * @return the line, or an empty string when the card has no code at all
+     */
+    public String toOuicheListLine() {
+        String id = this.card != null ? this.card.getPassCode() : null;
+        if (id == null && this.card != null) {
+            id = this.card.getPrintCode();
+        }
+        if (id == null) {
+            id = rawCodeOrEmpty();
+        }
+        if (id.isEmpty()) {
+            return "";
+        }
+        StringBuilder flags = new StringBuilder();
+        if (specificArtwork) {
+            flags.append("*").append(this.card.getArtNumber());
+        }
+        if (ownershipStatus == OwnershipStatus.OWNED) {
+            flags.append("O");
+        } else if (ownershipStatus == OwnershipStatus.OWNED_SUBSTANDARD) {
+            flags.append("S");
+        }
+        if (isInDeck) {
+            flags.append("D");
+        }
+        if (dontRemove) {
+            flags.append("+");
+        }
+        StringBuilder line = new StringBuilder(id);
+        if (flags.length() > 0) {
+            line.append(",").append(flags);
+        }
+        List<String> fields = new ArrayList<>();
+        fields.add(condition != null ? condition.getCode() : "");
+        fields.add(rarity != null ? rarity.getCode() : "");
+        fields.add(customTags != null ? String.join(";", customTags) : "");
+        CardElement ownedCopy = ownershipStatus == OwnershipStatus.OWNED_SUBSTANDARD ? matchedOwnedCopy : null;
+        fields.add(ownedCopy != null && ownedCopy.condition != null ? ownedCopy.condition.getCode() : "");
+        fields.add(ownedCopy != null && ownedCopy.rarity != null ? ownedCopy.rarity.getCode() : "");
+        int last = fields.size() - 1;
+        while (last >= 0 && fields.get(last).isEmpty()) {
+            last--;
+        }
+        for (int i = 0; i <= last; i++) {
+            line.append("|").append(fields.get(i));
+        }
+        return line.toString();
+    }
+
+    /**
+     * Serialises this element for the saved compact OuicheList, which says which cards are needed and nothing
+     * more: {@code <code>[,*N][|<wanted condition>|<wanted rarity>]}. Ownership, deck and "do not remove" flags,
+     * tags and the owned copy are not written.
+     *
+     * @return the line, or an empty string when the card has no code at all
+     */
+    public String toShoppingLine() {
+        String id = this.card != null ? this.card.getPassCode() : null;
+        if (id == null && this.card != null) {
+            id = this.card.getPrintCode();
+        }
+        if (id == null) {
+            id = rawCodeOrEmpty();
+        }
+        if (id.isEmpty()) {
+            return "";
+        }
+        StringBuilder line = new StringBuilder(id);
+        if (specificArtwork) {
+            line.append(",*").append(this.card.getArtNumber());
+        }
+        if (condition != null || rarity != null) {
+            line.append("|").append(condition != null ? condition.getCode() : "");
+            if (rarity != null) {
+                line.append("|").append(rarity.getCode());
+            }
+        }
+        return line.toString();
+    }
+
     public String getPrice() {
         return this.getCard().getPrice();
     }
 
     /**
      * Save format for ThemeCollections: passCode first (printCode as fallback),
-     * with artwork marker if a non-default artwork is identified.
+     * with artwork marker if a non-default artwork is identified, then the "don't remove"
+     * mark: {@code code[,*N][+]} followed by the optional {@code |condition|rarity|tags} part.
      * <p>
      * Two sources for artwork:
      * - CardElement.artwork (set when the card was imported from a .ytc file)
@@ -644,23 +783,28 @@ public class CardElement {
             id = this.getCard().getPrintCode();
         }
         if (id == null) {
-            id = "";
+            id = rawCodeOrEmpty();
         }
 
-        // Artwork marker
+        // Flag section: ",*N" for a specific artwork, then "+" for "don't remove"
+        String artworkMarker = "";
         if (this.specificArtwork && this.artwork > 0) {
-            id = id + ",*" + this.artwork;
+            artworkMarker = "*" + this.artwork;
         } else {
             String cardArtNumber = this.getCard().getArtNumber();
             if (cardArtNumber != null && !cardArtNumber.isEmpty()) {
                 try {
                     int artNum = Integer.parseInt(cardArtNumber);
                     if (artNum > 1) {
-                        id = id + ",*" + artNum;
+                        artworkMarker = "*" + artNum;
                     }
                 } catch (NumberFormatException ignored) {
                 }
             }
+        }
+        String dontRemoveMarker = Boolean.TRUE.equals(this.dontRemove) ? "+" : "";
+        if (!artworkMarker.isEmpty() || !dontRemoveMarker.isEmpty()) {
+            id = id + "," + artworkMarker + dontRemoveMarker;
         }
 
         // Append quality / tag fields — same pipe format as toCollectionString().

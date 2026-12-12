@@ -821,7 +821,12 @@ public final class DecksNavMenuBuilder {
                         Controller.UserInterfaceFunctions.markDirty(modelObject);
                         Controller.UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
                     },
-                    null
+                    null,
+                    proposedName -> {
+                        Model.CardsLists.DecksAndCollectionsList loadedList =
+                                Controller.UserInterfaceFunctions.getDecksList();
+                        return loadedList != null && loadedList.isNameTakenByAnother(modelObject, proposedName);
+                    }
             );
         });
         return menuItem;

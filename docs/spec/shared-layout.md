@@ -299,6 +299,8 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
 
 - Collections have **no Move to...**. Add Collection / Add Loose Collection on a collection inserts after it; on a deck
   they append at the end of the list. A Loose Collection is a collection with the "connect to whole collection" flag.
+  Target `[S4-82]`: renamed Global Collection (entries "Add Global Collection"), and every Collection gets an entry to
+  make it Global or not Global (see `decks-and-collections.md`, "Global Collections").
 - **Add archetype** lists archetypes not yet on the collection, ordered: name contained in the collection name first
   (bold), then by how many of the collection's cards are in the archetype; entries read "Name (n)". Placeholders "No
   archetypes available" / "All archetypes already added". Picking one adds it and opens the archetype card-selection

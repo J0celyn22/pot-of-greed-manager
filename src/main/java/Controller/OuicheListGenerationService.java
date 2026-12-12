@@ -163,8 +163,8 @@ public class OuicheListGenerationService {
     }
 
     /**
-     * Saves the OuicheList to the file "OuicheList.txt" in the
-     * directory specified by outputPath.
+     * Saves the detailed OuicheList to "OuicheList.txt" and the compact one (the cards to get, nothing more)
+     * to "OuicheListCompact.txt", both in the directory specified by outputPath.
      *
      * @throws IOException If the file could not be created.
      */
@@ -172,9 +172,12 @@ public class OuicheListGenerationService {
         if (!CollectionFileIO.isDetailedOuicheListLoaded()) {
             //TODO : fenêtre erreur ?
             logger.warn("OuicheList must be generated or loaded");
+        } else if (!OuicheListSaveGuard.confirmSave()) {
+            logger.info("OuicheList save cancelled");
         } else {
             Files.createDirectories(Paths.get(outputPath));
             OuicheListIO.ouicheListSave(outputPath + "OuicheList.txt");
+            OuicheListIO.ouicheListCompactSave(outputPath + "OuicheListCompact.txt");
             CollectionStateTracker.clearOuicheListDirty();
             logger.info("OuicheList saved.");
         }

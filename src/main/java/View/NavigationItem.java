@@ -363,6 +363,19 @@ public class NavigationItem extends VBox {
      * @param onCancel  called when the user presses Esc or the cancel button.
      */
     public void startInlineRename(java.util.function.Consumer<String> onConfirm, Runnable onCancel) {
+        startInlineRename(onConfirm, onCancel, null);
+    }
+
+    /**
+     * Same as {@link #startInlineRename(java.util.function.Consumer, Runnable)}, with a check on the typed
+     * name: when {@code isNameRejected} accepts the name, nothing is confirmed, the field stays open with
+     * a red border and a short message, and the user can correct the name or cancel.
+     *
+     * @param isNameRejected tells whether a (trimmed, non-empty) name cannot be used; null accepts every name.
+     *                       It must test the model, never the label text, which may carry the "* " dirty prefix.
+     */
+    public void startInlineRename(java.util.function.Consumer<String> onConfirm, Runnable onCancel,
+                                  java.util.function.Predicate<String> isNameRejected) {
         // Find the HBox that contains the triangle + label (first child of this VBox)
         if (getChildren().isEmpty()) return;
         javafx.scene.Node firstChild = getChildren().get(0);
@@ -415,15 +428,36 @@ public class NavigationItem extends VBox {
         );
 
         // Shared helpers
+        final String normalStyle = tf.getStyle();
+        final String rejectedStyle = normalStyle.replace("-fx-border-color: #cdfc04;", "-fx-border-color: #ff4040;");
+        final javafx.scene.control.Tooltip rejectionTip =
+                new javafx.scene.control.Tooltip("This name is already used.");
+
+        tf.textProperty().addListener((observable, oldText, newText) -> {
+            tf.setStyle(normalStyle);
+            rejectionTip.hide();
+        });
+
         Runnable doConfirm = () -> {
             String newName = tf.getText() == null ? "" : tf.getText().trim();
-            if (!newName.isEmpty()) {
-                restoreLabel(hbox, tf, confirmBtn, cancelBtn);
-                onConfirm.accept(newName);
+            if (newName.isEmpty()) {
+                return;
             }
+            if (isNameRejected != null && isNameRejected.test(newName)) {
+                tf.setStyle(rejectedStyle);
+                javafx.geometry.Bounds fieldBounds = tf.localToScreen(tf.getBoundsInLocal());
+                if (fieldBounds != null) {
+                    rejectionTip.show(tf, fieldBounds.getMinX(), fieldBounds.getMaxY() + 2);
+                }
+                return;
+            }
+            rejectionTip.hide();
+            restoreLabel(hbox, tf, confirmBtn, cancelBtn);
+            onConfirm.accept(newName);
         };
 
         Runnable doCancel = () -> {
+            rejectionTip.hide();
             restoreLabel(hbox, tf, confirmBtn, cancelBtn);
             if (onCancel != null) onCancel.run();
         };

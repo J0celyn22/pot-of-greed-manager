@@ -52,6 +52,10 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
   fails to parse is **silently dropped**).
 - **Card line:** `<printCode>[,<flags>][|<condition>|<rarity>|<tag1>;<tag2>]`. Flags (any order): `O` owned, `D` in
   deck, `+` don't remove, `*n` specific artwork n. The `|` part is written only when condition, rarity or tags exist.
+  `S` (owned but substandard) and the `Nx` multiplier do not exist in this file: they belong to the OuicheList files
+  (`ouichelist.md`, "Saved files: grammar", `[S4-80]`).
+  Every flag, `D` alone included, is preceded by the comma. `[S4-65]` A card the database does not recognise keeps its
+  original code on save (confirmed by you, 06/12/2026). `[S4-64]`
 - **Specific artwork:** `*n` is written only when the card's "specific artwork" flag is set; a card without it saves no
   artwork and accepts any artwork (intended, confirmed by you). The flag must be active whenever the artwork is not the
   default one: on creation from a card (done), when an artwork is picked in the edit popup (done), and at load
@@ -68,10 +72,15 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
   from being in several places.
 - A Box can contain sub-Boxes (created by "Add Box in", Move to..., or drag-nesting). The model allows any depth; the
   navigation menu shows two levels.
-- **Sub-boxes are not read back:** the loader turns every `=` line into a **top-level** Box, whatever its depth marker.
-  After save and reload, a sub-box becomes a top-level box placed after its former parent. **Confirmed: not intended.**
-  Sub-boxes must be kept on load and on save (bug today: they are flattened). Card counts, prices and HTML ignore
-  sub-boxes too.
+- **Sub-boxes are read back:** the loader reads the depth of a box line from its leading `=` (5 + 3 x depth) and makes a
+  deeper box a sub-box of the open box above it (a line with fewer than 5 `=`, or with no box above, is top-level; a
+  jump of several levels attaches to the deepest open box). **Confirmed by you: flattening was not intended.** Fixed
+  with tests. `[S4-68]` Confirmed by you (06/12/2026): only the `=` **before** the name give the depth, those after the
+  name are cosmetic; this also applies to hand-written files (a line with 8 `=` or more before the name that follows a
+  box is a sub-box, where it used to be a top-level box). The collection totals (`OwnedCardsCollection.getCardCount`,
+  `getCategoryCount`, `getPrice`) and `toList()` (the owned pool of the
+  OuicheList) include sub-boxes. **Still open:** `Box.getCardCount`, `Box.getPrice` (per box) and the HTML export
+  ignore sub-boxes.
 - A card added to a box with no category goes to an unnamed group; it is written without a category line.
 - Names are stored without decorators (`=`, `-`); a sub-box without a name shows as "(Unnamed sub-box)". Uniqueness of
   names is not enforced (see the name-lookup bug, and `shared-layout.md`, navigation lookup).
@@ -88,7 +97,7 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
 
 ## Known defects found (not investigated)
 
-- Sub-boxes lose their nesting on reload; counts, price and HTML ignore sub-boxes.
+- Per-box counts and price, and the HTML export, ignore sub-boxes (nesting on reload is fixed, `[S4-68]`).
 - Load does nothing once loaded; no reload; load/save/export failures are silent (log only).
 - Browse does not load and does not remember the chosen file.
 - Unparsable card lines are dropped on load without any message (they disappear at the next save).

@@ -13,6 +13,9 @@ public class OwnedCardsCollection implements CardsListFile {
     public OwnedCardsCollection(String filePathStr) throws Exception {
         List<String> collectionFileList = CardsListFile.readFile(filePathStr);
         this.ownedCollection = new ArrayList<>();
+        // The boxes open at each depth, index = depth: the last element is the box that receives
+        // the categories and cards that follow.
+        List<Box> openBoxes = new ArrayList<>();
 
         for (String line : collectionFileList) {
             String trimmed = line.trim();
@@ -22,19 +25,29 @@ public class OwnedCardsCollection implements CardsListFile {
             // Only skip pure comment lines — TKN cards, EN-only codes, etc. are valid
 
             if (trimmed.startsWith("=")) {
-                // Box header — strip decorators and store clean name
-                this.ownedCollection.add(new Box(extractName(trimmed, '=')));
+                // Box header — strip decorators and store clean name; the number of leading '='
+                // gives the depth (5 + 3 x depth), a deeper box becomes a sub-box of the open box above
+                Box newBox = new Box(extractName(trimmed, '='));
+                int depth = Math.min(depthOfBoxLine(trimmed), openBoxes.size());
+                if (depth == 0) {
+                    this.ownedCollection.add(newBox);
+                } else {
+                    openBoxes.get(depth - 1).getSubBoxes().add(newBox);
+                }
+                while (openBoxes.size() > depth) {
+                    openBoxes.remove(openBoxes.size() - 1);
+                }
+                openBoxes.add(newBox);
             } else if (trimmed.startsWith("-")) {
                 // Category header — strip decorators and store clean name
-                if (!this.ownedCollection.isEmpty()) {
-                    Box lastBox = this.ownedCollection.get(this.ownedCollection.size() - 1);
-                    lastBox.AddCategory(extractName(trimmed, '-'));
+                if (!openBoxes.isEmpty()) {
+                    openBoxes.get(openBoxes.size() - 1).AddCategory(extractName(trimmed, '-'));
                 }
             } else {
                 // Card line
-                if (!this.ownedCollection.isEmpty()) {
+                if (!openBoxes.isEmpty()) {
                     try {
-                        addCardToLastBox(new CardElement(trimmed));
+                        openBoxes.get(openBoxes.size() - 1).AddCardToLastCategory(new CardElement(trimmed));
                     } catch (Exception ignored) {
                     }
                 }
@@ -52,6 +65,21 @@ public class OwnedCardsCollection implements CardsListFile {
      * Strips only the leading and trailing decorator characters (= or -)
      * from a raw file line, preserving hyphens inside the name.
      */
+    /**
+     * Depth of a box header line: the writer puts {@code 5 + 3 x depth} leading '=' characters,
+     * so a line with fewer than 5 of them (hand-written files) is a top-level box.
+     */
+    private static int depthOfBoxLine(String line) {
+        int leading = 0;
+        while (leading < line.length() && line.charAt(leading) == '=') {
+            leading++;
+        }
+        if (leading < 5) {
+            return 0;
+        }
+        return (leading - 5) / 3;
+    }
+
     public static String extractName(String s, char decorator) {
         int start = 0;
         while (start < s.length() && s.charAt(start) == decorator) {
@@ -123,16 +151,28 @@ public class OwnedCardsCollection implements CardsListFile {
         this.ownedCollection = ownedCollection;
     }
 
-    /**
-     * Returns the total number of card categories (CardsGroups) across all boxes.
-     * For a count of individual cards, use {@link #getCardCount()}.
-     */
-    public int getCategoryCount() {
-        int count = 0;
-        for (Box box : ownedCollection) {
-            count += box.getContent().size();
+    private static int countCategories(Box box) {
+        int count = box.getContent().size();
+        if (box.getSubBoxes() != null) {
+            for (Box subBox : box.getSubBoxes()) {
+                count += countCategories(subBox);
+            }
         }
         return count;
+    }
+
+    /**
+     * Adds the cards of the box, then those of its sub-boxes, in the order they are written.
+     */
+    private static void addCardsOfBox(Box box, List<CardElement> result) {
+        for (CardsGroup group : box.getContent()) {
+            result.addAll(group.getCardList());
+        }
+        if (box.getSubBoxes() != null) {
+            for (Box subBox : box.getSubBoxes()) {
+                addCardsOfBox(subBox, result);
+            }
+        }
     }
 
     public void addBox(String boxName) {
@@ -155,15 +195,35 @@ public class OwnedCardsCollection implements CardsListFile {
         }
     }
 
+    private static float priceOfBox(Box box) {
+        float total = PriceFormat.parse(box.getPrice());
+        if (box.getSubBoxes() != null) {
+            for (Box subBox : box.getSubBoxes()) {
+                total += priceOfBox(subBox);
+            }
+        }
+        return total;
+    }
+
+    /**
+     * Returns the total number of card categories (CardsGroups) across all boxes.
+     * For a count of individual cards, use {@link #getCardCount()}.
+     */
+    public int getCategoryCount() {
+        int count = 0;
+        for (Box box : ownedCollection) {
+            count += countCategories(box);
+        }
+        return count;
+    }
+
     /**
      * Returns a flat list of every CardElement across all boxes and categories.
      */
     public List<CardElement> toList() {
         List<CardElement> result = new ArrayList<>();
         for (Box box : ownedCollection) {
-            for (CardsGroup group : box.getContent()) {
-                result.addAll(group.getCardList());
-            }
+            addCardsOfBox(box, result);
         }
         return result;
     }
@@ -172,17 +232,13 @@ public class OwnedCardsCollection implements CardsListFile {
      * Returns the total number of individual cards across all boxes.
      */
     public int getCardCount() {
-        int count = 0;
-        for (Box box : ownedCollection) {
-            count += box.getCardCount();
-        }
-        return count;
+        return toList().size();
     }
 
     public String getPrice() {
         float total = 0;
         for (Box box : ownedCollection) {
-            total += PriceFormat.parse(box.getPrice());
+            total += priceOfBox(box);
         }
         return PriceFormat.format2(total);
     }

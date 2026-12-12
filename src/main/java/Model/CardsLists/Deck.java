@@ -34,7 +34,14 @@ public class Deck {
                 List<CardElement> currentList = null;
                 boolean inTrailingSection = false;
 
+                boolean firstLine = true;
                 while ((line = br.readLine()) != null) {
+                    if (firstLine) {
+                        firstLine = false;
+                        if (line.startsWith("\uFEFF")) {
+                            line = line.substring(1);
+                        }
+                    }
                     // Skip our own header comment
                     if (line.startsWith("#created")) continue;
 
@@ -55,7 +62,11 @@ public class Deck {
                     } else if (inTrailingSection) {
                         // Content lines of an unknown section — preserve
                         trailingLines.add(line);
-                    } else if (currentList != null && !line.isEmpty()) {
+                    } else if (currentList != null && !line.trim().isEmpty()) {
+                        if ("null".equals(line)) {
+                            logger.warn("Deck '{}': a line holds the text null instead of a card code"
+                                    + " (written by an older save); the card cannot be identified", name);
+                        }
                         try {
                             currentList.add(new CardElement(new Card(line)));
                         } catch (Exception ignored) {
@@ -217,6 +228,25 @@ public class Deck {
     }
 
     /**
+     * Returns the code written for a card in a .ydk file: the passcode, else the print code,
+     * else the code the element was read from, so that a card unknown to the database keeps its
+     * code. Empty when the card has no code at all.
+     */
+    private static String codeToWrite(CardElement card) {
+        String code = card.getCard() == null ? null : card.getCard().getPassCode();
+        if (code == null && card.getCard() != null) {
+            code = card.getCard().getPrintCode();
+        }
+        if (code == null) {
+            code = card.getRawCode();
+        }
+        if (code == null) {
+            return "";
+        }
+        return code;
+    }
+
+    /**
      * Writes a list of cards to the given writer as a .ydk file segment.
      * <p>
      * This method will write the given header followed by the passcodes of the cards
@@ -230,7 +260,12 @@ public class Deck {
         if (!cards.isEmpty()) {
             writer.println(header);
             for (CardElement card : cards) {
-                writer.println(card.getCard().getPassCode());
+                String code = codeToWrite(card);
+                if (code.isEmpty()) {
+                    logger.warn("Deck '{}': a card without any code was not written", name);
+                } else {
+                    writer.println(code);
+                }
             }
         }
     }

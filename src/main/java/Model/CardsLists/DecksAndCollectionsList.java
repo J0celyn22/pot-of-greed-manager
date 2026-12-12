@@ -1,11 +1,15 @@
 package Model.CardsLists;
 
 import Utils.PriceFormat;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.util.*;
 
 public class DecksAndCollectionsList {
+    private static final Logger logger = LoggerFactory.getLogger(DecksAndCollectionsList.class);
+
     private List<Deck> decks;
     private List<ThemeCollection> collections;
 
@@ -41,6 +45,123 @@ public class DecksAndCollectionsList {
                 }
             }
         }
+
+        for (Map.Entry<String, List<String>> conflict : findLinkedDeckConflicts().entrySet()) {
+            logger.warn("Deck '{}' is linked by several Collections {} but a Deck belongs to at most one;"
+                    + " every Collection keeps its link until the files are fixed", conflict.getKey(), conflict.getValue());
+        }
+    }
+
+    private static String trimmedName(Deck deck) {
+        return deck.getName() == null ? "" : deck.getName().trim();
+    }
+
+    /**
+     * Finds the Decks linked by more than one Collection (a Deck belongs to at most one Collection).
+     * Deck names are compared ignoring case, as the name is the file name.
+     *
+     * @return for each such Deck its name (first spelling met), mapped to the sorted names of the
+     * Collections linking it; empty when there is no conflict. Nothing is modified.
+     */
+    public Map<String, List<String>> findLinkedDeckConflicts() {
+        Map<String, List<String>> collectionsByDeck = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (collections == null) {
+            return collectionsByDeck;
+        }
+        for (ThemeCollection collection : collections) {
+            if (collection == null || collection.getLinkedDecks() == null) {
+                continue;
+            }
+            for (List<Deck> unit : collection.getLinkedDecks()) {
+                if (unit == null) {
+                    continue;
+                }
+                for (Deck linkedDeck : unit) {
+                    if (linkedDeck == null || linkedDeck.getName() == null) {
+                        continue;
+                    }
+                    List<String> names = collectionsByDeck.computeIfAbsent(linkedDeck.getName(), key -> new ArrayList<>());
+                    if (!names.contains(collection.getName())) {
+                        names.add(collection.getName());
+                    }
+                }
+            }
+        }
+        collectionsByDeck.values().removeIf(names -> names.size() < 2);
+        for (List<String> names : collectionsByDeck.values()) {
+            names.sort(String.CASE_INSENSITIVE_ORDER);
+        }
+        return collectionsByDeck;
+    }
+
+    /**
+     * Tells whether {@code name} cannot be given to a Deck: it is null or blank, or another Deck, standalone
+     * or linked, already has it (ignoring case and surrounding spaces, as the name is the file name).
+     *
+     * @param name   the wanted name
+     * @param except the Deck being renamed, which may keep its own name; null when creating
+     */
+    public boolean isDeckNameTaken(String name, Deck except) {
+        if (name == null || name.trim().isEmpty()) {
+            return true;
+        }
+        String wanted = name.trim();
+        if (decks != null) {
+            for (Deck standalone : decks) {
+                if (standalone != except && standalone != null && wanted.equalsIgnoreCase(trimmedName(standalone))) {
+                    return true;
+                }
+            }
+        }
+        if (collections != null) {
+            for (ThemeCollection collection : collections) {
+                if (collection == null || collection.getLinkedDecks() == null) {
+                    continue;
+                }
+                for (List<Deck> unit : collection.getLinkedDecks()) {
+                    if (unit == null) {
+                        continue;
+                    }
+                    for (Deck linkedDeck : unit) {
+                        if (linkedDeck != except && linkedDeck != null && wanted.equalsIgnoreCase(trimmedName(linkedDeck))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether {@code name} cannot be given to {@code modelObject}: Collections are unique among
+     * Collections and Decks among Decks (a Deck and a Collection may share a name, their files differ by
+     * extension). Compares model names ignoring case and surrounding spaces, never the displayed label.
+     *
+     * @param modelObject the Deck or ThemeCollection being named; any other object is never rejected
+     * @param name        the wanted name
+     * @return true when the name is blank or used by another object of the same kind
+     */
+    public boolean isNameTakenByAnother(Object modelObject, String name) {
+        if (modelObject instanceof Deck) {
+            return isDeckNameTaken(name, (Deck) modelObject);
+        }
+        if (!(modelObject instanceof ThemeCollection)) {
+            return false;
+        }
+        if (name == null || name.trim().isEmpty()) {
+            return true;
+        }
+        String wanted = name.trim();
+        if (collections != null) {
+            for (ThemeCollection collection : collections) {
+                if (collection != modelObject && collection != null && collection.getName() != null
+                        && wanted.equalsIgnoreCase(collection.getName().trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public DecksAndCollectionsList() {

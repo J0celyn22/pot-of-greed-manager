@@ -19,7 +19,20 @@ public interface CardsListFile {
      * @throws IOException if an error occurs while reading the file
      */
     static List<String> readFile(String filePath) throws IOException {
-        return Files.readAllLines(Paths.get(filePath));
+        return withoutBom(Files.readAllLines(Paths.get(filePath)));
+    }
+
+    /**
+     * Removes a UTF-8 byte order mark from the first line. Without it the first marker of the file
+     * (a box line, a section marker) is not recognised and the first block is read as unknown text.
+     */
+    static List<String> withoutBom(List<String> lines) {
+        if (lines.isEmpty() || !lines.get(0).startsWith("\uFEFF")) {
+            return lines;
+        }
+        List<String> result = new java.util.ArrayList<>(lines);
+        result.set(0, lines.get(0).substring(1));
+        return result;
     }
 
     /**
@@ -36,7 +49,7 @@ public interface CardsListFile {
         try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(Paths.get(dirPath))) {
             for (Path path : directoryStream) {
                 if (!Files.isDirectory(path)) {
-                    List<String> lines = Files.readAllLines(path);
+                    List<String> lines = withoutBom(Files.readAllLines(path));
                     filesContent.put(path.getFileName().toString(), lines);
                 }
             }

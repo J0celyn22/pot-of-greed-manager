@@ -75,18 +75,12 @@ public class ThemeCollection {
                     || line.equals("#Archetypes")) {
                 break;
             }
-            if (line.contains(",")) {
-                String[] cardInfo = line.split(",");
-                cardsList.add(new CardElement(cardInfo[0]));
-                int artworkNumber = Integer.parseInt(cardInfo[1].replace("*", "").trim());
-                CardElement lastAdded = cardsList.get(cardsList.size() - 1);
-                lastAdded.setArtwork(artworkNumber);
-                lastAdded.setSpecificArtwork(true);
-                if (artworkNumber > 1 && lastAdded.getCard() != null) {
-                    updateCardToAlternateArtwork(lastAdded.getCard(), artworkNumber);
-                }
-            } else {
-                cardsList.add(new CardElement(line));
+            // CardElement reads the whole line: code, ",*N" artwork and "|condition|rarity|tags"
+            CardElement element = new CardElement(line);
+            cardsList.add(element);
+            if (Boolean.TRUE.equals(element.getSpecificArtwork())
+                    && element.getArtwork() > 1 && element.getCard() != null) {
+                updateCardToAlternateArtwork(element.getCard(), element.getArtwork());
             }
         }
 
@@ -110,6 +104,7 @@ public class ThemeCollection {
         linkedDecks = new ArrayList<>();
         if (!Boolean.TRUE.equals(connectToWholeCollection)) {
             index = lines.indexOf("#Linked decks");
+            boolean groupOpen = false;
             if (index != -1) {
                 for (int i = index + 1; i < lines.size(); i++) {
                     String line = lines.get(i);
@@ -120,10 +115,15 @@ public class ThemeCollection {
                         break;
                     }
                     if (line.equals("##")) {
-                        this.linkedDecks.add(new ArrayList<>());
+                        groupOpen = false;
                     } else {
                         String deckPath = path.getParent().resolve(line + ".ydk").toString();
-                        this.addDeck(new Deck(deckPath));
+                        if (groupOpen) {
+                            this.addDeckToExistingUnit(new Deck(deckPath), this.linkedDecks.size() - 1);
+                        } else {
+                            this.addDeck(new Deck(deckPath));
+                            groupOpen = true;
+                        }
                     }
                 }
             }
