@@ -194,7 +194,7 @@ public class DecksAndCollectionsList {
     /**
      * Returns a flat list of every CardElement across all collections and standalone decks.
      * <p>
-     * The merge logic handles "loose" collections (those with connectToWholeCollection = true)
+     * The merge logic handles "Global" collections (those with isGlobal() == true)
      * separately: their cards are de-duplicated against the rest of the list, with
      * specific-artwork entries taking priority.
      * </p>
@@ -209,12 +209,12 @@ public class DecksAndCollectionsList {
             this.decks = new ArrayList<>();
         }
 
-        // 1) Non-loose collections: add their explicit card lists directly.
+        // 1) Non-Global collections: add their explicit card lists directly.
         for (ThemeCollection collection : this.collections) {
             if (collection == null) {
                 continue;
             }
-            if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+            if (!collection.isGlobal()) {
                 List<CardElement> collectionCards = collection.toList();
                 if (collectionCards != null) {
                     result.addAll(collectionCards);
@@ -250,12 +250,12 @@ public class DecksAndCollectionsList {
             }
         }
 
-        // 3) Loose collections, first pass: add cards that require a specific artwork.
+        // 3) Global Collections, first pass: add cards that require a specific artwork.
         for (ThemeCollection collection : this.collections) {
             if (collection == null) {
                 continue;
             }
-            if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+            if (!collection.isGlobal()) {
                 continue;
             }
 
@@ -289,12 +289,12 @@ public class DecksAndCollectionsList {
             }
         }
 
-        // 4) Loose collections, second pass: add remaining cards (non-specific artwork).
+        // 4) Global Collections, second pass: add remaining cards (non-specific artwork).
         for (ThemeCollection collection : this.collections) {
             if (collection == null) {
                 continue;
             }
-            if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+            if (!collection.isGlobal()) {
                 continue;
             }
 

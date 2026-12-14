@@ -31,7 +31,7 @@ final class OuicheListUpdater {
      *
      * <p>Tries to fill the first eligible MISSING slot in the detailed OuicheList,
      * walking the slots in the same order as {@link OuicheList#CreateDetailedOuicheList}:
-     * non-loose collections (linked decks then cardsList), standalone decks, then loose
+     * non-Global collections (linked decks then cardsList), standalone decks, then Global
      * collections (linked decks then cardsList). Round 1 requires the slot's quality
      * requirement to be met (marks {@link OwnershipStatus#OWNED}); round 2 accepts any
      * match (marks {@link OwnershipStatus#OWNED_SUBSTANDARD}).
@@ -96,10 +96,10 @@ final class OuicheListUpdater {
     private static OuicheList.OuicheListSlotFill findFillableSlot(CardElement ownedCopy, boolean qualityRequired) {
         DecksAndCollectionsList detailedOuicheList = OuicheList.getDetailedOuicheList();
 
-        // (1) Non-loose collections: linked decks then cardsList.
+        // (1) Non-Global collections: linked decks then cardsList.
         if (detailedOuicheList.getCollections() != null) {
             for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (collection.isGlobal()) {
                     continue;
                 }
                 OuicheList.OuicheListSlotFill found =
@@ -120,10 +120,10 @@ final class OuicheListUpdater {
             }
         }
 
-        // (3) Loose collections: linked decks then cardsList.
+        // (3) Global Collections: linked decks then cardsList.
         if (detailedOuicheList.getCollections() != null) {
             for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (!collection.isGlobal()) {
                     continue;
                 }
                 OuicheList.OuicheListSlotFill found =
@@ -258,7 +258,7 @@ final class OuicheListUpdater {
      * <p>Looks for the last occurrence (in detailed-OuicheList generation order) of a
      * slot owned/substandard by a card matching {@code removedCard}:
      * <ul>
-     *   <li>If that slot is the actual instance being removed (loose-collection slots
+     *   <li>If that slot is the actual instance being removed (Global-Collection slots
      *       hold the real pool {@link CardElement}), it is unmarked immediately
      *       ({@link OwnershipStatus#MISSING}).</li>
      *   <li>Otherwise, the deck/collection containing that slot is checked against the
@@ -293,8 +293,8 @@ final class OuicheListUpdater {
                 continue;
             }
 
-            if (occupied.isLoose) {
-                // Loose-collection slots hold a copy of the owned card with the same
+            if (occupied.isGlobal) {
+                // Global-Collection slots hold a copy of the owned card with the same
                 // condition/rarity as the original — an exact cardKey match identifies
                 // this specific occurrence.
                 if (sameCardKey(slot, removedCard)) {
@@ -304,7 +304,7 @@ final class OuicheListUpdater {
                 continue;
             }
 
-            // Non-loose slot: check whether the deck/collection's matching named
+            // Non-Global slot: check whether the deck/collection's matching named
             // category in the owned collection still contains a copy of this card.
             if (ownedCategoryStillHasCard(occupied.contextName, removedCard)) {
                 // Still covered by another owned copy — leave this slot marked and
@@ -465,8 +465,8 @@ final class OuicheListUpdater {
     /**
      * Collects every OWNED / OWNED_SUBSTANDARD slot in the detailed OuicheList,
      * in the same generation order as {@link OuicheList#CreateDetailedOuicheList}:
-     * non-loose collections (linked decks then cardsList), standalone decks, then
-     * loose collections (linked decks then cardsList).
+     * non-Global collections (linked decks then cardsList), standalone decks, then
+     * Global Collections (linked decks then cardsList).
      *
      * <p>Each slot is paired with the name of its owning deck (preferred) or
      * collection, used by {@link #ownedCategoryStillHasCard}.
@@ -477,7 +477,7 @@ final class OuicheListUpdater {
 
         if (detailedOuicheList.getCollections() != null) {
             for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (collection.isGlobal()) {
                     continue;
                 }
                 collectOccupiedSlotsInCollection(collection, occupiedSlots, false);
@@ -494,7 +494,7 @@ final class OuicheListUpdater {
 
         if (detailedOuicheList.getCollections() != null) {
             for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (!collection.isGlobal()) {
                     continue;
                 }
                 collectOccupiedSlotsInCollection(collection, occupiedSlots, true);
@@ -677,7 +677,7 @@ final class OuicheListUpdater {
     }
 
     private static void collectOccupiedSlotsInCollection(
-            ThemeCollection collection, List<OccupiedSlot> occupiedSlots, boolean isLoose) {
+            ThemeCollection collection, List<OccupiedSlot> occupiedSlots, boolean isGlobal) {
 
         if (collection.getLinkedDecks() != null) {
             for (List<Deck> deckGroup : collection.getLinkedDecks()) {
@@ -688,18 +688,18 @@ final class OuicheListUpdater {
                     if (deck == null) {
                         continue;
                     }
-                    collectOccupiedSlotsInSection(deck.getMainDeck(), deck.getName(), occupiedSlots, isLoose);
-                    collectOccupiedSlotsInSection(deck.getExtraDeck(), deck.getName(), occupiedSlots, isLoose);
-                    collectOccupiedSlotsInSection(deck.getSideDeck(), deck.getName(), occupiedSlots, isLoose);
+                    collectOccupiedSlotsInSection(deck.getMainDeck(), deck.getName(), occupiedSlots, isGlobal);
+                    collectOccupiedSlotsInSection(deck.getExtraDeck(), deck.getName(), occupiedSlots, isGlobal);
+                    collectOccupiedSlotsInSection(deck.getSideDeck(), deck.getName(), occupiedSlots, isGlobal);
                 }
             }
         }
 
-        collectOccupiedSlotsInSection(collection.getCardsList(), collection.getName(), occupiedSlots, isLoose);
+        collectOccupiedSlotsInSection(collection.getCardsList(), collection.getName(), occupiedSlots, isGlobal);
     }
 
     private static void collectOccupiedSlotsInSection(
-            List<CardElement> section, String contextName, List<OccupiedSlot> occupiedSlots, boolean isLoose) {
+            List<CardElement> section, String contextName, List<OccupiedSlot> occupiedSlots, boolean isGlobal) {
         if (section == null) {
             return;
         }
@@ -709,7 +709,7 @@ final class OuicheListUpdater {
             }
             if (element.getOwnershipStatus() == OwnershipStatus.OWNED
                     || element.getOwnershipStatus() == OwnershipStatus.OWNED_SUBSTANDARD) {
-                occupiedSlots.add(new OccupiedSlot(element, contextName, isLoose));
+                occupiedSlots.add(new OccupiedSlot(element, contextName, isGlobal));
             }
         }
     }
@@ -839,7 +839,7 @@ final class OuicheListUpdater {
      *
      * <p>{@code resolvedCard} has just become {@link OwnershipStatus#OWNED} or
      * {@link OwnershipStatus#OWNED_SUBSTANDARD} inside the deck named
-     * {@code deckName}. If that deck belongs to a non-loose collection's linked-deck
+     * {@code deckName}. If that deck belongs to a non-Global collection's linked-deck
      * group (see {@link ThemeCollection#getLinkedDecks()}), this propagates that
      * resolution for free to the first matching {@link OwnershipStatus#MISSING},
      * non-{@code dontRemove} slot (same KonamiId, main then extra then side) in
@@ -848,8 +848,8 @@ final class OuicheListUpdater {
      * of whether {@code resolvedCard} itself was only {@code OWNED_SUBSTANDARD},
      * exactly matching the full-regeneration behavior.
      *
-     * <p>Loose collections ({@code connectToWholeCollection == true}) use an entirely
-     * different, shared-pool mechanism ({@code applyLoosePasses}) and are skipped here.
+     * <p>Global Collections ({@code isGlobal() == true}) use an entirely
+     * different, shared-pool mechanism ({@code applyGlobalPasses}) and are skipped here.
      * A standalone deck, or a slot belonging to a collection's cards list rather than
      * one of its decks, has no group to propagate within.
      *
@@ -874,7 +874,7 @@ final class OuicheListUpdater {
         String konamiId = resolvedCard.getCard().getKonamiId();
 
         ThemeCollection collection = findCollectionByName(OuicheList.getDetailedOuicheList(), collectionName);
-        if (collection == null || Boolean.TRUE.equals(collection.getConnectToWholeCollection())
+        if (collection == null || collection.isGlobal()
                 || collection.getLinkedDecks() == null) {
             return;
         }
@@ -996,20 +996,46 @@ final class OuicheListUpdater {
     // =========================================================================
 
     /**
-     * Pairs an OWNED / OWNED_SUBSTANDARD slot in the detailed OuicheList with the
-     * name of the deck or collection it belongs to (used to look up a matching
-     * category in the owned collection).
+     * Searches the whole detailed OuicheList, in generation order, for the first
+     * MISSING slot whose card's KonamiId equals {@code konamiId}.
      */
-    private static final class OccupiedSlot {
-        final CardElement slot;
-        final String contextName;
-        final boolean isLoose;
+    private static CardElement findNextMissingSlotByKonamiId(String konamiId) {
+        DecksAndCollectionsList detailedOuicheList = OuicheList.getDetailedOuicheList();
 
-        OccupiedSlot(CardElement slot, String contextName, boolean isLoose) {
-            this.slot = slot;
-            this.contextName = contextName;
-            this.isLoose = isLoose;
+        if (detailedOuicheList.getCollections() != null) {
+            for (ThemeCollection collection : detailedOuicheList.getCollections()) {
+                if (collection.isGlobal()) {
+                    continue;
+                }
+                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
+                if (found != null) {
+                    return found;
+                }
+            }
         }
+
+        if (detailedOuicheList.getDecks() != null) {
+            for (Deck deck : detailedOuicheList.getDecks()) {
+                CardElement found = findMissingByKonamiIdInDeck(deck, konamiId);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+
+        if (detailedOuicheList.getCollections() != null) {
+            for (ThemeCollection collection : detailedOuicheList.getCollections()) {
+                if (!collection.isGlobal()) {
+                    continue;
+                }
+                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1049,45 +1075,19 @@ final class OuicheListUpdater {
     }
 
     /**
-     * Searches the whole detailed OuicheList, in generation order, for the first
-     * MISSING slot whose card's KonamiId equals {@code konamiId}.
+     * Finds a {@link ThemeCollection} by name within the detailed OuicheList, searching
+     * non-Global collections first, then Global Collections.
      */
-    private static CardElement findNextMissingSlotByKonamiId(String konamiId) {
-        DecksAndCollectionsList detailedOuicheList = OuicheList.getDetailedOuicheList();
-
-        if (detailedOuicheList.getCollections() != null) {
-            for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
-                    continue;
-                }
-                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
-                if (found != null) {
-                    return found;
-                }
+    private static ThemeCollection findCollectionByName(
+            DecksAndCollectionsList detailedOuicheList, String collectionName) {
+        if (detailedOuicheList.getCollections() == null) {
+            return null;
+        }
+        for (ThemeCollection collection : detailedOuicheList.getCollections()) {
+            if (collection != null && collectionName.equals(collection.getName())) {
+                return collection;
             }
         }
-
-        if (detailedOuicheList.getDecks() != null) {
-            for (Deck deck : detailedOuicheList.getDecks()) {
-                CardElement found = findMissingByKonamiIdInDeck(deck, konamiId);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-
-        if (detailedOuicheList.getCollections() != null) {
-            for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-                if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
-                    continue;
-                }
-                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-
         return null;
     }
 
@@ -1244,20 +1244,20 @@ final class OuicheListUpdater {
     }
 
     /**
-     * Finds a {@link ThemeCollection} by name within the detailed OuicheList, searching
-     * non-loose collections first, then loose collections.
+     * Pairs an OWNED / OWNED_SUBSTANDARD slot in the detailed OuicheList with the
+     * name of the deck or collection it belongs to (used to look up a matching
+     * category in the owned collection).
      */
-    private static ThemeCollection findCollectionByName(
-            DecksAndCollectionsList detailedOuicheList, String collectionName) {
-        if (detailedOuicheList.getCollections() == null) {
-            return null;
+    private static final class OccupiedSlot {
+        final CardElement slot;
+        final String contextName;
+        final boolean isGlobal;
+
+        OccupiedSlot(CardElement slot, String contextName, boolean isGlobal) {
+            this.slot = slot;
+            this.contextName = contextName;
+            this.isGlobal = isGlobal;
         }
-        for (ThemeCollection collection : detailedOuicheList.getCollections()) {
-            if (collection != null && collectionName.equals(collection.getName())) {
-                return collection;
-            }
-        }
-        return null;
     }
 
     /**

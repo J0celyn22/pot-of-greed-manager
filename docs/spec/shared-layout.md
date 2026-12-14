@@ -244,12 +244,12 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
 
 ### What each tab's menu contains
 
-| Tab                   | Nodes                                                                                                                                                                                          |
-|-----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| My Collection         | Box (top), sub-Box (one level shown), Category. Sub-boxes of sub-boxes are never rendered. Categories whose name is empty are skipped.                                                         |
-| Decks and Collections | Collections (Loose Collections shown in italics), their linked Decks, then standalone Decks. Deck sections (Main/Extra/Side) and a collection's "Archetypes" section are **not** menu entries. |
-| OuicheList            | Only collections / decks that have missing cards, always highlighted ("This collection has missing cards." / "This deck has missing cards.").                                                  |
-| Archetypes            | Flat list of archetype names; "No archetypes." when empty.                                                                                                                                     |
+| Tab                   | Nodes                                                                                                                                                                                           |
+|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| My Collection         | Box (top), sub-Box (one level shown), Category. Sub-boxes of sub-boxes are never rendered. Categories whose name is empty are skipped.                                                          |
+| Decks and Collections | Collections (Global Collections shown in italics), their linked Decks, then standalone Decks. Deck sections (Main/Extra/Side) and a collection's "Archetypes" section are **not** menu entries. |
+| OuicheList            | Only collections / decks that have missing cards, always highlighted ("This collection has missing cards." / "This deck has missing cards.").                                                   |
+| Archetypes            | Flat list of archetype names; "No archetypes." when empty.                                                                                                                                      |
 
 - **Labels:** Decks and Collections prefixes unsaved items with "* " and shows collections in bold. My Collection has no
   dirty mark and no count.
@@ -290,16 +290,17 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
 
 ### Right-click menus (Decks and Collections)
 
-| Node                          | Items                                                                                                     |
-|-------------------------------|-----------------------------------------------------------------------------------------------------------|
-| Collection / Loose Collection | Add Collection, Add Loose Collection, Add Deck, Add archetype ▸, Rename, Paste, ───, Remove               |
-| Linked Deck                   | Move to..., Add Collection, Add Loose Collection, Add Deck, Rename, Paste, ───, Remove                    |
-| Standalone Deck               | Move to..., Add Collection, Add Loose Collection, Add Deck, Create Collection, Rename, Paste, ───, Remove |
-| Empty area                    | Add Collection, Add Loose Collection, Add Deck                                                            |
+| Node                           | Items                                                                                                      |
+|--------------------------------|------------------------------------------------------------------------------------------------------------|
+| Collection / Global Collection | Add Collection, Add Global Collection, Add Deck, Add archetype ▸, Rename, Paste, ───, Remove               |
+| Linked Deck                    | Move to..., Add Collection, Add Global Collection, Add Deck, Rename, Paste, ───, Remove                    |
+| Standalone Deck                | Move to..., Add Collection, Add Global Collection, Add Deck, Create Collection, Rename, Paste, ───, Remove |
+| Empty area                     | Add Collection, Add Global Collection, Add Deck                                                            |
 
-- Collections have **no Move to...**. Add Collection / Add Loose Collection on a collection inserts after it; on a deck
-  they append at the end of the list. A Loose Collection is a collection with the "connect to whole collection" flag.
-  Target `[S4-82]`: renamed Global Collection (entries "Add Global Collection"), and every Collection gets an entry to
+- Collections have **no Move to...**. Add Collection / Add Global Collection on a collection inserts after it; on a deck
+  they append at the end of the list. A Global Collection is a collection with the Global flag (`isGlobal()`, `[S4-82]`,
+  renamed from Loose,
+  entries "Add Global Collection"). Target: every Collection gets an entry to
   make it Global or not Global (see `decks-and-collections.md`, "Global Collections").
 - **Add archetype** lists archetypes not yet on the collection, ordered: name contained in the collection name first
   (bold), then by how many of the collection's cards are in the archetype; entries read "Name (n)". Placeholders "No

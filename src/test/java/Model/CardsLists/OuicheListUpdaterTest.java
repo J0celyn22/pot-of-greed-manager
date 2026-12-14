@@ -86,7 +86,7 @@ public class OuicheListUpdaterTest {
         detailedDeck.getExtraDeck().add(missingSlot(cardA));
         detailedDeck.getSideDeck().add(missingSlot(cardA));
 
-        // Non-loose collection: one MISSING slot for cardA in cardsList.
+        // Non-Global collection: one MISSING slot for cardA in cardsList.
         detailedCollection = new ThemeCollection();
         detailedCollection.setName("TestCollection");
         detailedCollection.setCardsList(new ArrayList<>(List.of(missingSlot(cardA))));

@@ -270,7 +270,7 @@ public final class OuicheListMobileExporter {
 
     /**
      * Walks the detailed OuicheList in display order (normal Collections, standalone Decks,
-     * Loose Collections) and groups the slots having {@code status} by compact key.
+     * Global Collections) and groups the slots having {@code status} by compact key.
      */
     private static Map<String, List<SlotOrigin>> collectSlotsByKey(OwnershipStatus status) {
         Map<String, List<SlotOrigin>> slotsByKey = new LinkedHashMap<>();
@@ -278,7 +278,7 @@ public final class OuicheListMobileExporter {
 
         if (detailed.getCollections() != null) {
             for (ThemeCollection collection : detailed.getCollections()) {
-                if (!Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (!collection.isGlobal()) {
                     collectCollectionSlots(collection, status, slotsByKey);
                 }
             }
@@ -290,7 +290,7 @@ public final class OuicheListMobileExporter {
         }
         if (detailed.getCollections() != null) {
             for (ThemeCollection collection : detailed.getCollections()) {
-                if (Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
+                if (collection.isGlobal()) {
                     collectCollectionSlots(collection, status, slotsByKey);
                 }
             }

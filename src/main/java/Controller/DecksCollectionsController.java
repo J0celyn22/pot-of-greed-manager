@@ -349,14 +349,14 @@ public class DecksCollectionsController {
                             handleDecksNavDrop(dragged, collection, pos, decksCollection));
 
             boolean isDirty = UserInterfaceFunctions.isDirty(collection);
-            boolean isLoose = Boolean.TRUE.equals(collection.getConnectToWholeCollection());
+            boolean isGlobal = collection.isGlobal();
 
             if (isDirty) {
                 collectionNavItem.getLabel().setText(
                         "* " + CardNameUtils.sanitize(collection.getName()));
             }
             String labelStyle = "-fx-font-weight: bold;";
-            if (isLoose) {
+            if (isGlobal) {
                 labelStyle += " -fx-font-style: italic;";
             }
             collectionNavItem.getLabel().setStyle(labelStyle);

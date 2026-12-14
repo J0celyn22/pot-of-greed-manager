@@ -5,9 +5,10 @@ dedicated JSON export described in sections 2 to 6. The phone will load the **co
 (`OuicheListCompact.txt`, grammar in `ouichelist.md`, "Saved files: grammar", `[S4-80]`), then later My Collection, the
 Decks and Collections and the detailed OuicheList, and even generate both OuicheLists itself (`[S4-77]`: it builds its
 own card database from the same downloaded files). Sections 2 to 6 stay as the record of what the button and the
-exporter do until the phone reader is switched; removing the button, `OuicheListMobileExportService`,
-`OuicheListMobileExporter` and their tests is a Desktop task `[CONFIRM]` (proposal: remove the button now, keep the
-exporter and its tests until the phone no longer reads the JSON).
+exporter do until the phone reader is switched. **Decided by you (12/12/2026):** nothing is removed yet. The button,
+`OuicheListMobileExportService`, `OuicheListMobileExporter` and their tests are all removed **together, later, once the
+phone correctly imports the normal compact OuicheList file** (`OuicheListCompact.txt`); this is the removal condition.
+Until then the button and the JSON export keep working as described below.
 
 Status: DRAFT 5, 05/12/2026 (DRAFT 4 plus the owner answers of 05/12 and the Desktop implementation: `.txt` file name,
 entries merged whatever their status, base passcode, the slot that remembers the owned copy, the "OuicheList mobile"
@@ -81,9 +82,9 @@ except `owned`, which only `substandard` entries carry; the reader still accepts
    `[S4-57]`
 3. For `substandard` lines, `owned` is filled with the condition and rarity of the owned copy matched to each slot.
    **Desktop change, done (commit `1771fb7` plus this change):** before it, `OuicheListComputer` marked the slot
-   `OWNED_SUBSTANDARD` either by only changing its status (non-loose: the slot kept the wanted condition/rarity and
+   `OWNED_SUBSTANDARD` either by only changing its status (non-Global: the slot kept the wanted condition/rarity and
    forgot
-   the owned copy) or by replacing the slot with the owned pool copy (Loose Collections: the wanted condition, rarity,
+   the owned copy) or by replacing the slot with the owned pool copy (Global Collections: the wanted condition, rarity,
    artwork and print code were lost and the compact key was built from the owned values). Now the wanted slot always
    stays in
    place and `CardElement.getMatchedOwnedCopy()` remembers the owned copy (a transient field, never saved, not copied by

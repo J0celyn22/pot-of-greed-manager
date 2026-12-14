@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * list.</p>
  *
  * <p>Not covered here: the complete format 2 (sections, groups, condition, rarity, substandard,
- * Loose) is tested in {@code OuicheListDetailedSaveFormatTest}; this class covers the legacy
+ * Global) is tested in {@code OuicheListDetailedSaveFormatTest}; this class covers the legacy
  * import used by the Friend's Collection tab.</p>
  */
 class OuicheListFileRoundTripTest {

@@ -109,12 +109,14 @@ public class OuicheListTest {
         return deck;
     }
 
-    /** Builds a non-loose ThemeCollection whose cardsList contains {@code slots}. */
+    /**
+     * Builds a non-Global ThemeCollection whose cardsList contains {@code slots}.
+     */
     private static ThemeCollection makeCollection(String name, List<CardElement> slots) {
         ThemeCollection collection = new ThemeCollection();
         collection.setName(name);
         collection.setCardsList(slots);
-        collection.setConnectToWholeCollection(false);
+        collection.setGlobal(false);
         return collection;
     }
 

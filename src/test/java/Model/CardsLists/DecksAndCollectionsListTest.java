@@ -56,7 +56,7 @@ public class DecksAndCollectionsListTest {
 
     /**
      * Covers the path in {@link DecksAndCollectionsList#toList()} that handles a
-     * non-loose {@link ThemeCollection} (connectToWholeCollection = false, the
+     * non-Global {@link ThemeCollection} (isGlobal() == false, the
      * default): that path should simply delegate to the collection's own
      * {@code toList()} and include its cards in the merged result. The more
      * detailed merge scenarios (artwork preference, dontRemove, per-unit
@@ -66,7 +66,7 @@ public class DecksAndCollectionsListTest {
      * DecksAndCollectionsList entry point.
      */
     @Test
-    public void testToList_DelegatesToNonLooseCollection() throws Exception {
+    public void testToList_DelegatesToNonGlobalCollection() throws Exception {
         DecksAndCollectionsList list = new DecksAndCollectionsList();
         ThemeCollection collection = new ThemeCollection();
 

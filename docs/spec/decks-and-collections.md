@@ -14,9 +14,8 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 - A **Deck** has Main, Extra and Side lists of bare cards.
 - A **Collection** (`ThemeCollection`) has its own cards (with optional target condition, rarity, tags, artwork), cards
   **not to add**, linked Decks (in groups), and archetypes.
-- A **Loose Collection** applies to your whole collection, not to specific decks (confirmed). **To be renamed Global
-  Collection** (decision of 12/12/2026, `[S4-82]`, section "Global Collections" below); until the rename is done the
-  code, the menus and the files still say Loose.
+- A **Global Collection** applies to your whole collection, not to specific decks (confirmed). It was called "Loose
+  Collection" until 12/12/2026 (renamed Global, `[S4-82]`, done; section "Global Collections" below).
 
 ## Header controls (inventory from `SharedCollectionTab.buildDecksHeader`, `CollectionFileIO`, `SaveStateCoordinator`)
 
@@ -35,9 +34,9 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 - **One flat folder, no sub-folders.** Each `.ytc` file is a Collection, each `.ydk` file is a Deck. The name is the
   file name without extension. Load order is the operating system's listing order (no sorting).
 - **Collection file (`.ytc`):**
-    - Optional first line `#Loose`: marks a Loose Collection. Target `[S4-82]`: the marker becomes `#Global`; both are
-      read, only `#Global` is written. The marker is already saved and loaded today (`ThemeCollection`, covered by the
-      round-trip tests); what is missing is a way to change it in the interface (see below).
+    - Optional first line `#Global`: marks a Global Collection (`[S4-82]`, done). The old marker `#Loose` is still read;
+      only `#Global` is written, so an old file is migrated the next time it is saved. Covered by the round-trip tests
+      for both markers; what is missing is a way to change it in the interface (see below).
     - Flags of a card line: only `*N` and `+` exist in a `.ytc` (no `O`, `S` or `D`, which belong to My Collection and
       to the OuicheList files; see `ouichelist.md`, "Saved files: grammar"). `+` means "don't remove" (`[S4-75]`).
     - Then one card per line: pass code (print code as fallback), optional `,*N` (artwork), optional `+` ("don't
@@ -51,7 +50,7 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
       when the line has `*N` (`[S4-18]` moot: the file stores an artwork only as `*N`, so a non-default artwork cannot
       arrive without the flag; `[CONFIRM]` deduced from code).
     - `#Not to add` (only written if not empty): cards not to add, same syntax.
-    - `#Linked decks` (not for Loose Collections): one deck name per line; `##` separates groups.
+    - `#Linked decks` (not for Global Collections): one deck name per line; `##` separates groups.
     - `#Archetypes` (only if not empty): one archetype name per line, to the end of the file.
 - **Deck file (`.ydk`):** `#created with PotOfGreedManager`, `#main`, `#extra`, `!side`, then pass codes only (a section
   is written only if not empty). A card with no passcode is written with its print code, else with the code it was read
@@ -70,10 +69,10 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 
 ## Model rules
 
-- **Loose Collection** (`connectToWholeCollection`): in the combined wanted list, standalone decks and normal
-  collections are counted first; a Loose Collection card is added only if that card (print code or pass code) is not
-  already wanted, except that a "don't remove" copy replaces the existing one. Loose collections do not propagate group
-  changes to the OuicheList. They are shown in italics. They are created with "Add Loose Collection", named "New Loose
+- **Global Collection** (`isGlobal()`): in the combined wanted list, standalone decks and normal
+  collections are counted first; a Global Collection card is added only if that card (print code or pass code) is not
+  already wanted, except that a "don't remove" copy replaces the existing one. Global Collections do not propagate group
+  changes to the OuicheList. They are shown in italics. They are created with "Add Global Collection", named "New Global
   Collection".
 - **Normal Collection:** for each group of linked decks it counts the **maximum** copies across the decks of that group,
   not the sum; a card also listed by the collection takes the first copy.
@@ -123,35 +122,63 @@ Confirmed by you (12/12/2026):
   as the **list of the cards of that big Collection** (its own card list). Its cards are **validated by the cards found
   in the Decks and Collections**: a copy that fills a slot in a Deck or Collection also satisfies the Global one, so the
   card is not counted twice. The exception is a card marked **`+`**, which needs its own copy. This is what the
-  OuicheList computation already does (Loose Collections are counted after the standalone Decks and the normal
-  Collections; a card is added only if not already wanted; a `+` copy is always added), so the rule below ("Loose
+  OuicheList computation already does (Global Collections are counted after the standalone Decks and the normal
+  Collections; a card is added only if not already wanted; a `+` copy is always added), so the rule below ("Global
   Collection" in Model rules) does not change, it gets its definition.
-- **Nested Collections (target, later).** When a Collection can contain other Collections and Decks, the same definition
-  applies to each level: a Global Collection is the card list of the Collection that contains it. `[CONFIRM]` whether a
-  Global Collection inside a nested Collection applies to that Collection only or always to the whole top-level one; to
-  settle when nesting is specified.
-- **Name.** "Loose" is not accurate. The new name is **Global** (the owner said "something like global"; `[CONFIRM]`
-  final spelling "Global Collection"). To be done **soon**, in one go: menu entries ("Add Loose Collection" becomes "Add
-  Global Collection", the default name "New Loose Collection" becomes "New Global Collection"), the file marker
-  (`#Loose` becomes `#Global` in `.ytc` and in the OuicheList detailed file, the old marker still read), the identifiers
-  (`connectToWholeCollection` and its getter/setter), the specs and the tests' names. No behavior changes.
-- **Interface.** A Collection must be **switchable between Global and not Global** from its context menu (entry labels
-  `[CONFIRM]`: "Make Global" / "Make not Global"), not only created as one. Changing it is a structural edit: the
-  OuicheList follows (`## OuicheList sync` below). A Global Collection has no linked Decks (a `#Linked decks` section is
-  not written for it); `[CONFIRM]` what happens to the linked Decks of a Collection made Global (proposal: refuse while
-  it has linked Decks, with a message).
+- **Nested Collections (decided 12/12/2026, `[S4-84]`).** A Global Collection **cannot be nested**: it exists only at
+  top level. The "applies to a subtree" behavior is obtained with a regular Collection that contains Decks and other
+  Collections (section "Nested Collections" below).
+- **Name (done, `[S4-82]`).** "Loose" was not accurate; the name is **Global** ("Global Collection"). Done in one go, no
+  behavior change: menu entries ("Add Loose Collection" became "Add Global Collection", the default name "New Loose
+  Collection" became "New Global Collection"), the file marker (`#Loose` became `#Global` in `.ytc` and in the
+  OuicheList
+  detailed file, the old marker still read, never written), the identifiers (`ThemeCollection.isGlobal()` /
+  `setGlobal(boolean)`, replacing `getConnectToWholeCollection()` / `setConnectToWholeCollection(Boolean)`), the specs
+  and
+  the tests' names.
+- **Interface (`[S4-83]`, code written, to check by hand).** A Collection can be **switched between Global and regular**
+  from its context menu, not only created as one. Entry labels (confirmed by you): "Make Global Collection" /
+  "Make regular Collection", the label following the current kind. A Global Collection has no linked Decks (a
+  `#Linked decks` section is not written for it), so **making a Collection Global is refused while it has linked
+  Decks** (information message "This Collection cannot become Global", asking to unlink or remove its Decks first,
+  confirmed by you); making it regular is always allowed. Only the flag changes (name and own cards are kept). The
+  Collection is marked unsaved, and when the OuicheList has been generated it is **regenerated in full** (no
+  incremental update), marked unsaved and its view refreshed (`## OuicheList sync` below). Model rules:
+  `GlobalCollectionSwitch`, tested by `GlobalCollectionSwitchTest`.
 - **Save and load.** The Global state is saved with the special marker as the first line of the Collection's file, and
-  loaded back (works today with `#Loose`, to be renamed).
+  loaded back (`#Global`; the old `#Loose` is still read).
+
+## Nested Collections `[S4-84]` (specification only, nothing implemented)
+
+Decided by you (12/12/2026):
+
+- **Concept.** A Collection can contain Decks (linked Decks, as today) **and other Collections**.
+- **A Global Collection cannot be nested.** It exists only at top level and contains nothing. Consequences (`[CONFIRM]`
+  as the natural reading): it cannot be moved into another Collection, and a Collection that contains Decks or
+  Collections cannot become Global (the refusal of `[S4-83]` extends from "has linked Decks" to "has linked Decks or
+  child Collections"). The effect of a Global Collection on a subtree is obtained with a regular Collection holding
+  Decks and Collections.
+- **Depth.** No depth limit in principle. A limit of **5 levels** (a top-level Collection being level 1) may be
+  enforced to avoid unexpected situations; creating or moving a Collection below level 5 would then be refused with a
+  message. `[CONFIRM]` whether to enforce it at all.
+- **Names.** A Collection name is unique among **all Collections at every level**; a Deck name is unique among Decks; a
+  Deck and a Collection may share a name (`[S4-76]`).
+- **Belonging.** A Deck belongs to at most one Collection (its direct parent); a Collection has at most one parent
+  Collection. No cycle is possible (a Collection cannot be moved into itself or into one of its descendants).
+- **Still open** (to settle before implementing): file format of the nesting (proposal: a `#Collections` section in the
+  parent's `.ytc` listing the child Collection names, like `#Linked decks`), the order in which the OuicheList counts
+  nested levels, the navigation tree and drag and drop, how the OuicheList detailed file nests `===Name====` headers.
 
 ## OuicheList sync
 
 - **Card-level edits** in a Deck or Collection (add, remove, move) update the OuicheList incrementally and refresh its
   view, but only once the OuicheList has been generated.
-- **Structural edits** (create, rename, move, delete a deck or collection; add/remove an archetype; change Loose) do
+- **Changing Global** (`[S4-83]`) regenerates the OuicheList in full once it has been generated.
+- **The other structural edits** (create, rename, move, delete a deck or collection; add/remove an archetype) do
   **not** update the OuicheList; it catches up at the next regeneration (the OuicheList tab rebuilds it the first time
   it is opened, or with its Generate buttons). **Not intended (confirmed by you):** creating, renaming, moving and
-  deleting a Deck or Collection must update the OuicheList (code differs). Same for **adding/removing an archetype and
-  changing Loose** (confirmed by you).
+  deleting a Deck or Collection must update the OuicheList (code differs). Same for **adding/removing an archetype**
+  (confirmed by you).
 
 ## Known defects found (not investigated)
 
@@ -225,4 +252,4 @@ Confirmed by you (12/12/2026):
 6. Missing-artwork check looks only at the Collection's own cards and its "Cards not to add", not at linked decks
    (confirmed by you, matches the code).
 7. Structural edits (create, rename, move, delete) must be pushed to the OuicheList (confirmed by you); not implemented
-   today. Archetype and Loose changes: also pushed (confirmed by you).
+   today. Archetype and Global changes: also pushed (confirmed by you).

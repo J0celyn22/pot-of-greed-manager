@@ -26,7 +26,7 @@ final class OuicheListComputer {
      * <ol>
      *   <li>Group-max within a deck group, sum across groups.</li>
      *   <li>Non-dontRemove cardsList shares with decks (max of the two).</li>
-     *   <li>Loose-collection keys only added if not already in {@code targetMap}.</li>
+     *   <li>Global-Collection keys only added if not already in {@code targetMap}.</li>
      * </ol>
      */
     static void buildCompactMapForStatus(
@@ -34,10 +34,10 @@ final class OuicheListComputer {
             LinkedHashMap<String, CardElement> targetMap,
             LinkedHashMap<String, Integer> targetCounts) {
 
-        // ── Non-loose collections ─────────────────────────────────────────────────
+        // ── Non-Global collections ─────────────────────────────────────────────────
         if (OuicheList.getDetailedOuicheList().getCollections() != null) {
             for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
-                if (Boolean.TRUE.equals(col.getConnectToWholeCollection())) {
+                if (col.isGlobal()) {
                     continue;
                 }
 
@@ -129,14 +129,14 @@ final class OuicheListComputer {
             }
         }
 
-        // ── Loose collections (Rule 3) ────────────────────────────────────────────
+        // ── Global Collections (Rule 3) ────────────────────────────────────────────
         if (OuicheList.getDetailedOuicheList().getCollections() != null) {
             for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
-                if (!Boolean.TRUE.equals(col.getConnectToWholeCollection())) {
+                if (!col.isGlobal()) {
                     continue;
                 }
 
-                Map<String, Integer> looseContrib = new LinkedHashMap<>();
+                Map<String, Integer> globalContrib = new LinkedHashMap<>();
                 Map<String, CardElement> repCards = new LinkedHashMap<>();
 
                 for (List<Deck> group : col.getLinkedDecks()) {
@@ -156,7 +156,7 @@ final class OuicheListComputer {
                         }
                         deckCounts.forEach((k, v) -> groupMax.merge(k, v, Math::max));
                     }
-                    groupMax.forEach((k, v) -> looseContrib.merge(k, v, Integer::sum));
+                    groupMax.forEach((k, v) -> globalContrib.merge(k, v, Integer::sum));
                 }
                 for (CardElement ce : col.getCardsList()) {
                     if (ce.getOwnershipStatus() != targetStatus) {
@@ -167,11 +167,11 @@ final class OuicheListComputer {
                         continue;
                     }
                     repCards.putIfAbsent(key, ce);
-                    looseContrib.merge(key, 1, Integer::sum);
+                    globalContrib.merge(key, 1, Integer::sum);
                 }
 
                 // Rule 3: only add keys not already in the target map
-                looseContrib.forEach((key, count) -> {
+                globalContrib.forEach((key, count) -> {
                     if (!targetMap.containsKey(key)) {
                         targetMap.put(key, new CardElement(repCards.get(key)));
                         targetCounts.put(key, count);
@@ -230,18 +230,18 @@ final class OuicheListComputer {
         OuicheList.setDetailedOuicheList(new DecksAndCollectionsList());
 
         // -----------------------------------------------------------------------
-        // Deep-copy phase — non-loose collections first, then standalone decks,
-        // then loose collections. This ordering means OuicheList.getDetailedOuicheList().toList()
-        // and the UI display already present loose collections last with no extra work.
+        // Deep-copy phase — non-Global collections first, then standalone decks,
+        // then Global Collections. This ordering means OuicheList.getDetailedOuicheList().toList()
+        // and the UI display already present Global Collections last with no extra work.
         // -----------------------------------------------------------------------
 
         if (decksList.getCollections() != null) {
-            // Non-loose collections first
+            // Non-Global collections first
             for (ThemeCollection originalCollection : decksList.getCollections()) {
-                if (Boolean.TRUE.equals(originalCollection.getConnectToWholeCollection())) continue;
+                if (originalCollection.isGlobal()) continue;
                 ThemeCollection collectionCopy = new ThemeCollection();
                 collectionCopy.setName(originalCollection.getName());
-                collectionCopy.setConnectToWholeCollection(false);
+                collectionCopy.setGlobal(false);
                 // Bug 1 fix: preserve deck-group boundaries so that within-group
                 // propagation (Bug 2) can work correctly on the copy.
                 for (List<Deck> deckGroup : originalCollection.getLinkedDecks()) {
@@ -277,13 +277,13 @@ final class OuicheListComputer {
         }
 
         if (decksList.getCollections() != null) {
-            // Loose collections last
+            // Global Collections last
             for (ThemeCollection originalCollection : decksList.getCollections()) {
-                if (!Boolean.TRUE.equals(originalCollection.getConnectToWholeCollection())) continue;
+                if (!originalCollection.isGlobal()) continue;
                 ThemeCollection collectionCopy = new ThemeCollection();
                 collectionCopy.setName(originalCollection.getName());
-                collectionCopy.setConnectToWholeCollection(true);
-                // Bug 1 fix: preserve deck-group boundaries for loose collections too.
+                collectionCopy.setGlobal(true);
+                // Bug 1 fix: preserve deck-group boundaries for Global Collections too.
                 for (List<Deck> deckGroup : originalCollection.getLinkedDecks()) {
                     boolean firstInGroup = true;
                     for (Deck originalDeck : deckGroup) {
@@ -321,13 +321,13 @@ final class OuicheListComputer {
         //     Matched slots are marked OWNED_SUBSTANDARD.
         //
         // Within each round the order mirrors the original ordering:
-        //   (1) Non-loose collections: per collection, per deck group
+        //   (1) Non-Global collections: per collection, per deck group
         //       (a) non-dontRemove passes (artwork then KonamiId)
         //       (b) Bug 2: free within-group propagation
         //       (c) Bug 4: dontRemove passes (artwork then KonamiId, independent per deck)
         //       (d) Bug 3 + cardsList passes (non-dontRemove then dontRemove)
         //   (2) Standalone decks: non-dontRemove then dontRemove (artwork then KonamiId)
-        //   (3) Loose collections: looseOwnedPool first, then OuicheList.getUnusedCards() fallback
+        //   (3) Global Collections: globalOwnedPool first, then OuicheList.getUnusedCards() fallback
         // -----------------------------------------------------------------------
         OuicheList.setUnusedCards(OuicheList.copyCardElements(ownedCardsCollection.toList()));
         OuicheListPoolIndex unusedPool = new OuicheListPoolIndex(OuicheList.getUnusedCards());
@@ -335,10 +335,10 @@ final class OuicheListComputer {
         for (OwnershipStatus roundStatus : new OwnershipStatus[]{OwnershipStatus.OWNED, OwnershipStatus.OWNED_SUBSTANDARD}) {
             boolean qualityRequired = (roundStatus == OwnershipStatus.OWNED);
 
-            // --- (1) Non-loose collections ---
+            // --- (1) Non-Global collections ---
             if (OuicheList.getDetailedOuicheList().getCollections() != null) {
                 for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
-                    if (Boolean.TRUE.equals(col.getConnectToWholeCollection())) {
+                    if (col.isGlobal()) {
                         continue;
                     }
 
@@ -374,35 +374,35 @@ final class OuicheListComputer {
                 }
             }
 
-            // --- (3) Loose collections ---
-            // Each loose collection validates against a fresh full-ownership pool first
-            // (looseOwnedPool). Cards still unvalidated after that fall back to the
+            // --- (3) Global Collections ---
+            // Each Global Collection validates against a fresh full-ownership pool first
+            // (globalOwnedPool). Cards still unvalidated after that fall back to the
             // depleted OuicheList.getUnusedCards() from passes 1-2. Both pools shrink as they are used.
             //
-            // Unlike non-loose passes, matched slots are REPLACED by the actual owned
+            // Unlike non-Global passes, matched slots are REPLACED by the actual owned
             // CardElement instance from the pool, preserving the identity link to the
             // original owned card so CreateOuicheList can deduplicate by instance.
-            OuicheListPoolIndex looseOwnedPool = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCardsCollection.toList()));
+            OuicheListPoolIndex globalOwnedPool = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCardsCollection.toList()));
 
             if (OuicheList.getDetailedOuicheList().getCollections() != null) {
                 for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
-                    if (!Boolean.TRUE.equals(col.getConnectToWholeCollection())) {
+                    if (!col.isGlobal()) {
                         continue;
                     }
 
                     for (List<Deck> deckGroup : col.getLinkedDecks()) {
                         for (Deck deck : deckGroup) {
-                            deck.setMainDeck(applyLoosePasses(
-                                    deck.getMainDeck(), looseOwnedPool, unusedPool, qualityRequired, roundStatus));
-                            deck.setExtraDeck(applyLoosePasses(
-                                    deck.getExtraDeck(), looseOwnedPool, unusedPool, qualityRequired, roundStatus));
-                            deck.setSideDeck(applyLoosePasses(
-                                    deck.getSideDeck(), looseOwnedPool, unusedPool, qualityRequired, roundStatus));
+                            deck.setMainDeck(applyGlobalPasses(
+                                    deck.getMainDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
+                            deck.setExtraDeck(applyGlobalPasses(
+                                    deck.getExtraDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
+                            deck.setSideDeck(applyGlobalPasses(
+                                    deck.getSideDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
                         }
                     }
 
-                    col.setCardsList(applyLoosePasses(
-                            col.getCardsList(), looseOwnedPool, unusedPool, qualityRequired, roundStatus));
+                    col.setCardsList(applyGlobalPasses(
+                            col.getCardsList(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
                 }
             }
         }
@@ -413,7 +413,7 @@ final class OuicheListComputer {
     }
 
     /**
-     * Bug 2 fix — within-group propagation for non-loose collections.
+     * Bug 2 fix — within-group propagation for non-Global collections.
      *
      * <p>After ownership passes have resolved some cards (status ≠ MISSING,
      * dontRemove = false) in the decks of a group, propagates those resolutions
@@ -708,7 +708,7 @@ final class OuicheListComputer {
     }
 
     // =========================================================================
-    // Section-level pass helpers (non-loose collections and standalone decks)
+    // Section-level pass helpers (non-Global collections and standalone decks)
     // =========================================================================
 
     /**
@@ -759,11 +759,11 @@ final class OuicheListComputer {
     }
 
     /**
-     * Applies one full artwork+KonamiId loose pass to {@code section}, trying
-     * {@code loosePool} first and falling back to {@code unusedPool} for each
+     * Applies one full artwork+KonamiId Global pass to {@code section}, trying
+     * {@code globalPool} first and falling back to {@code unusedPool} for each
      * unmatched slot.
      *
-     * <p>Unlike the non-loose pass, matched slots are <em>replaced</em> by the
+     * <p>Unlike the non-Global pass, matched slots are <em>replaced</em> by the
      * actual pool {@link CardElement} instance (marked with {@code status}) so
      * that {@code CreateOuicheList} can deduplicate by instance identity.
      *
@@ -772,7 +772,7 @@ final class OuicheListComputer {
      *
      * @param section         the wanted-card section (artwork pass only touches
      *                        {@code "*"}-flagged slots; KonamiId pass touches the rest)
-     * @param loosePool       the fresh per-collection owned pool, indexed for O(1)
+     * @param globalPool       the fresh per-collection owned pool, indexed for O(1)
      *                        average lookups (preferred source, mutated in place)
      * @param unusedPool      the depleted global pool, indexed for O(1) average
      *                        lookups (fallback source, mutated in place)
@@ -780,9 +780,9 @@ final class OuicheListComputer {
      * @param status          the {@link OwnershipStatus} to assign on a match
      * @return the updated section list
      */
-    private static List<CardElement> applyLoosePasses(
+    private static List<CardElement> applyGlobalPasses(
             List<CardElement> section,
-            OuicheListPoolIndex loosePool,
+            OuicheListPoolIndex globalPool,
             OuicheListPoolIndex unusedPool,
             boolean qualityRequired,
             OwnershipStatus status) {
@@ -791,31 +791,31 @@ final class OuicheListComputer {
         List<String> artMustNotContain = List.of("+");
         List<String> idMustNotContain = List.of("+", "*");
 
-        // Artwork sub-pass: loosePool first, then unusedPool fallback.
-        List<CardElement> afterArtLoose = loosePassReplace(
-                section, loosePool, true,
+        // Artwork sub-pass: globalPool first, then unusedPool fallback.
+        List<CardElement> afterArtGlobal = globalPassReplace(
+                section, globalPool, true,
                 artMustContain, artMustNotContain, qualityRequired, status);
 
-        List<CardElement> afterArtUnused = loosePassReplace(
-                afterArtLoose, unusedPool, true,
+        List<CardElement> afterArtUnused = globalPassReplace(
+                afterArtGlobal, unusedPool, true,
                 artMustContain, artMustNotContain, qualityRequired, status);
 
-        // KonamiId sub-pass: loosePool first, then unusedPool fallback.
-        List<CardElement> afterIdLoose = loosePassReplace(
-                afterArtUnused, loosePool, false,
+        // KonamiId sub-pass: globalPool first, then unusedPool fallback.
+        List<CardElement> afterIdGlobal = globalPassReplace(
+                afterArtUnused, globalPool, false,
                 null, idMustNotContain, qualityRequired, status);
 
-        return loosePassReplace(
-                afterIdLoose, unusedPool, false,
+        return globalPassReplace(
+                afterIdGlobal, unusedPool, false,
                 null, idMustNotContain, qualityRequired, status);
     }
 
     // =========================================================================
-    // Loose-collection pass helper
+    // Global-Collection pass helper
     // =========================================================================
 
     /**
-     * Loose-collection pass: for each element in {@code sectionList}, tries to find
+     * Global-Collection pass: for each element in {@code sectionList}, tries to find
      * a matching element in {@code pool}. On a match the owned copy is removed from the
      * pool; for {@link OwnershipStatus#OWNED} the sectionList slot is replaced by the
      * actual pool instance (marked with {@code status}), whereas for
@@ -836,7 +836,7 @@ final class OuicheListComputer {
      *                        instance on a match
      * @return the updated sectionList
      */
-    private static List<CardElement> loosePassReplace(
+    private static List<CardElement> globalPassReplace(
             List<CardElement> sectionList,
             OuicheListPoolIndex pool,
             boolean byArtwork,

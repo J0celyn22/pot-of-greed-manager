@@ -161,7 +161,7 @@ class ThemeCollectionDontRemoveFlagTest {
         Path file = write("Computation.ytc", List.of(line));
         ThemeCollection loaded = new ThemeCollection(file.toString());
         loaded.getCardsList().get(0).setCard(realCard);
-        loaded.setConnectToWholeCollection(false);
+        loaded.setGlobal(false);
 
         Deck deck = new Deck();
         deck.setName("Deck");

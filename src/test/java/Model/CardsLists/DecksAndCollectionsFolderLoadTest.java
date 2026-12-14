@@ -55,7 +55,7 @@ class DecksAndCollectionsFolderLoadTest {
 
     private void buildFolder() throws IOException {
         write("Hero.ytc", List.of("TESTCARD1", "#Linked decks", "Hero Deck", "##", "Hero Side"));
-        write("Éclair.ytc", List.of("#Loose", "TESTCARD2"));
+        write("Éclair.ytc", List.of("#Global", "TESTCARD2"));
         write("Shared.ytc", List.of("TESTCARD3", "#Linked decks", "Hero Deck"));
         write("Hero Deck.ydk", List.of("#main", "111"));
         write("Hero Side.ydk", List.of("#main", "222"));
@@ -141,7 +141,7 @@ class DecksAndCollectionsFolderLoadTest {
 
         assertEquals(List.of("TESTCARD1", "#Linked decks", "Hero Deck", "##", "Hero Side"),
                 Files.readAllLines(out.resolve("Hero.ytc")));
-        assertEquals(List.of("#Loose", "TESTCARD2"), Files.readAllLines(out.resolve("Éclair.ytc")));
+        assertEquals(List.of("#Global", "TESTCARD2"), Files.readAllLines(out.resolve("Éclair.ytc")));
         assertEquals(List.of("#created with PotOfGreedManager", "#main", "111"),
                 Files.readAllLines(out.resolve("Hero Deck.ydk")));
         assertEquals(List.of("#created with PotOfGreedManager", "#main", "555"),

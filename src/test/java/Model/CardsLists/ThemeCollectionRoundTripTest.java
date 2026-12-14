@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Load, save, reload tests for Collection files ({@code .ytc}).
  *
- * <p>Spec basis: {@code decks-and-collections.md} "Files and formats": optional {@code #Loose}
+ * <p>Spec basis: {@code decks-and-collections.md} "Files and formats": optional {@code #Global}
  * first line, one card per line ({@code code[,*N][|condition|rarity|tags]}), {@code #Not to add},
  * {@code #Linked decks} with {@code ##} between groups, {@code #Archetypes}. A card that is
  * not recognised keeps its code ({@code [S4-64]} {@code [CONFIRM]}).</p>
  *
  * <p>Partitions: card line shape (plain / artwork / quality / artwork and quality / unknown
  * code), section (cards / not to add / linked decks / archetypes), collection kind (normal /
- * Loose), linked decks (none / one group of one / one group of two / several groups).</p>
+ * Global), linked decks (none / one group of one / one group of two / several groups).</p>
  */
 class ThemeCollectionRoundTripTest {
 
@@ -85,11 +85,19 @@ class ThemeCollectionRoundTripTest {
     }
 
     @Test
-    @DisplayName("Loose flag: #Loose first line is kept and no linked decks are written")
-    void looseCollection_roundTrips() throws Exception {
-        Path source = write("loose.ytc", "#Loose", "TESTCARD1");
+    @DisplayName("Global flag: #Global first line is kept and no linked decks are written")
+    void globalCollection_roundTrips() throws Exception {
+        Path source = write("global.ytc", "#Global", "TESTCARD1");
 
-        assertEquals(List.of("#Loose", "TESTCARD1"), reSaveAndReadLines(source, "loose"));
+        assertEquals(List.of("#Global", "TESTCARD1"), reSaveAndReadLines(source, "global"));
+    }
+
+    @Test
+    @DisplayName("Global flag: the legacy #Loose first line is read and written back as #Global")
+    void legacyLooseCollection_isMigrated() throws Exception {
+        Path source = write("legacy.ytc", "#Loose", "TESTCARD1");
+
+        assertEquals(List.of("#Global", "TESTCARD1"), reSaveAndReadLines(source, "legacy"));
     }
 
     @Test

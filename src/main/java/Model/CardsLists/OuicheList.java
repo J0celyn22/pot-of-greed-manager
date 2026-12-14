@@ -350,10 +350,10 @@ public class OuicheList {
      *       collection. The total needed for such a key is
      *       {@code max(sum-of-group-maxes, cardsList-count)}, not the sum of both.
      *       {@code dontRemove} cards are always counted independently (summed on top).</li>
-     *   <li><b>Loose-collection deduplication (Rule 3):</b> Cards in loose collections
-     *       ({@code connectToWholeCollection = true}) are only counted if their key is not
-     *       already present in the map from a non-loose context.  If the key is new, the
-     *       loose collection contributes its unowned count; if already present, the loose
+     *   <li><b>Global-Collection deduplication (Rule 3):</b> Cards in Global Collections
+     *       ({@code isGlobal() == true}) are only counted if their key is not
+     *       already present in the map from a non-Global context.  If the key is new, the
+     *       Global Collection contributes its unowned count; if already present, the Global
      *       contribution is silently dropped (you will already buy the card for the other
      *       context).</li>
      * </ol>

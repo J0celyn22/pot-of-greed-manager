@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * the mobile export can write both sets of values.
  *
  * <p>Spec basis: {@code mobile-export.md} section 3 (field {@code owned}) and section 4
- * rule 3 (Desktop change needed). Today's loss: a non-loose slot keeps only the wanted
- * values and forgets the owned copy; a Loose Collection slot is replaced by the owned copy
+ * rule 3 (Desktop change needed). Today's loss: a non-Global slot keeps only the wanted
+ * values and forgets the owned copy; a Global Collection slot is replaced by the owned copy
  * and forgets the wanted values.
  */
 public class OuicheListSubstandardMatchTest {
@@ -60,7 +60,7 @@ public class OuicheListSubstandardMatchTest {
     }
 
     // =========================================================================
-    // Full computation: non-loose standalone deck
+    // Full computation: non-Global standalone deck
     // =========================================================================
 
     @Test
@@ -100,18 +100,18 @@ public class OuicheListSubstandardMatchTest {
     }
 
     // =========================================================================
-    // Full computation: Loose Collection (slot used to be replaced by the owned copy)
+    // Full computation: Global Collection (slot used to be replaced by the owned copy)
     // =========================================================================
 
     @Test
-    void looseCollection_substandardSlot_keepsWantedConditionRarityAndRemembersOwnedCopy() throws Exception {
+    void globalCollection_substandardSlot_keepsWantedConditionRarityAndRemembersOwnedCopy() throws Exception {
         CardElement ownedCopy = wanted(cardA, CardCondition.EXCELLENT, null);
-        ThemeCollection loose = new ThemeCollection();
-        loose.setName("Fiends");
-        loose.setConnectToWholeCollection(true);
-        loose.setCardsList(new ArrayList<>(List.of(wanted(cardA, CardCondition.NEAR_MINT, CardRarity.ULTRA_RARE))));
+        ThemeCollection globalCollection = new ThemeCollection();
+        globalCollection.setName("Fiends");
+        globalCollection.setGlobal(true);
+        globalCollection.setCardsList(new ArrayList<>(List.of(wanted(cardA, CardCondition.NEAR_MINT, CardRarity.ULTRA_RARE))));
         DecksAndCollectionsList decks = new DecksAndCollectionsList();
-        decks.addCollection(loose);
+        decks.addCollection(globalCollection);
 
         OuicheList.createOuicheList(owning(ownedCopy), decks);
 
@@ -128,13 +128,13 @@ public class OuicheListSubstandardMatchTest {
     }
 
     @Test
-    void looseCollection_substandardCompactKey_isBuiltFromWantedValues() throws Exception {
-        ThemeCollection loose = new ThemeCollection();
-        loose.setName("Fiends");
-        loose.setConnectToWholeCollection(true);
-        loose.setCardsList(new ArrayList<>(List.of(wanted(cardA, CardCondition.NEAR_MINT, null))));
+    void globalCollection_substandardCompactKey_isBuiltFromWantedValues() throws Exception {
+        ThemeCollection globalCollection = new ThemeCollection();
+        globalCollection.setName("Fiends");
+        globalCollection.setGlobal(true);
+        globalCollection.setCardsList(new ArrayList<>(List.of(wanted(cardA, CardCondition.NEAR_MINT, null))));
         DecksAndCollectionsList decks = new DecksAndCollectionsList();
-        decks.addCollection(loose);
+        decks.addCollection(globalCollection);
 
         OuicheList.createOuicheList(owning(wanted(cardA, CardCondition.PLAYED, null)), decks);
 

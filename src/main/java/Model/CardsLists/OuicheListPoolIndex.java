@@ -81,7 +81,7 @@ final class OuicheListPoolIndex {
      * Finds and removes the first card sharing the given imagePath that
      * satisfies {@code qualityRequired} (when applicable), in original pool
      * order. When {@code requireKonamiId} is {@code true}, candidates without
-     * a KonamiId are skipped (used by the loose-collection passes, which
+     * a KonamiId are skipped (used by the Global-Collection passes, which
      * require a KonamiId on both the artwork and KonamiId sub-passes).
      * Returns {@code null} if no eligible card is found.
      */

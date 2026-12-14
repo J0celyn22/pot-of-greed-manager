@@ -20,12 +20,12 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code ThemeCollectionRoundTripTest} (card line shapes, unknown codes, linked-deck groups).
  *
  * <p>Spec basis: {@code decks-and-collections.md} "Files and formats": optional first line
- * {@code #Loose}; cards until the first section marker; {@code #Not to add} (only written if not
- * empty); {@code #Linked decks} (not for Loose Collections, {@code ##} between groups);
+ * {@code #Global} (the old {@code #Loose} is still read, never written); cards until the first section marker; {@code #Not to add} (only written if not
+ * empty); {@code #Linked decks} (not for Global Collections, {@code ##} between groups);
  * {@code #Archetypes} (only if not empty, to the end of the file); the name is the file name
  * without extension.</p>
  *
- * <p>Partitions. Kind: normal / Loose. Cards: none / one / many / duplicates / order. Each
+ * <p>Partitions. Kind: normal / Global / legacy Loose marker. Cards: none / one / many / duplicates / order. Each
  * section: absent / marker with no entry / one entry / several entries. Sections combined: all
  * five present at once. Names (collection, linked deck, archetype): plain / space / accents /
  * non-Latin / dot. Linked deck file: present / missing. File: LF / CRLF / UTF-8 BOM / empty.
@@ -76,43 +76,64 @@ class ThemeCollectionFileCoverageTest {
         ThemeCollection loaded = new ThemeCollection(file.toString());
 
         assertEquals(0, loaded.getCardsList().size());
-        assertFalse(Boolean.TRUE.equals(loaded.getConnectToWholeCollection()));
+        assertFalse(loaded.isGlobal());
         assertEquals(List.of(), reSave(file));
     }
 
-    // ── Kind: Loose ─────────────────────────────────────────────────────────
+    // ── Kind: Global ────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Loose: #Loose with only the marker loads as a Loose Collection with no card")
-    void looseMarkerOnly_loads() throws Exception {
-        Path file = write("OnlyLoose.ytc", List.of("#Loose"), "\n");
+    @DisplayName("Global: #Global with only the marker loads as a Global Collection with no card")
+    void globalMarkerOnly_loads() throws Exception {
+        Path file = write("OnlyGlobal.ytc", List.of("#Global"), "\n");
 
         ThemeCollection loaded = new ThemeCollection(file.toString());
 
-        assertTrue(Boolean.TRUE.equals(loaded.getConnectToWholeCollection()));
-        assertEquals(List.of("#Loose"), reSave(file));
+        assertTrue(loaded.isGlobal());
+        assertEquals(List.of("#Global"), reSave(file));
     }
 
     @Test
-    @DisplayName("Loose: a UTF-8 BOM before #Loose does not lose the Loose flag nor the first card")
-    void bomBeforeLoose_isTolerated() throws Exception {
-        Path file = folder.resolve("BomLoose.ytc");
-        Files.writeString(file, "\uFEFF#Loose\nTESTCARD1\n", StandardCharsets.UTF_8);
+    @DisplayName("Legacy: #Loose still loads as a Global Collection and is written back as #Global")
+    void legacyLooseMarker_loadsAndIsMigratedOnSave() throws Exception {
+        Path file = write("OnlyLoose.ytc", List.of("#Loose", "TESTCARD1"), "\n");
 
         ThemeCollection loaded = new ThemeCollection(file.toString());
 
-        assertTrue(Boolean.TRUE.equals(loaded.getConnectToWholeCollection()));
-        assertEquals(List.of("TESTCARD1"), codes(loaded.getCardsList()));
+        assertTrue(loaded.isGlobal());
+        assertEquals(List.of("#Global", "TESTCARD1"), reSave(file));
     }
 
     @Test
-    @DisplayName("Loose: cards, Not to add and Archetypes are written, Linked decks are not")
-    void looseCollection_writesAllButLinkedDecks() throws Exception {
-        Path file = write("Loose.ytc", List.of("#Loose", "TESTCARD1", "#Not to add", "TESTCARD2", "#Archetypes",
+    @DisplayName("Global: a UTF-8 BOM before either marker does not lose the Global flag nor the first card")
+    void bomBeforeMarker_isTolerated() throws Exception {
+        for (String marker : List.of("#Global", "#Loose")) {
+            Path file = folder.resolve("BomGlobal.ytc");
+            Files.writeString(file, "\uFEFF" + marker + "\nTESTCARD1\n", StandardCharsets.UTF_8);
+
+            ThemeCollection loaded = new ThemeCollection(file.toString());
+
+            assertTrue(loaded.isGlobal(), marker);
+            assertEquals(List.of("TESTCARD1"), codes(loaded.getCardsList()), marker);
+        }
+    }
+
+    @Test
+    @DisplayName("Global: cards, Not to add and Archetypes are written, Linked decks are not")
+    void globalCollection_writesAllButLinkedDecks() throws Exception {
+        Path file = write("Global.ytc", List.of("#Global", "TESTCARD1", "#Not to add", "TESTCARD2", "#Archetypes",
                 "Blue-Eyes"), "\n");
 
-        assertEquals(List.of("#Loose", "TESTCARD1", "#Not to add", "TESTCARD2", "#Archetypes", "Blue-Eyes"),
+        assertEquals(List.of("#Global", "TESTCARD1", "#Not to add", "TESTCARD2", "#Archetypes", "Blue-Eyes"),
                 reSave(file));
+    }
+
+    @Test
+    @DisplayName("Global: a Global marker with linked decks listed writes none of them")
+    void globalCollection_dropsLinkedDecksOnSave() throws Exception {
+        Path file = write("GlobalLinked.ytc", List.of("#Global", "TESTCARD1", "#Linked decks", "Deck A"), "\n");
+
+        assertEquals(List.of("#Global", "TESTCARD1"), reSave(file));
     }
 
     // ── Sections ────────────────────────────────────────────────────────────
@@ -222,7 +243,7 @@ class ThemeCollectionFileCoverageTest {
     @DisplayName("Idempotence: saving a loaded Collection twice gives the same file")
     void saveTwice_isIdempotent() throws Exception {
         Files.write(folder.resolve("Deck A.ydk"), List.of("#main", "111"));
-        Path file = write("Twice.ytc", List.of("#Loose", "TESTCARD1,*3|EX|SR|t", "#Not to add", "TESTCARD2",
+        Path file = write("Twice.ytc", List.of("#Global", "TESTCARD1,*3|EX|SR|t", "#Not to add", "TESTCARD2",
                 "#Archetypes", "Hero"), "\n");
         Path firstDir = Files.createDirectories(folder.resolve("first"));
         new ThemeCollection(file.toString()).saveToFile(firstDir.toString());

@@ -54,10 +54,11 @@ public final class DecksNavMenuBuilder {
 
         contextMenu.getItems().addAll(
                 makeDecksAddCollectionAfterItem(collection, decksAndCollections),
-                makeDecksAddLooseCollectionAfterItem(collection, decksAndCollections),
+                makeDecksAddGlobalCollectionAfterItem(collection, decksAndCollections),
                 makeDecksAddLinkedDeckToCollectionItem(collection),
                 makeDecksAddArchetypeMenu(collection),
                 makeDecksRenameItem(collection),
+                GlobalCollectionMenuItem.create(collection),
                 NavigationContextMenuBuilder.makePasteItem(() -> {
                     if (collection.getCardsList() == null) {
                         collection.setCardsList(new java.util.ArrayList<>());
@@ -145,7 +146,7 @@ public final class DecksNavMenuBuilder {
         List<MenuItem> menuItems = new java.util.ArrayList<>();
         menuItems.add(moveMenu);
         menuItems.add(makeDecksAddCollectionAfterDeckItem(decksAndCollections));
-        menuItems.add(makeDecksAddLooseCollectionAfterDeckItem(decksAndCollections));
+        menuItems.add(makeDecksAddGlobalCollectionAfterDeckItem(decksAndCollections));
         menuItems.add(addDeckItem);
         if (!isLinked) {
             menuItems.add(makeDecksCreateCollectionFromDeckItem(deck, decksAndCollections));
@@ -175,14 +176,14 @@ public final class DecksNavMenuBuilder {
 
     /**
      * Context menu shown when right-clicking the empty background of the Decks
-     * and Collections navigation pane. Provides Add Collection, Add Loose Collection,
+     * and Collections navigation pane. Provides Add Collection, Add Global Collection,
      * and Add Deck actions.
      */
     public static ContextMenu forDecksEmpty() {
         ContextMenu contextMenu = NavigationContextMenuBuilder.styledContextMenu();
         contextMenu.getItems().addAll(
                 makeDecksAddCollectionAtEndItem(),
-                makeDecksAddLooseCollectionAtEndItem(),
+                makeDecksAddGlobalCollectionAtEndItem(),
                 makeDecksAddStandaloneDeckAtEndItem()
         );
         return contextMenu;
@@ -535,16 +536,16 @@ public final class DecksNavMenuBuilder {
     }
 
     /**
-     * "Add Loose Collection" from a Collection context: inserts after {@code reference}.
+     * "Add Global Collection" from a Collection context: inserts after {@code reference}.
      */
-    private static MenuItem makeDecksAddLooseCollectionAfterItem(
+    private static MenuItem makeDecksAddGlobalCollectionAfterItem(
             Model.CardsLists.ThemeCollection reference,
             Model.CardsLists.DecksAndCollectionsList decksAndCollections) {
-        return NavigationContextMenuBuilder.makeActionItem("Add Loose Collection", () -> {
+        return NavigationContextMenuBuilder.makeActionItem("Add Global Collection", () -> {
             Model.CardsLists.ThemeCollection newCollection =
                     new Model.CardsLists.ThemeCollection();
-            newCollection.setName("New Loose Collection");
-            newCollection.setConnectToWholeCollection(true);
+            newCollection.setName("New Global Collection");
+            newCollection.setGlobal(true);
             if (decksAndCollections.getCollections() == null) {
                 decksAndCollections.setCollections(new java.util.ArrayList<>());
             }
@@ -562,15 +563,15 @@ public final class DecksNavMenuBuilder {
     }
 
     /**
-     * "Add Loose Collection" from a Deck context: appends at end.
+     * "Add Global Collection" from a Deck context: appends at end.
      */
-    private static MenuItem makeDecksAddLooseCollectionAfterDeckItem(
+    private static MenuItem makeDecksAddGlobalCollectionAfterDeckItem(
             Model.CardsLists.DecksAndCollectionsList decksAndCollections) {
-        return NavigationContextMenuBuilder.makeActionItem("Add Loose Collection", () -> {
+        return NavigationContextMenuBuilder.makeActionItem("Add Global Collection", () -> {
             Model.CardsLists.ThemeCollection newCollection =
                     new Model.CardsLists.ThemeCollection();
-            newCollection.setName("New Loose Collection");
-            newCollection.setConnectToWholeCollection(true);
+            newCollection.setName("New Global Collection");
+            newCollection.setGlobal(true);
             if (decksAndCollections.getCollections() == null) {
                 decksAndCollections.setCollections(new java.util.ArrayList<>());
             }
@@ -583,10 +584,10 @@ public final class DecksNavMenuBuilder {
     }
 
     /**
-     * "Add Loose Collection" from the empty-background context: appends at end.
+     * "Add Global Collection" from the empty-background context: appends at end.
      */
-    private static MenuItem makeDecksAddLooseCollectionAtEndItem() {
-        return NavigationContextMenuBuilder.makeActionItem("Add Loose Collection", () -> {
+    private static MenuItem makeDecksAddGlobalCollectionAtEndItem() {
+        return NavigationContextMenuBuilder.makeActionItem("Add Global Collection", () -> {
             Model.CardsLists.DecksAndCollectionsList decksAndCollections =
                     Controller.UserInterfaceFunctions.getDecksList();
             if (decksAndCollections == null) {
@@ -594,8 +595,8 @@ public final class DecksNavMenuBuilder {
             }
             Model.CardsLists.ThemeCollection newCollection =
                     new Model.CardsLists.ThemeCollection();
-            newCollection.setName("New Loose Collection");
-            newCollection.setConnectToWholeCollection(true);
+            newCollection.setName("New Global Collection");
+            newCollection.setGlobal(true);
             if (decksAndCollections.getCollections() == null) {
                 decksAndCollections.setCollections(new java.util.ArrayList<>());
             }

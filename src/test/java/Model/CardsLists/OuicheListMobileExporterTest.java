@@ -161,14 +161,14 @@ public class OuicheListMobileExporterTest {
     }
 
     @Test
-    void build_looseCollectionSubstandardLine_exportsWantedAndOwnedValues() throws Exception {
+    void build_globalCollectionSubstandardLine_exportsWantedAndOwnedValues() throws Exception {
         Card fiend = card("KID-A", "901", "img/a.jpg");
-        ThemeCollection loose = new ThemeCollection();
-        loose.setName("Fiends");
-        loose.setConnectToWholeCollection(true);
-        loose.setCardsList(new ArrayList<>(List.of(slot(fiend, CardCondition.NEAR_MINT, CardRarity.ULTRA_RARE))));
+        ThemeCollection globalCollection = new ThemeCollection();
+        globalCollection.setName("Fiends");
+        globalCollection.setGlobal(true);
+        globalCollection.setCardsList(new ArrayList<>(List.of(slot(fiend, CardCondition.NEAR_MINT, CardRarity.ULTRA_RARE))));
         DecksAndCollectionsList decks = new DecksAndCollectionsList();
-        decks.addCollection(loose);
+        decks.addCollection(globalCollection);
 
         OuicheList.createOuicheList(owning(slot(fiend, CardCondition.EXCELLENT, null)), decks);
 

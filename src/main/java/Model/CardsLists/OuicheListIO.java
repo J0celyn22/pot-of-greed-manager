@@ -50,7 +50,6 @@ public final class OuicheListIO {
     private static final String EXTRA_SECTION_MARKER = "#extra";
     private static final String SIDE_SECTION_MARKER = "!side";
     private static final String LINKED_GROUP_SEPARATOR = "##";
-    private static final String LOOSE_MARKER = "#Loose";
     private static final String UNUSED_SECTION_MARKER = "#Unused";
 
     /**
@@ -127,7 +126,7 @@ public final class OuicheListIO {
     /**
      * Loads a detailed OuicheList saved by {@link #ouicheListSave} in the current format, with
      * everything it holds: statuses (including substandard and the owned copy's condition and
-     * rarity), wanted condition, rarity and tags, deck sections, groups of linked decks, Loose
+     * rarity), wanted condition, rarity and tags, deck sections, groups of linked decks, Global
      * Collections and standalone Decks. The compact lists are rebuilt from the detailed list.
      *
      * <p>Nothing is replaced when the file is absent, unreadable, of another format version or
@@ -236,8 +235,9 @@ public final class OuicheListIO {
                     }
                     currentGroup = new ArrayList<>();
                     currentDeck = null;
-                } else if (line.equals(LOOSE_MARKER) && currentCollection != null) {
-                    currentCollection.setConnectToWholeCollection(true);
+                } else if ((line.equals(ThemeCollection.GLOBAL_MARKER) || line.equals(ThemeCollection.LEGACY_LOOSE_MARKER))
+                        && currentCollection != null) {
+                    currentCollection.setGlobal(true);
                 } else if (line.equals(UNUSED_SECTION_MARKER)) {
                     finishCollection(detailedOuicheList, currentCollection, currentGroups, currentGroup);
                     currentCollection = null;
@@ -370,8 +370,8 @@ public final class OuicheListIO {
      * it instead of a regeneration.
      *
      * <p>File format: the first line is {@code #OuicheList format 2}; collections are separated by
-     * {@code "===Name========"} headers (a Loose Collection is followed by {@code #Loose}); linked decks
-     * by {@code "---DeckName------------"} headers, with {@code ##} between two groups of linked decks;
+     * {@code "===Name========"} headers (a Global Collection is followed by {@code #Global}; the old {@code #Loose} is still read);
+     * linked decks by {@code "---DeckName------------"} headers, with {@code ##} between two groups of linked decks;
      * the collection's own card list by a {@code "---Collection----------"} header; standalone decks by a
      * {@code "===Decks==============="} header followed by per-deck {@code "---DeckName-------"} headers.
      * A deck lists its cards under {@code #main}, {@code #extra} and {@code !side} (a part with no card is
@@ -513,8 +513,8 @@ public final class OuicheListIO {
     private static void writeCollection(BufferedWriter writer, ThemeCollection collection) throws IOException {
         writer.write("===" + collection.getName() + COLLECTION_HEADER_SUFFIX);
         writer.newLine();
-        if (Boolean.TRUE.equals(collection.getConnectToWholeCollection())) {
-            writer.write(LOOSE_MARKER);
+        if (collection.isGlobal()) {
+            writer.write(ThemeCollection.GLOBAL_MARKER);
             writer.newLine();
         }
         boolean firstGroup = true;

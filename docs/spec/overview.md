@@ -37,8 +37,8 @@ targets, and computing what's still needed.
 ## Data model (names as used in code)
 
 - `OwnedCardsCollection` → Boxes → sub-Boxes → `CardsGroup`s → `CardElement`s.
-- `DecksAndCollectionsList` → `ThemeCollection`s and `Deck`s. A *Loose
-  Collection* (to be renamed *Global Collection*, `[S4-82]`) is the card list of the whole collection (all the
+- `DecksAndCollectionsList` → `ThemeCollection`s and `Deck`s. A *Global
+  Collection* (`[S4-82]`, formerly called Loose) is the card list of the whole collection (all the
   Collections and Decks taken as one big Collection): its cards are validated by the cards of the Decks and Collections,
   except those marked `+`.
 - `OuicheList` — computed, not directly owned data.

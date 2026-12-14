@@ -22,11 +22,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * requirement and the owned copy's condition and rarity are two extra fields after the tags
  * ({@code code,SD|NM|R||PL|C}). Proposals of the author, {@code [CONFIRM]}: the first line
  * {@code #OuicheList format 2}, the sections {@code #main}, {@code #extra}, {@code !side} of a deck, the line
- * {@code ##} between two groups of linked decks, {@code #Loose} under a Loose Collection's header.
+ * {@code ##} between two groups of linked decks, {@code #Global} under a Global Collection's header (the old {@code #Loose} is still read).
  *
  * <p>Partitions. Slot: missing / owned / substandard with both owned values / with one / with none; flags
  * {@code D}, {@code +}, {@code *N}; wanted condition, rarity and tags set or not. Deck: main only / main, extra
- * and side / only side; linked groups: one / two / none; Collection: normal / Loose / own cards only; standalone
+ * and side / only side; linked groups: one / two / none; Collection: normal / Global / legacy Loose marker / own cards only; standalone
  * Decks. Reader: complete load ({@code loadSavedOuicheList}) / file of the old format / newer version /
  * blank lines / accents / no {@code #Unused} section (not complete) / unused cards (none, some) kept and not read as
  * slots; compact lists rebuilt from the detailed list (missing and substandard). Legacy
@@ -60,10 +60,10 @@ class OuicheListDetailedSaveFormatTest {
         return deck(name, List.of(codes), List.of(), List.of());
     }
 
-    private static ThemeCollection collection(String name, boolean loose, String... ownCards) throws Exception {
+    private static ThemeCollection collection(String name, boolean global, String... ownCards) throws Exception {
         ThemeCollection collection = new ThemeCollection();
         collection.setName(name);
-        collection.setConnectToWholeCollection(loose);
+        collection.setGlobal(global);
         for (String code : ownCards) {
             collection.getCardsList().add(new CardElement(code));
         }
@@ -84,10 +84,10 @@ class OuicheListDetailedSaveFormatTest {
         Deck deckC = deck("Deck C", List.of(), List.of(), List.of("TESTCARD9"));
         group(hero, deckA, deckB);
         group(hero, deckC);
-        ThemeCollection loose = collection("Dino", true, "TESTCARD1");
+        ThemeCollection globalCollection = collection("Dino", true, "TESTCARD1");
         DecksAndCollectionsList detailed = new DecksAndCollectionsList();
         detailed.addCollection(hero);
-        detailed.addCollection(loose);
+        detailed.addCollection(globalCollection);
         detailed.addDeck(deck("Solo", List.of("TESTCARD2"), List.of("TESTCARD10"), List.of()));
         return detailed;
     }
@@ -148,7 +148,7 @@ class OuicheListDetailedSaveFormatTest {
         assertEquals(List.of("---Deck B------------", "#main", "TESTCARD8", "##", "---Deck C------------", "!side",
                         "TESTCARD9"),
                 written.subList(hero + 10, hero + 17));
-        assertEquals("#Loose", written.get(dino + 1));
+        assertEquals("#Global", written.get(dino + 1));
         assertEquals("===Decks===============", written.get(written.indexOf("#Unused") - 6));
     }
 
@@ -236,6 +236,18 @@ class OuicheListDetailedSaveFormatTest {
     }
 
     @Test
+    @DisplayName("Load: the legacy #Loose marker under a Collection header still makes it Global")
+    void load_legacyLooseMarker_makesCollectionGlobal() throws Exception {
+        Path file = folder.resolve("legacy.txt");
+        Files.write(file, List.of(MARKER, "===C========", "#Loose", "---Collection----------", "TESTCARD1", "#Unused"));
+
+        assertTrue(OuicheListIO.loadSavedOuicheList(file.toString()));
+
+        assertTrue(OuicheList.getDetailedOuicheList().getCollections().get(0).isGlobal());
+        assertEquals(1, OuicheList.getDetailedOuicheList().getCollections().get(0).getCardsList().size());
+    }
+
+    @Test
     @DisplayName("Load: a substandard slot with no owned value written has no remembered owned copy")
     void load_substandardWithoutOwnedValues() throws Exception {
         Path file = folder.resolve("noowned.txt");
@@ -249,7 +261,7 @@ class OuicheListDetailedSaveFormatTest {
     }
 
     @Test
-    @DisplayName("Load: deck sections, groups of linked decks, own cards, Loose flag and standalone Decks come back")
+    @DisplayName("Load: deck sections, groups of linked decks, own cards, Global flag and standalone Decks come back")
     void load_structure() throws Exception {
         saveLoadSave(fullExample());
         DecksAndCollectionsList loaded = OuicheList.getDetailedOuicheList();
@@ -264,8 +276,8 @@ class OuicheListDetailedSaveFormatTest {
         assertEquals(1, hero.getLinkedDecks().get(1).get(0).getSideDeck().size());
         assertEquals(0, hero.getLinkedDecks().get(1).get(0).getMainDeck().size());
         assertEquals(2, hero.getCardsList().size());
-        assertTrue(Boolean.TRUE.equals(dino.getConnectToWholeCollection()));
-        assertFalse(Boolean.TRUE.equals(hero.getConnectToWholeCollection()));
+        assertTrue(dino.isGlobal());
+        assertFalse(hero.isGlobal());
         assertEquals("Solo", loaded.getDecks().get(0).getName());
         assertEquals(1, loaded.getDecks().get(0).getExtraDeck().size());
     }

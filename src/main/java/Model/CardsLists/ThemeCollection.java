@@ -29,9 +29,16 @@ public class ThemeCollection {
     private List<String> archetypes;
 
     /**
-     * If true, cards in this collection may reside in any other element of the collection to count as owned.
+     * First line of the file of a Global Collection. The previous marker is still read, never written.
      */
-    private Boolean connectToWholeCollection;
+    public static final String GLOBAL_MARKER = "#Global";
+
+    public static final String LEGACY_LOOSE_MARKER = "#Loose";
+
+    /**
+     * If true, this is a Global Collection: its cards may reside in any other element of the collection to count as owned.
+     */
+    private boolean global;
 
     public ThemeCollection(String filePath) throws Exception {
         Path path = Paths.get(filePath);
@@ -57,10 +64,11 @@ public class ThemeCollection {
         this.linkedDecks = new ArrayList<>();
         this.archetypes = new ArrayList<>();
 
-        // ── Loose flag ────────────────────────────────────────────────────────
-        // "#Loose" as the very first line.
-        if (!lines.isEmpty() && "#Loose".equals(lines.get(0))) {
-            this.connectToWholeCollection = true;
+        // ── Global flag ───────────────────────────────────────────────────────
+        // "#Global" (or the legacy "#Loose") as the very first line.
+        if (!lines.isEmpty()
+                && (GLOBAL_MARKER.equals(lines.get(0)) || LEGACY_LOOSE_MARKER.equals(lines.get(0)))) {
+            this.global = true;
             lines.remove(0);                        // consume header so card parsing is clean
         }
 
@@ -74,6 +82,9 @@ public class ThemeCollection {
                     || line.equals("#Linked decks")
                     || line.equals("#Archetypes")) {
                 break;
+            }
+            if (line.isBlank()) {
+                continue;
             }
             // CardElement reads the whole line: code, ",*N" artwork and "|condition|rarity|tags"
             CardElement element = new CardElement(line);
@@ -96,13 +107,16 @@ public class ThemeCollection {
                 if (line.equals("#Linked decks") || line.equals("#Archetypes")) {
                     break;
                 }
+                if (line.isBlank()) {
+                    continue;
+                }
                 exceptionsToNotAdd.add(new CardElement(line));
             }
         }
 
-        // ── #Linked decks (non-loose only) ───────────────────────────────────
+        // ── #Linked decks (non-Global only) ──────────────────────────────────
         linkedDecks = new ArrayList<>();
-        if (!Boolean.TRUE.equals(connectToWholeCollection)) {
+        if (!global) {
             index = lines.indexOf("#Linked decks");
             boolean groupOpen = false;
             if (index != -1) {
@@ -134,7 +148,7 @@ public class ThemeCollection {
         if (index != -1) {
             for (int i = index + 1; i < lines.size(); i++) {
                 String line = lines.get(i);
-                if (line == null) {
+                if (line == null || line.isBlank()) {
                     continue;
                 }
                 archetypes.add(line);
@@ -186,7 +200,7 @@ public class ThemeCollection {
         this.exceptionsToNotAdd = new ArrayList<>();
         this.linkedDecks = new ArrayList<>();
         this.archetypes = new ArrayList<>();
-        this.connectToWholeCollection = false;
+        this.global = false;
     }
 
     /**
@@ -290,27 +304,22 @@ public class ThemeCollection {
     }
 
     /**
-     * Retrieves a boolean indicating if this theme collection should connect to the whole collection of cards.
-     * <p>
-     * If this is set to true, the theme collection will automatically include all cards in the whole collection.
-     * </p>
+     * Tells whether this is a Global Collection, one that applies to the whole collection of cards and not to
+     * specific Decks.
      *
-     * @return true if this theme collection should connect to the whole collection, false if not
+     * @return true for a Global Collection, false for a regular one
      */
-    public Boolean getConnectToWholeCollection() {
-        return connectToWholeCollection;
+    public boolean isGlobal() {
+        return global;
     }
 
     /**
-     * Sets a boolean indicating if this theme collection should connect to the whole collection of cards.
-     * <p>
-     * If this is set to true, the theme collection will automatically include all cards in the whole collection.
-     * </p>
+     * Makes this a Global Collection or a regular one.
      *
-     * @param connectToWholeCollection true if this theme collection should connect to the whole collection, false if not
+     * @param global true for a Global Collection, false for a regular one
      */
-    public void setConnectToWholeCollection(Boolean connectToWholeCollection) {
-        this.connectToWholeCollection = connectToWholeCollection;
+    public void setGlobal(boolean global) {
+        this.global = global;
     }
 
     public List<String> getArchetypes() {
@@ -354,11 +363,11 @@ public class ThemeCollection {
         Path path = Paths.get(dir).resolve(this.name + ".ytc");
         try (BufferedWriter writer = Files.newBufferedWriter(path)) {
 
-            // 1. Loose flag — always the very first line when present,
+            // 1. Global flag — always the very first line when present,
             //    before any card data so the parser knows what kind of
             //    collection this is without having to scan the whole file.
-            if (Boolean.TRUE.equals(connectToWholeCollection)) {
-                writer.write("#Loose");
+            if (global) {
+                writer.write(GLOBAL_MARKER);
                 writer.newLine();
             }
 
@@ -382,8 +391,8 @@ public class ThemeCollection {
                 }
             }
 
-            // 4. Linked decks (non-loose collections only)
-            if (!Boolean.TRUE.equals(connectToWholeCollection)
+            // 4. Linked decks (non-Global collections only)
+            if (!global
                     && linkedDecks != null && !linkedDecks.isEmpty()) {
                 writer.write("#Linked decks");
                 writer.newLine();

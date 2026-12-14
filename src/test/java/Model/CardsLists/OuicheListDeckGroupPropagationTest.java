@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Coverage for {@link ThemeCollection#getLinkedDecks()} ("deck groups") — a mechanism
- * where several decks inside a non-loose collection are grouped so that a resolved
+ * where several decks inside a non-Global collection are grouped so that a resolved
  * card in one deck frees up a matching slot in every sibling deck of the same group
  * <em>without consuming an extra owned copy</em> ({@link OuicheListComputer#applySectionPass}
  * calls this "free within-group propagation", implemented there by
@@ -60,7 +60,7 @@ public class OuicheListDeckGroupPropagationTest {
 
         collection = new ThemeCollection();
         collection.setName("TestCollection");
-        collection.setConnectToWholeCollection(false); // non-loose: the group path under test
+        collection.setGlobal(false); // non-Global: the group path under test
         collection.setCardsList(new ArrayList<>());
 
         DecksAndCollectionsList detailed = new DecksAndCollectionsList();
