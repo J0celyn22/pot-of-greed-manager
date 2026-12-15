@@ -19,15 +19,15 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 
 ## Header controls (inventory from `SharedCollectionTab.buildDecksHeader`, `CollectionFileIO`, `SaveStateCoordinator`)
 
-| Control                      | Behavior today                                                                                                                                                                                                                                                                                                                                                                                        |
-|------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Directory field              | **Hidden**. Browse is the only way to set the folder, besides hand-editing `default_folders.txt` (line 2).                                                                                                                                                                                                                                                                                            |
-| Browse                       | Folder chooser "Select Decks/Collections Folder". Sets the path in memory only: does **not** load, does **not** remember it (the path file is only written when the OuicheList is generated).                                                                                                                                                                                                         |
-| Load                         | Loads the folder **only if nothing is loaded yet** (one-shot flag nothing ever resets), then rebuilds the tree. After Browse to another folder, Load re-reads nothing. Never checks unsaved changes. A null or missing folder throws (logged only).                                                                                                                                                   |
-| Save                         | Saves all **dirty** decks and collections (see "Files"), clears the dirty marks, rebuilds the navigation menu. Also Ctrl+S. No backup, no message on success or failure.                                                                                                                                                                                                                              |
-| Generate HTML                | **Target (confirmed by you): exports everything.** Today it writes `Lists/Decks List.html` and, under `Decks/`: `Decks Menu.html` plus `<deck> - List.html` and `<deck> - Mosaic.html`, **for standalone decks only**. **Collections and linked decks are not exported.** Output folder `<app folder>/../Output/`. First use per session generates all card pages (slow). No feedback beyond the log. |
-| Hide archetypes & exceptions | Toggle, off at startup. When on, the label reads "Show archetypes & exceptions" and the "Archetypes" and "Cards not to add" sections are not displayed (Cards and Decks stay; navigation highlights unchanged). Not remembered.                                                                                                                                                                       |
-| Show condition / rarity      | Toggle, **on by default** (confirmed by you). One flag shared by My Collection, Decks and OuicheList. Today the button looks "on" at startup but the overlay is actually **off**; the first click turns it on.                                                                                                                                                                                        |
+| Control                      | Behavior today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Directory field              | **Hidden**. Browse is the only way to set the folder, besides hand-editing `default_folders.txt` (line 2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Browse                       | Folder chooser "Select Decks/Collections Folder". Sets the path in memory only: does **not** load, does **not** remember it (the path file is only written when the OuicheList is generated).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Load                         | **Reloads the folder from disk** every time (confirmed by you, `[S4-89]`), replacing what is in memory: a Deck added, a Collection removed or a file edited outside the app shows up, and after Browse to another folder, Load reads that folder. **If a Deck or Collection has unsaved changes**, a popup asks first: "Unsaved changes in Decks and Collections will be lost." / "Reload from disk anyway?" (Yes / No); No changes nothing. Unsaved marks are cleared, the selection is cleared, the tree is rebuilt and the OuicheList is regenerated in full if it already exists. A null or missing folder throws (logged only) and leaves the loaded list and the unsaved marks as they were. |
+| Save                         | Saves all **dirty** decks and collections (see "Files"), clears the dirty marks, rebuilds the navigation menu. Also Ctrl+S. No backup, no message on success or failure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Generate HTML                | **Target (confirmed by you): exports everything.** Today it writes `Lists/Decks List.html` and, under `Decks/`: `Decks Menu.html` plus `<deck> - List.html` and `<deck> - Mosaic.html`, **for standalone decks only**. **Collections and linked decks are not exported.** Output folder `<app folder>/../Output/`. First use per session generates all card pages (slow). No feedback beyond the log.                                                                                                                                                                                                                                                                                              |
+| Hide archetypes & exceptions | Toggle, off at startup. When on, the label reads "Show archetypes & exceptions" and the "Archetypes" and "Cards not to add" sections are not displayed (Cards and Decks stay; navigation highlights unchanged). Not remembered.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Show condition / rarity      | Toggle, **on by default** (confirmed by you). One flag shared by My Collection, Decks and OuicheList. Today the button looks "on" at startup but the overlay is actually **off**; the first click turns it on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Files and formats (`ThemeCollection`, `Deck`, `DecksAndCollectionsList`)
 
@@ -56,9 +56,11 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
   is written only if not empty). A card with no passcode is written with its print code, else with the code it was read
   from, never as the text `null`; a card with no code at all is not written. A `null` line found at load is kept as a
   card and a warning names the deck (`[S4-67]`, confirmed by you, 06/12/2026). A UTF-8 byte order mark at the start of a
-  Deck, Collection, My Collection, `OuicheList.txt` or third-party list file is ignored, so the first marker is still
+  Deck, Collection, My Collection, `OuicheListDetailed.txt` or third-party list file is ignored, so the first marker is
+  still
   recognised (`[S4-73]`). A blank or whitespace-only line in a Deck, a Collection (cards, Not to add, Linked decks,
-  Archetypes), `OuicheList.txt` or a third-party list never becomes a card, a deck or an archetype (confirmed by you,
+  Archetypes), `OuicheListDetailed.txt` or a third-party list never becomes a card, a deck or an archetype (confirmed by
+  you,
   06/12/2026: empty lines should not cause issues). `[S4-71]` `[S4-66]` `[CONFIRM]` print code in a
   .ydk is the author's proposal (other software reads pass codes only); the "keeps its code" rule is confirmed by you
   (06/12/2026, `[S4-64]`). Unknown `#`/`!` lines are kept and re-written at the end. A line that cannot be read is
@@ -140,11 +142,21 @@ Confirmed by you (12/12/2026):
   from its context menu, not only created as one. Entry labels (confirmed by you): "Make Global Collection" /
   "Make regular Collection", the label following the current kind. A Global Collection has no linked Decks (a
   `#Linked decks` section is not written for it), so **making a Collection Global is refused while it has linked
-  Decks** (information message "This Collection cannot become Global", asking to unlink or remove its Decks first,
-  confirmed by you); making it regular is always allowed. Only the flag changes (name and own cards are kept). The
+  Decks**; making it regular is always allowed. Only the flag changes (name and own cards are kept). The
   Collection is marked unsaved, and when the OuicheList has been generated it is **regenerated in full** (no
   incremental update), marked unsaved and its view refreshed (`## OuicheList sync` below). Model rules:
   `GlobalCollectionSwitch`, tested by `GlobalCollectionSwitchTest`.
+- **No Deck can be added to a Global Collection (confirmed by you, 14/12/2026, `[S4-85]`).** Its context menu has no
+  "Add Deck", it is not offered as a destination in a Deck's "Move to...", and a Deck dragged onto it (or between or
+  next to its Decks) stays where it was, without a message. Tested by `GlobalCollectionDeckLinkTest` and
+  `GlobalCollectionNavMenuTest`. `[CONFIRM]` a Collection file that holds both `#Global` and `#Linked decks` (only
+  possible by hand or if saved state predates this rule in memory) still loads its Decks, and the next save drops the
+  section.
+- **"Make Global Collection" is hidden (confirmed by you, 14/12/2026, `[S4-86]`)** on a Collection that has linked
+  Decks, instead of being offered and then refused. No information message is shown (confirmed by you, 14/12/2026:
+  the former "This Collection cannot become Global" popup was removed as dead code).
+  `[CONFIRM]` "contains elements"
+  means linked Decks only: own cards and archetypes do not hide the entry.
 - **Save and load.** The Global state is saved with the special marker as the first line of the Collection's file, and
   loaded back (`#Global`; the old `#Loose` is still read).
 
@@ -193,8 +205,18 @@ Decided by you (12/12/2026):
   same class checks that the OuicheList computation uses the flag read from a file (one copy: missing once; two copies:
   nothing missing; without the flag: nothing missing). Collections saved before the fix and re-saved since have lost
   their `+` in the file: it must be restored by hand.
-- **Rename and delete only change memory:** renaming a Deck or Collection writes a *new* file at the next Save and
-  leaves the old one; deleting one never removes its file, so it comes back at the next launch.
+- **Fixed (`[S4-88]`):** renaming a Deck or Collection used to write a *new* file at the next Save and leave the old
+  one, and deleting one never removed its file, so it came back at the next launch. Now the file follows the action
+  at once (`DecksFolderActions`, `DecksFolderFiles`): rename moves `<name>.ydk` / `<name>.ytc`; renaming a linked Deck
+  rewrites its line in the `#Linked decks` section of the Collection files that name it; removing a Deck deletes its
+  file and its line in those Collection files (otherwise the Collection reloads with an empty Deck of that name);
+  removing a Collection deletes its `.ytc` only, its linked Decks **become standalone Decks and keep their files**
+  (confirmed by you, 15/12/2026). A never-saved item has no file: only the model changes. A rename onto a name whose
+  file already exists, or a failed file operation, is refused with a message and nothing changes. Deleting a file
+  asks for confirmation first, naming the file; an item without a file keeps the former confirmation (asked only when
+  it is not empty). `[CONFIRM]` the exact wording of that confirmation. Tested by `DecksFolderFilesTest` and
+  `DecksFolderActionsTest`. Not covered: the OuicheList is still not updated by a rename or a removal (see "OuicheList
+  sync"), and a Deck or Collection renamed from the OuicheList tab is not a supported path.
 - **Fixed (`[S4-70]`):** linked-deck groups were split at load: `A`, `B`, `##`, `C` was read back as `[A] [B] [] [C]`,
   so
   the "maximum per group" rule stopped applying after a reload. The reader now keeps the decks between two `##` in one
@@ -216,8 +238,10 @@ Decided by you (12/12/2026):
       already used."; the item is neither renamed nor marked dirty, and Cancel behaves as before (a new item is
       removed). Checked by hand by you (10/12/2026): refusal works. Creating a Deck by import or by code does not go
       through this check.
-- Load never reloads (flag never reset); Browse neither loads nor remembers; Save, Load and Export fail silently (log
-  only).
+- **Fixed (`[S4-89]`):** Load never reloaded (the one-shot flag was never reset). Reproduced by
+  `DecksAndCollectionsReloadTest`, then fixed (`DecksAndCollectionsReload`,
+  `CollectionFileIO.reloadDecksAndCollectionsDirectory`).
+- Browse neither loads nor remembers; Save, Load and Export fail silently (log only).
 - Generate HTML skips Collections and linked decks (`ThemeCollectionToHtml` is unused). Target (confirmed by you):
   export **everything** (collections, linked decks and standalone decks).
 - Stub context-menu entries in the middle tree ("Add Deck", "Add archetype" on a Collection header, "Add" on the
@@ -228,7 +252,8 @@ Decided by you (12/12/2026):
 ## Points to validate
 
 1. **Rename and delete:** confirmed by you: renaming must rename the file and deleting must delete the file, following
-   the user's action (not implemented today). **Timing (confirmed by you):** the file is renamed or deleted
+   the user's action (done, `[S4-88]`; see "Known defects"). **Timing (confirmed by you):** the file is renamed or
+   deleted
    **immediately when the user acts**, with a **confirmation popup before a deletion**. If the Deck or Collection has
    **no file yet** (new and never saved), nothing happens on disk and the question does not arise. **Renaming a linked
    Deck** automatically **updates the reference in the Collections that link it** (confirmed by you). **Name already
@@ -245,7 +270,9 @@ Decided by you (12/12/2026):
    active, the 3-copies-per-card limit is still flagged.** `[CONFIRM]` the source and update of the banlists and Genesys
    point values: **undecided, to be analysed at implementation.**
 3. **Load** here behaves like My Collection's (confirmed by you): reloads from disk, with a confirmation if there are
-   unsaved changes. Not implemented today (one-shot flag, no check, see the Load row).
+   unsaved changes. Done for this tab (`[S4-89]`, see the Load row); My Collection's Load is still one-shot.
+   `[CONFIRM]` the wording of the popup, and that the OuicheList is regenerated at once (the cost on a large
+   collection has not been measured).
 4. Archetype popup **Cancel**: today the archetype name stays added with no cards. Intended (confirmed by you): Cancel
    **undoes the addition**, name included (code differs, to fix).
 5. A card in "Cards not to add" counts as present for the missing-archetype check (confirmed by you, matches the code).

@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * neither (raw code only) / nothing at all. Flags: none, O, D, +, *N, and combinations.
  * Quality section: none, condition only, rarity only, tags only, all three.
  * Serialiser: the three methods. The quality section is not pinned for {@code toString}
- * (OuicheList.txt), which no spec statement covers.</p>
+ * (OuicheListDetailed.txt), which no spec statement covers.</p>
  */
 class CardElementRoundTripTest {
 
@@ -129,7 +129,7 @@ class CardElementRoundTripTest {
             "TESTCARD1", "TESTCARD1,O", "TESTCARD1,D", "TESTCARD1,+", "TESTCARD1,*2",
             "TESTCARD1,*2O", "TESTCARD1,OD", "TESTCARD1,OD+", "TESTCARD1,*3OD+"
     })
-    @DisplayName("OuicheList.txt card line: flags round trip through toString")
+    @DisplayName("OuicheListDetailed.txt card line: flags round trip through toString")
     void ouicheListLine_roundTrips(String line) throws Exception {
         assertEquals(line, new CardElement(line).toString());
     }

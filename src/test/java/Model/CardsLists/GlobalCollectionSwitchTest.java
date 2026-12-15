@@ -108,7 +108,7 @@ class GlobalCollectionSwitchTest {
 
     @Test
     @DisplayName("Kept data: the name and the own cards survive both changes")
-    void change_keepsNameAndOwnCards() {
+    void change_keepsNameAndOwnCards() throws Exception {
         ThemeCollection collection = collection("Hero");
         collection.getCardsList().add(new CardElement("TESTCARD1"));
 
@@ -127,7 +127,7 @@ class GlobalCollectionSwitchTest {
         GlobalCollectionSwitch.makeGlobal(collection);
         Path file = folder.resolve("Hero.ytc");
 
-        collection.saveToFile(file.toString());
+        collection.saveToFile(folder.toString());
 
         List<String> lines = Files.readAllLines(file);
         assertEquals("#Global", lines.get(0));
@@ -142,7 +142,7 @@ class GlobalCollectionSwitchTest {
         GlobalCollectionSwitch.makeRegular(collection);
         Path file = folder.resolve("Hero.ytc");
 
-        collection.saveToFile(file.toString());
+        collection.saveToFile(folder.toString());
 
         assertFalse(Files.readAllLines(file).contains("#Global"));
         assertFalse(new ThemeCollection(file.toString()).isGlobal());

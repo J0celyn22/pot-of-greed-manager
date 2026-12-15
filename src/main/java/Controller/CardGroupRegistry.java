@@ -19,7 +19,7 @@ import java.util.function.Predicate;
  * CardGroupRegistry — shared, static service layer for all live {@link CardsGroup} registries
  * that were previously scattered as static fields on {@code CardTreeCell}.
  *
- * <p>All registries use {@link java.util.WeakHashMap} (or {@link HashMap} where strong
+ * <p>All registries use {@link WeakHashMap} (or {@link HashMap} where strong
  * references are required) so that entries are eligible for GC once the owning model object
  * is no longer referenced elsewhere in the application.</p>
  *
@@ -41,30 +41,54 @@ public final class CardGroupRegistry {
      * backing card list and drives the corresponding {@link GridView}.
      * WeakHashMap: entries are GC'd when the CardsGroup is no longer referenced.
      */
-    public static final java.util.WeakHashMap<CardsGroup, ObservableList<CardElement>>
-            GROUP_OBSERVABLE_LISTS = new java.util.WeakHashMap<>();
+    public static final WeakHashMap<CardsGroup, ObservableList<CardElement>>
+            GROUP_OBSERVABLE_LISTS = new WeakHashMap<>();
 
     // ── Group-level observable-list registry ──────────────────────────────────
     /**
      * Maps each {@link CardsGroup} to a weak reference of the {@link GridView} that
      * currently renders it.  The reference becomes {@code null} when the cell is recycled.
      */
-    public static final java.util.WeakHashMap<CardsGroup, WeakReference<GridView<CardElement>>>
-            GROUP_GRID_VIEWS = new java.util.WeakHashMap<>();
+    public static final WeakHashMap<CardsGroup, WeakReference<GridView<CardElement>>>
+            GROUP_GRID_VIEWS = new WeakHashMap<>();
     /**
      * Maps each {@link CardsGroup} to a weak reference of the {@link FilteredList} that
      * wraps its observable list, enabling the active middle-pane filter to be updated
      * without rebuilding the tree.
      */
-    public static final java.util.WeakHashMap<CardsGroup,
+    public static final WeakHashMap<CardsGroup,
             WeakReference<FilteredList<CardElement>>>
-            GROUP_FILTERED_LISTS = new java.util.WeakHashMap<>();
+            GROUP_FILTERED_LISTS = new WeakHashMap<>();
     /**
      * Maps each {@link Deck} to its section sub-map keyed {@code "main"}, {@code "extra"},
      * or {@code "side"}.  Strong HashMap so GC never drops a Deck key mid-operation.
      */
     public static final HashMap<Deck, Map<String, CardsGroup>>
             DECK_SECTION_GROUPS = new HashMap<>();
+    /**
+     * Maps each {@link ThemeCollection} to its primary "Cards" {@link CardsGroup} so
+     * paste/drop operations can route through the {@link ObservableList} rather than the
+     * raw backing list.
+     */
+    public static final WeakHashMap<ThemeCollection, CardsGroup>
+            COLLECTION_CARDS_GROUPS = new WeakHashMap<>();
+    /**
+     * Maps each {@link ThemeCollection} to its "Cards not to add" exclusion
+     * {@link CardsGroup}.
+     */
+    public static final WeakHashMap<ThemeCollection, CardsGroup>
+            COLLECTION_EXCEPTIONS_GROUPS = new WeakHashMap<>();
+
+    // ── Deck-section registry (strong map — Deck lifetime equals model lifetime) ──
+    /**
+     * Maps each {@link CardsGroup} to the set of pass-codes / Konami IDs for multi-artwork
+     * cards whose full artwork set is not yet owned.  Populated by
+     * {@code RealMainController} after building the D&C / OuicheList tree.
+     */
+    public static final WeakHashMap<CardsGroup, Set<String>>
+            MISSING_ARTWORK_SETS = new WeakHashMap<>();
+
+    // ── ThemeCollection card-group registries ─────────────────────────────────
     /**
      * Groups with a {@link #resyncGridViewHeightForGroup} call already queued via
      * {@link Platform#runLater} but not yet run. Backed by a weak set so a group that stops
@@ -73,7 +97,7 @@ public final class CardGroupRegistry {
      * below) only ever adds/removes its own group, so no further synchronization is needed.
      */
     private static final Set<CardsGroup> PENDING_HEIGHT_RESYNC =
-            Collections.newSetFromMap(new java.util.WeakHashMap<>());
+            Collections.newSetFromMap(new WeakHashMap<>());
     /**
      * Tracks the single currently-registered section-visibility {@link ListChangeListener} for
      * each group's observable list, so {@link #setSectionVisibilityListener} can remove the
@@ -95,32 +119,8 @@ public final class CardGroupRegistry {
      * Deck-owner fallback), this could accumulate on literally every edit to any deck, for the
      * life of the session — with no way to clear it short of restarting the app.
      */
-    private static final java.util.WeakHashMap<CardsGroup, javafx.collections.ListChangeListener<CardElement>>
-            GROUP_VISIBILITY_LISTENERS = new java.util.WeakHashMap<>();
-
-    // ── Deck-section registry (strong map — Deck lifetime equals model lifetime) ──
-    /**
-     * Maps each {@link ThemeCollection} to its primary "Cards" {@link CardsGroup} so
-     * paste/drop operations can route through the {@link ObservableList} rather than the
-     * raw backing list.
-     */
-    public static final java.util.WeakHashMap<ThemeCollection, CardsGroup>
-            COLLECTION_CARDS_GROUPS = new java.util.WeakHashMap<>();
-
-    // ── ThemeCollection card-group registries ─────────────────────────────────
-    /**
-     * Maps each {@link ThemeCollection} to its "Cards not to add" exclusion
-     * {@link CardsGroup}.
-     */
-    public static final java.util.WeakHashMap<ThemeCollection, CardsGroup>
-            COLLECTION_EXCEPTIONS_GROUPS = new java.util.WeakHashMap<>();
-    /**
-     * Maps each {@link CardsGroup} to the set of pass-codes / Konami IDs for multi-artwork
-     * cards whose full artwork set is not yet owned.  Populated by
-     * {@code RealMainController} after building the D&C / OuicheList tree.
-     */
-    public static final java.util.WeakHashMap<CardsGroup, Set<String>>
-            MISSING_ARTWORK_SETS = new java.util.WeakHashMap<>();
+    private static final WeakHashMap<CardsGroup, ListChangeListener<CardElement>>
+            GROUP_VISIBILITY_LISTENERS = new WeakHashMap<>();
 
     // ── Missing-artwork registry ───────────────────────────────────────────────
     /**
@@ -211,11 +211,11 @@ public final class CardGroupRegistry {
     public static void setSectionVisibilityListener(
             CardsGroup group,
             ObservableList<CardElement> observableList,
-            javafx.collections.ListChangeListener<CardElement> listener) {
+            ListChangeListener<CardElement> listener) {
         if (group == null || observableList == null || listener == null) {
             return;
         }
-        javafx.collections.ListChangeListener<CardElement> previous =
+        ListChangeListener<CardElement> previous =
                 GROUP_VISIBILITY_LISTENERS.get(group);
         if (previous != null) {
             observableList.removeListener(previous);
@@ -1064,7 +1064,7 @@ public final class CardGroupRegistry {
             Deck ownerDeck = findDeckOwnerForGroup(targetGroup);
             CardsGroup redirectGroup = null;
             if (redirectSectionName != null && ownerDeck != null) {
-                String redirectKey = redirectSectionName.toLowerCase(java.util.Locale.ROOT)
+                String redirectKey = redirectSectionName.toLowerCase(Locale.ROOT)
                         .replace(" deck", "").trim();
                 redirectGroup = getDeckSectionGroup(ownerDeck, redirectKey);
             }
@@ -1123,6 +1123,15 @@ public final class CardGroupRegistry {
         }
     }
 
+    private static boolean containsByIdentity(List<CardElement> elements, CardElement candidate) {
+        for (CardElement element : elements) {
+            if (element == candidate) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Inserts {@code elementsToInsert} (MOVE semantics) or {@code cardsToInsert} (ADD semantics,
      * mutually exclusive with {@code elementsToInsert}) into {@code group} at {@code
@@ -1171,6 +1180,15 @@ public final class CardGroupRegistry {
             }
             elementsToInsert = distinctElementsToInsert;
 
+            // Elements of this very group that sit before the insertion point: once removed they
+            // shift the requested index (computed against the list as it was at drop time) left.
+            int removedBeforeInsertion = 0;
+            for (int position = 0; position < clampedIndex; position++) {
+                if (containsByIdentity(elementsToInsert, targetList.get(position))) {
+                    removedBeforeInsertion++;
+                }
+            }
+
             // MOVE: remove elements from their current groups first.
             targetListMutated = true;
             for (CardElement cardElement : elementsToInsert) {
@@ -1184,8 +1202,8 @@ public final class CardGroupRegistry {
                     }
                 }
             }
-            // Re-clamp in case removals shifted the index.
-            clampedIndex = Math.min(clampedIndex, targetList.size());
+            // Re-position: removals from this group before the insertion point shifted the index.
+            clampedIndex = Math.max(0, Math.min(clampedIndex - removedBeforeInsertion, targetList.size()));
             for (int elementIndex = 0; elementIndex < elementsToInsert.size(); elementIndex++) {
                 int insertPosition = Math.min(clampedIndex + elementIndex, targetList.size());
                 safeInsert(targetList, insertPosition, elementsToInsert.get(elementIndex));
@@ -1271,7 +1289,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                Controller.UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListView();
                 return;
             }
         } else if (owner instanceof ThemeCollection collection
@@ -1288,7 +1306,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            Controller.UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListView();
             return;
         }
 
@@ -1314,7 +1332,7 @@ public final class CardGroupRegistry {
                 onOwnedCardAddedStartNanos);
 
         long refreshOuicheListDispatchStartNanos = Utils.PerfLog.start();
-        Controller.UserInterfaceFunctions.refreshOuicheListViewForAffectedGroups(affectedOwners);
+        UserInterfaceFunctions.refreshOuicheListViewForAffectedGroups(affectedOwners);
         Utils.PerfLog.stage(logger,
                 "notifyOuicheListOfGroupAdditions: refreshOuicheListViewForAffectedGroups dispatch",
                 refreshOuicheListDispatchStartNanos);
@@ -1324,7 +1342,7 @@ public final class CardGroupRegistry {
      * Identifies the {@link Deck} section (wrapped in {@link DeckSectionOwner}) or
      * {@link ThemeCollection} that a single {@link OuicheList.OuicheListSlotFill} touched, for
      * collecting into the {@code affectedOwners} set passed to
-     * {@link Controller.UserInterfaceFunctions#refreshOuicheListViewForAffectedGroups}.
+     * {@link UserInterfaceFunctions#refreshOuicheListViewForAffectedGroups}.
      *
      * @param fill the result of an {@link OuicheList#onOwnedCardAdded} call
      * @return the owner key, or {@code null} if {@code fill} is {@code null} (nothing was
@@ -1398,7 +1416,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                Controller.UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListView();
                 return;
             }
         } else if (owner instanceof ThemeCollection collection
@@ -1412,7 +1430,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            Controller.UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListView();
             return;
         }
 
@@ -1425,7 +1443,7 @@ public final class CardGroupRegistry {
                         throwable);
             }
         }
-        Controller.UserInterfaceFunctions.refreshOuicheListView();
+        UserInterfaceFunctions.refreshOuicheListView();
     }
 
     /**
@@ -1481,7 +1499,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                Controller.UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListView();
             }
             return;
         } else if (owner instanceof ThemeCollection collection
@@ -1500,7 +1518,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            Controller.UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListView();
             return;
         }
 

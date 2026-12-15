@@ -163,7 +163,7 @@ public class OuicheListGenerationService {
     }
 
     /**
-     * Saves the detailed OuicheList to "OuicheList.txt" and the compact one (the cards to get, nothing more)
+     * Saves the detailed OuicheList to "OuicheListDetailed.txt" and the compact one (the cards to get, nothing more)
      * to "OuicheListCompact.txt", both in the directory specified by outputPath.
      *
      * @throws IOException If the file could not be created.
@@ -176,7 +176,7 @@ public class OuicheListGenerationService {
             logger.info("OuicheList save cancelled");
         } else {
             Files.createDirectories(Paths.get(outputPath));
-            OuicheListIO.ouicheListSave(outputPath + "OuicheList.txt");
+            OuicheListIO.ouicheListSave(outputPath + "OuicheListDetailed.txt");
             OuicheListIO.ouicheListCompactSave(outputPath + "OuicheListCompact.txt");
             CollectionStateTracker.clearOuicheListDirty();
             logger.info("OuicheList saved.");

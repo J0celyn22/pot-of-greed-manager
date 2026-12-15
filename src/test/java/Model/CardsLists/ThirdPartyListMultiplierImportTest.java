@@ -62,7 +62,7 @@ class ThirdPartyListMultiplierImportTest {
     @DisplayName("Markers and blank lines are not cards; a code with an x inside, or an uppercase X, is not a multiplier")
     void notMultipliers() throws Exception {
         assertEquals(List.of("TESTxCARD", "5XTESTCARD"),
-                importLines("#OuicheList compact format 2", "#missing", "", "TESTxCARD", "5XTESTCARD", "#upgrade"));
+                importLines("#OuicheList compact format 3", "#Missing", "", "TESTxCARD", "5XTESTCARD", "#Upgrade"));
     }
 
     @Test

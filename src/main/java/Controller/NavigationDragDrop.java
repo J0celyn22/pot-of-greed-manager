@@ -367,6 +367,16 @@ public final class NavigationDragDrop {
     }
 
     /**
+     * Whether dropping {@code dragged} next to {@code target} would add it to a Global Collection.
+     */
+    private static boolean entersGlobalCollection(Deck dragged, Deck target, DecksAndCollectionsList dcl) {
+        ThemeCollection destination = findDeckLocation(target, dcl).collection;
+        return destination != null
+                && destination.isGlobal()
+                && findDeckLocation(dragged, dcl).collection != destination;
+    }
+
+    /**
      * Inserts {@code dragged} BEFORE {@code target} deck.
      * If they are in different collections, the dragged deck moves to the target's unit.
      *
@@ -376,7 +386,7 @@ public final class NavigationDragDrop {
      * @return {@code true} if the model was changed, {@code false} if no-op
      */
     public static boolean moveDeckBefore(Deck dragged, Deck target, DecksAndCollectionsList dcl) {
-        if (dragged == target) {
+        if (dragged == target || entersGlobalCollection(dragged, target, dcl)) {
             return false;
         }
         // Remove dragged first; then re-locate target (removal may shift indices in the same unit)
@@ -410,7 +420,7 @@ public final class NavigationDragDrop {
      * @return {@code true} if the model was changed, {@code false} if no-op
      */
     public static boolean moveDeckAfter(Deck dragged, Deck target, DecksAndCollectionsList dcl) {
-        if (dragged == target) {
+        if (dragged == target || entersGlobalCollection(dragged, target, dcl)) {
             return false;
         }
         removeDeckFromModel(dragged, dcl);
@@ -441,10 +451,14 @@ public final class NavigationDragDrop {
      * @param dragged          the deck to move
      * @param targetCollection the collection that will receive the deck as a new unit
      * @param dcl              the decks-and-collections model to modify
-     * @return always {@code true} (the operation always changes the model)
+     * @return {@code true} if the model was changed, {@code false} if the target is a Global Collection,
+     *         which has no linked Deck
      */
     public static boolean moveDeckToCollection(Deck dragged, ThemeCollection targetCollection,
                                                DecksAndCollectionsList dcl) {
+        if (targetCollection.isGlobal()) {
+            return false;
+        }
         removeDeckFromModel(dragged, dcl);
         if (targetCollection.getLinkedDecks() == null) {
             targetCollection.setLinkedDecks(new ArrayList<>());
@@ -487,10 +501,14 @@ public final class NavigationDragDrop {
      *                         where the drop occurred. Pass {@code -1} to prepend
      *                         before all existing units.
      * @param dcl              the decks-and-collections model to modify
-     * @return always {@code true} (the operation always changes the model)
+     * @return {@code true} if the model was changed, {@code false} if the target is a Global Collection,
+     *         which has no linked Deck
      */
     public static boolean moveDeckToNewUnit(Deck dragged, ThemeCollection targetCollection,
                                             int afterUnitIndex, DecksAndCollectionsList dcl) {
+        if (targetCollection.isGlobal()) {
+            return false;
+        }
         removeDeckFromModel(dragged, dcl);
         if (targetCollection.getLinkedDecks() == null) {
             targetCollection.setLinkedDecks(new ArrayList<>());

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * have no code, no print code, no Konami ID and no image, which is what the card of an empty line
  * looks like; {@code OuicheListIO.importOuicheList} created a card for every blank line.</p>
  *
- * <p>Partitions. File: OuicheList.txt, Collection (.ytc) cards, Collection "Not to add",
+ * <p>Partitions. File: OuicheListDetailed.txt, Collection (.ytc) cards, Collection "Not to add",
  * My Collection, Deck (.ydk). Blank line: empty, spaces only, tab only. Position: before the first
  * card, between two cards, after the last card, between sections.</p>
  */
@@ -41,13 +41,13 @@ class BlankLineHandlingTest {
         OuicheListTestSupport.resetAll();
     }
 
-    // ── OuicheList.txt ──────────────────────────────────────────────────────
+    // ── OuicheListDetailed.txt ──────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("OuicheList.txt import: blank lines in a deck block and a collection block create no card")
+    @DisplayName("OuicheListDetailed.txt import: blank lines in a deck block and a collection block create no card")
     void ouicheListImport_blankLines_createNoCard() throws Exception {
         for (String blank : BLANKS) {
-            Path file = folder.resolve("OuicheList.txt");
+            Path file = folder.resolve("OuicheListDetailed.txt");
             Files.write(file, List.of(
                     "===Coll========", blank, "---DeckA------------", "TESTCARD1", blank, "TESTCARD2", blank,
                     "---Collection----------", blank, "TESTCARD3", blank,

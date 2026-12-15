@@ -34,7 +34,7 @@ Statuses are never saved in the model files.
 | Hide owned cards                            | Toggle, off at startup; label becomes "Show owned cards". See display.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Show condition / rarity                     | Toggle, on by default (confirmed by you), shared flag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | OuicheList mobile                           | **To disappear later (confirmed by you, 12/12/2026), `[S4-81]`; nothing is removed until the phone imports the compact file correctly:** the phone will load the compact OuicheList file (`OuicheListCompact.txt`, written by Save) and later My Collection, the Decks and Collections and the detailed OuicheList, and even generate both OuicheLists itself; the button, written for the dedicated JSON export, is removed (code removal not done yet, see `mobile-export.md` section 6). Until then: recomputes the OuicheList (no HTML), then writes `<Output folder>/OuicheListMobile_<yyyy-MM-dd>.txt` for the Android app, and shows a result dialog (see `mobile-export.md`, section 6). Sets no dirty mark. `[CONFIRM]` proposed, not yet confirmed by you. |
-| (Load)                                      | **There is no Load button on this tab.** Loading an `OuicheList.txt` is done from the **Friend's Collection** tab header ("OuicheList" field + Browse + Load). It keeps only the wanted cards (owned ones are skipped, a substandard slot is read as missing, section markers are not read as cards) and **replaces the same in-memory OuicheList** this tab displays. Nothing is loaded at startup.                                                                                                                                                                                                                                                                                                                                                                 |
+| (Load)                                      | **There is no Load button on this tab.** Loading an `OuicheListDetailed.txt` is done from the **Friend's Collection** tab header ("OuicheList" field + Browse + Load). It keeps only the wanted cards (owned ones are skipped, a substandard slot is read as missing, section markers are not read as cards) and **replaces the same in-memory OuicheList** this tab displays. Nothing is loaded at startup.                                                                                                                                                                                                                                                                                                                                                         |
 
 No dialogs: errors and results go to the log only.
 
@@ -100,14 +100,16 @@ No dialogs: errors and results go to the log only.
 
 ## Persistence and dirty state
 
-- **Two saved files, written together by the Save button / Ctrl+S (`[S4-80]`):** `OuicheList.txt` (the detailed list,
-  format 2: what is needed, where, and what is owned, so that nothing has to be computed again) and
+- **Two saved files, written together by the Save button / Ctrl+S (`[S4-80]`):** `OuicheListDetailed.txt` (the detailed
+  list,
+  format 3 (`[S4-90]`): what is needed, where, and what is owned, so that nothing has to be computed again) and
   `OuicheListCompact.txt` (the cards to get and nothing more, for a shop and for the phone). Grammars: section "Saved
   files: grammar" below.
 - **Start and first visit (`[S4-79]`):** the OuicheList is not loaded at startup. On the first visit to the tab,
-  `SavedOuicheListLoader` loads `OuicheList.txt` when no source (My Collection file, Decks and Collections folder with
+  `SavedOuicheListLoader` loads `OuicheListDetailed.txt` when no source (My Collection file, Decks and Collections
+  folder with
   its sub-folders) has a modification date later than it; otherwise, or if the file is absent, of another format,
-  without its `#Unused` section or malformed, the list is generated (HTML files written, sound played, tab dirty). A
+  without its `#Available` section or malformed, the list is generated (HTML files written, sound played, tab dirty). A
   list loaded from the file is not dirty and does not rewrite the HTML pages. The Friend's tab still uses the same
   in-memory list (its Load button replaces it).
 - `isGenerated` means the detailed list exists in memory.
@@ -140,16 +142,23 @@ Flags are preceded by one comma, written in the order `*N`, `O` or `S`, `D`, `+`
 wanted condition, wanted rarity, tags separated by `;`; then, for an `S` slot only, the condition and rarity of the
 owned copy that was matched. Trailing empty fields are not written.
 
-**Detailed file `OuicheList.txt`, format 2:** first line `#OuicheList format 2`; `===Name========` per Collection
+**Detailed file `OuicheListDetailed.txt`, format 3:** first line `#OuicheList format 3`; `===Name========` per
+Collection
 (followed by `#Global`, `[S4-82]`, for a Global Collection; the old `#Loose` is still read); `---Name------------` per
 linked Deck,
 `##` between two groups of linked decks; `---Collection----------` for the Collection's own cards; a Deck's cards under
 `#main`, `#extra`, `!side` (a part with no card is not written); `===Decks===============` then `---Name-------` per
-standalone Deck; last section `#Unused` (the Available cards, needed by the incremental updates; a file without it is
+standalone Deck; last section `#Available` (the Available cards, needed by the incremental updates; a file without it is
 incomplete). Written atomically (temporary file, then replaced).
 
-**Compact file `OuicheListCompact.txt`, format 2:** first line `#OuicheList compact format 2`; section `#missing` (cards
-still to get) then `#upgrade` (owned but substandard); one line per distinct card: `[Nx]code[,*N][|condition|rarity]`.
+**Names and markers, confirmed by you (15/12/2026), `[S4-90]`:** the detailed file is `OuicheListDetailed.txt` (was
+`OuicheList.txt`), its last section is `#Available` (was `#Unused`), the compact file keeps its name and its separate
+substandard section, whose sections are `#Missing` / `#Upgrade` (were lower case). The two first-line markers become
+`format 3` so that a file of the previous names is refused by version and the list regenerated (`[CONFIRM]`: the version
+bump is the author's choice; the old `OuicheList.txt` is no longer read and can be deleted by hand).
+
+**Compact file `OuicheListCompact.txt`, format 3:** first line `#OuicheList compact format 3`; section `#Missing` (cards
+still to get) then `#Upgrade` (owned but substandard); one line per distinct card: `[Nx]code[,*N][|condition|rarity]`.
 **`Nx`** is the number of copies needed, written before the code only when N is greater than one (`3x12345678,*2|NM|R`);
 lowercase `x`, digits first, so it cannot be confused with `*N` (after the code) nor with a code (pass codes are digits
 only, print codes have an uppercase letter or a hyphen). Derived from the detailed list at save time. Read by the
@@ -231,7 +240,8 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
    today. **Confirmed target:** once the list is kept fully up to date without bugs, the two Generate OuicheList buttons
    no longer exist. They are replaced by **Export to HTML** (see point 8). Until then they stay as a manual full
    recompute. **Target changed, confirmed by you (11/12/2026), `[S4-79]`:** the OuicheList is **not regenerated at
-   startup nor when the tab opens when a saved OuicheList exists**: the saved version (`OuicheList.txt`, whose path the
+   startup nor when the tab opens when a saved OuicheList exists**: the saved version (`OuicheListDetailed.txt`, whose
+   path the
    application knows) is loaded and used instead; this is faster. The saved version may only be used if **none of My
    Collection, the Decks and the Collections changed after it**, judged from the **dates of their files**; if one did,
    or if there is **no saved OuicheList**, the list is generated. The Load button of the Friend's Collection tab stays
@@ -239,13 +249,14 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
    format"). **Not decided, to settle before coding `[CONFIRM]` (author's findings, commit `17118c2` plus deliveries 1
    to 8):**
    **Saved file = complete detailed list, confirmed by you (11/12/2026), `[S4-80]`** (this reverses the 07/12 decisions
-   that `OuicheList.txt` does not write `|condition|rarity`, sections and groups, which only held while the list was
+   that `OuicheListDetailed.txt` does not write `|condition|rarity`, sections and groups, which only held while the list
+   was
    recomputed): the **detailed** OuicheList is saved, not only the compact one, with the wanted **condition, rarity and
    tags** of each slot and its **substandard state**. The flag **`S` replaces `O`** for an owned copy that fails the
    requirement (`S` = owned Substandard; `O` stays "owned"); the **condition and rarity of the owned copy** are two more
    fields after the tags: `code,SD|NM|R||PL|C` (wanted NM / R, no tags, owned PL / C); trailing empty fields are not
    written. **Proposals of the author, `[CONFIRM]`** (implemented in step 1, `OuicheListIO`,
-   `CardElement.toOuicheListLine`): first line `#OuicheList format 2`; deck parts under `#main`, `#extra`, `!side` (a
+   `CardElement.toOuicheListLine`): first line `#OuicheList format 3`; deck parts under `#main`, `#extra`, `!side` (a
    part with no card is not written); `##` between two groups of linked decks; `#Global` under the header of a Global
    Collection (the old `#Loose` is still read); the complete reader (`loadSavedOuicheList`) refuses a file of the old
    format or of a newer version and
@@ -253,12 +264,13 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
    save is atomic (temporary file, then replaced), so an interrupted save keeps the previous file; the legacy
    `importOuicheList` (Friend's Collection Load) reads the new file, keeps wanted cards only, reads an `S` slot as
    missing and never reads a marker line as a card. **Two saved files, confirmed by you (12/12/2026), `[S4-80]`:** the
-   **detailed** file (`OuicheList.txt`) saves exactly which cards are needed, where, and which are owned, so that
+   **detailed** file (`OuicheListDetailed.txt`) saves exactly which cards are needed, where, and which are owned, so
+   that
    nothing is calculated again (speed); the **compact** file is a separate list of **which cards are needed and nothing
    more**, to know what to buy in a shop, online or elsewhere. They may be grouped later if that proves more logical.
    The Save button writes both. **Proposals of the author, `[CONFIRM]`:** the compact file is `OuicheListCompact.txt`,
-   first line `#OuicheList compact format 2`, section `#missing` (one line per distinct card still to get) then
-   `#upgrade` (one line per distinct card owned but below the requirement), a line being
+   first line `#OuicheList compact format 3`, section `#Missing` (one line per distinct card still to get) then
+   `#Upgrade` (one line per distinct card owned but below the requirement), a line being
    `[Nx]code[,*N][|condition|rarity]` (no ownership, deck or tag information); the multiplier prefix `Nx` (lowercase x,
    digits first) is written only when more than one copy is needed and cannot be confused with the artwork `,*N`;
    confirmed by you (12/12/2026) as the way to avoid repeated lines, `[S4-80]`; its lists are derived from the detailed
@@ -267,13 +279,13 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
    third-party list import (`importThirdPartyList`) reads it: `#` lines are skipped and a line `Nx<card>` gives N copies
    (confirmed by you, 12/12/2026, `[S4-80]`; `ThirdPartyListMultiplierImportTest`). **Code state (step 2 done,
    `[S4-79]`, `[S4-80]`):** when the OuicheList tab opens for the first time, `SavedOuicheListLoader` loads
-   `OuicheList.txt` if `SavedOuicheListFreshness` finds that none of the My Collection file and the Decks and
+   `OuicheListDetailed.txt` if `SavedOuicheListFreshness` finds that none of the My Collection file and the Decks and
    Collections folder (sub-folders included) has a modification date later than the saved file; otherwise, or if the
    file is absent, of another format, incomplete or malformed, the list is generated as before. The loaded list is not
    marked as modified; every incremental update (owned card added or removed, deck card added, removed or moved) now
    marks it, through `OuicheList.setChangeListener`, so the existing Unsaved Changes dialog offers to save it on closing
    (point 6 `[S4-21]`: the mark was set only by the Generate buttons, code differed, now fixed for incremental updates).
-   The saved detailed file has a last section `#Unused` (the "Available cards" the incremental updates need); a file
+   The saved detailed file has a last section `#Available` (the "Available cards" the incremental updates need); a file
    without it is not complete and not used. Opening the tab from a saved file no longer rewrites the HTML pages of
    `Output/Lists` (the Generate buttons still do). Verified offline: the file format, the date rule and the listener
    (`OuicheListDetailedSaveFormatTest`, `SavedOuicheListFreshnessTest`, `OuicheListChangeListenerTest`); **not

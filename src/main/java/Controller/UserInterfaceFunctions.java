@@ -301,7 +301,7 @@ public class UserInterfaceFunctions {
     }
 
     /**
-     * Saves the OuicheList to the file "OuicheList.txt" in the
+     * Saves the OuicheList to the file "OuicheListDetailed.txt" in the
      * directory specified by outputPath.
      *
      * @throws IOException If the file could not be created.
@@ -322,7 +322,7 @@ public class UserInterfaceFunctions {
 
     /**
      * Generates the OuicheList by calling
-     * {@link Model.CardsLists.OuicheList#createOuicheList(Model.CardsLists.OwnedCardsCollection, Model.CardsLists.DecksAndCollectionsList)}
+     * {@link Model.CardsLists.OuicheList#createOuicheList(Model.CardsLists.OwnedCardsCollection, DecksAndCollectionsList)}
      * and generates several sublists of the OuicheList based on the different types of cards.
      *
      * @throws RuntimeException if an exception occurs during generation.
@@ -394,10 +394,10 @@ public class UserInterfaceFunctions {
 
     /**
      * Scoped counterpart to {@link #refreshOuicheListView()}: refreshes only the OuicheList
-     * grids for the {@link Controller.CardGroupRegistry} owners in {@code affectedOwners},
+     * grids for the {@link CardGroupRegistry} owners in {@code affectedOwners},
      * instead of rebuilding/sweeping the whole OuicheList tab. See
-     * {@link Controller.CardGroupRegistry#refreshGridViewsForAffectedGroups} for what counts as
-     * an owner and {@link Controller.OuicheListController#refreshOuicheListContentForAffectedGroups}
+     * {@link CardGroupRegistry#refreshGridViewsForAffectedGroups} for what counts as
+     * an owner and {@link OuicheListController#refreshOuicheListContentForAffectedGroups}
      * for the fallback to a full refresh when tree membership changed.
      *
      * @param affectedOwners the owners whose OuicheList slot was just filled; {@code null} or

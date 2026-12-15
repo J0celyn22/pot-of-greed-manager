@@ -313,12 +313,16 @@ class CardGroupRegistryChurnFixesRegressionTest {
         ObservableList<CardElement> observableList = CardGroupRegistry.observableListFor(group);
         assertSame(filteredList, liveGrid.getItems(), "test setup: grid must start on the real list");
 
+        // The FX thread is held busy so the deferred reattachment cannot run before the assertion.
+        CountDownLatch releaseFxThread = blockFxThread();
         observableList.remove(0);
 
         // detachGridViewForGroup runs synchronously, before the mutation, swapping in a fresh
         // empty placeholder -- so by the time remove() returns, the GridView's items must no
         // longer be the original FilteredList.
-        assertNotSame(filteredList, liveGrid.getItems(),
+        boolean detachedBeforeReattachment = liveGrid.getItems() != filteredList;
+        releaseFxThread.countDown();
+        assertTrue(detachedBeforeReattachment,
                 "doRemove must detach the live GridView (swap to a placeholder) before "
                         + "mutating, to work around the ControlsFX shrink defect -- see "
                         + "CardGroupObservableList's class javadoc");

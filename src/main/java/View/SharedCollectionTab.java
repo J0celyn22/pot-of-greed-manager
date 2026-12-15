@@ -1,9 +1,6 @@
 package View;
 
-import Controller.CollectionFileIO;
-import Controller.CollectionStateTracker;
-import Controller.OuicheListMobileExportService;
-import Controller.UserInterfaceFunctions;
+import Controller.*;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
@@ -437,8 +434,13 @@ public class SharedCollectionTab extends HBox {
                     folderChooser, stage, directoryField);
         });
         loadButton.setOnAction(e -> {
+            if (DecksAndCollectionsReload.hasUnsavedChanges()
+                    && !NavigationContextMenuBuilder.confirmWithCustomMessage(
+                    "Unsaved changes in Decks and Collections will be lost.\nReload from disk anyway?")) {
+                return;
+            }
             try {
-                UserInterfaceFunctions.loadDecksAndCollectionsDirectory();
+                DecksAndCollectionsReload.reload();
                 if (onDecksLoad != null) {
                     onDecksLoad.run();
                 }

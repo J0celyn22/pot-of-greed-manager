@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The saved compact OuicheList ({@code ouichelist.md}, point 4, {@code [S4-80]}): a file that says which cards
  * are needed and nothing more, to know what to buy in a shop. It is separate from the detailed file, whose
  * purpose is to avoid a recomputation. Proposals of the author, {@code [CONFIRM]}: file {@code OuicheListCompact.txt},
- * first line {@code #OuicheList compact format 2}, sections {@code #missing} and {@code #upgrade} (owned but
+ * first line {@code #OuicheList compact format 3}, sections {@code #Missing} and {@code #Upgrade} (owned but
  * substandard), one line per distinct card ({@code [Nx]code[,*N][|condition|rarity]}, the prefix {@code Nx} only when N is more
  * than one), no ownership, deck or tag information.
  *
@@ -68,11 +68,11 @@ class OuicheListCompactSaveTest {
         detailedWith("TESTCARD1", "TESTCARD2,*2D+|NM|R|tagA", "TESTCARD2,*2D+|NM|R|tagA", "TESTCARD2,*2D+|NM|R|tagA",
                 "TESTCARD3,SD|NM|R||PL|C", "TESTCARD3,SD|NM|R||PL|C", "TESTCARD4,O|EX|SR");
 
-        assertEquals(List.of("#OuicheList compact format 2",
-                "#missing",
+        assertEquals(List.of("#OuicheList compact format 3",
+                "#Missing",
                 "TESTCARD1",
                 "3xTESTCARD2,*2|NM|R",
-                "#upgrade",
+                "#Upgrade",
                 "2xTESTCARD3|NM|R"), save());
     }
 
@@ -91,7 +91,7 @@ class OuicheListCompactSaveTest {
     void save_emptyLists() throws Exception {
         OuicheList.setDetailedOuicheList(new DecksAndCollectionsList());
 
-        assertEquals(List.of("#OuicheList compact format 2", "#missing", "#upgrade"), save());
+        assertEquals(List.of("#OuicheList compact format 3", "#Missing", "#Upgrade"), save());
     }
 
     @Test

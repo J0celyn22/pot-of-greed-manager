@@ -549,7 +549,11 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
 - Main/Extra Deck: incompatible cards dropped on one section are redirected to the sibling section of the same deck
   (appended).
 - Moves within a group are a remove + insert; moves between groups notify the OuicheList of removals and additions.
-- Known bug (kanban card `3i4Ul4IS`): the position is wrong when reordering within a group.
+- Fixed (kanban card `3i4Ul4IS`, `[S4-87]`): reordering within a group used the insertion index computed before the
+  dragged card left its place, so a card dragged forward landed one slot too far. The index now accounts for the
+  dragged cards located before the insertion point (`CardGroupRegistry.insertIntoGroupTrackingSources`). Reproduced by
+  `CardGroupRegistryReorderPositionTest` (2 red tests), then fixed; `CardGridCellDragAndDropTest` covers the drop
+  on the left and right halves of a card through the real drop handler.
 
 ### Card context menu (per tab)
 

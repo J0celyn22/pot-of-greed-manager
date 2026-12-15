@@ -265,6 +265,23 @@ public class CollectionFileIO {
     }
 
     /**
+     * Reads the Decks and Collections folder again and replaces the loaded list, whether or not one was loaded.
+     * Unsaved marks are cleared, since the new list holds the files as they are on disk. When the folder is not
+     * configured or cannot be read, the loaded list and the marks are left as they were.
+     *
+     * @throws Exception if no folder is configured or it cannot be read
+     */
+    public static void reloadDecksAndCollectionsDirectory() throws Exception {
+        if (folderPath == null) {
+            throw new IllegalStateException("No Decks and Collections folder is configured");
+        }
+        DecksAndCollectionsList reloaded = new DecksAndCollectionsList(folderPath.getAbsolutePath());
+        CollectionStateTracker.setDecksList(reloaded);
+        CollectionStateTracker.clearAllDirtyDecksAndCollections();
+        decksAndCollectionIsLoaded = true;
+    }
+
+    /**
      * Exports the decks and collections to a directory specified by the user.
      * The directory is stored in the static variable outputPathLists.
      * The decks and collections are exported to four different HTML files:

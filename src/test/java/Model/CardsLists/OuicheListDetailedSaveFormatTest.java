@@ -21,14 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
  * of each slot and its substandard state; the flag {@code S} replaces {@code O} for an owned copy that fails the
  * requirement and the owned copy's condition and rarity are two extra fields after the tags
  * ({@code code,SD|NM|R||PL|C}). Proposals of the author, {@code [CONFIRM]}: the first line
- * {@code #OuicheList format 2}, the sections {@code #main}, {@code #extra}, {@code !side} of a deck, the line
+ * {@code #OuicheList format 3}, the sections {@code #main}, {@code #extra}, {@code !side} of a deck, the line
  * {@code ##} between two groups of linked decks, {@code #Global} under a Global Collection's header (the old {@code #Loose} is still read).
  *
  * <p>Partitions. Slot: missing / owned / substandard with both owned values / with one / with none; flags
  * {@code D}, {@code +}, {@code *N}; wanted condition, rarity and tags set or not. Deck: main only / main, extra
  * and side / only side; linked groups: one / two / none; Collection: normal / Global / legacy Loose marker / own cards only; standalone
  * Decks. Reader: complete load ({@code loadSavedOuicheList}) / file of the old format / newer version /
- * blank lines / accents / no {@code #Unused} section (not complete) / unused cards (none, some) kept and not read as
+ * blank lines / accents / no {@code #Available} section (not complete) / unused cards (none, some) kept and not read as
  * slots; compact lists rebuilt from the detailed list (missing and substandard). Legacy
  * import ({@code importOuicheList}, the Friend's Collection Load): reads the new file, keeps wanted cards only
  * (a substandard slot is still a wanted card), never reads a section marker as a card. Save: complete or not
@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class OuicheListDetailedSaveFormatTest {
 
-    private static final String MARKER = "#OuicheList format 2";
+    private static final String MARKER = "#OuicheList format 3";
 
     @TempDir
     Path folder;
@@ -149,7 +149,7 @@ class OuicheListDetailedSaveFormatTest {
                         "TESTCARD9"),
                 written.subList(hero + 10, hero + 17));
         assertEquals("#Global", written.get(dino + 1));
-        assertEquals("===Decks===============", written.get(written.indexOf("#Unused") - 6));
+        assertEquals("===Decks===============", written.get(written.indexOf("#Available") - 6));
     }
 
     @Test
@@ -239,7 +239,7 @@ class OuicheListDetailedSaveFormatTest {
     @DisplayName("Load: the legacy #Loose marker under a Collection header still makes it Global")
     void load_legacyLooseMarker_makesCollectionGlobal() throws Exception {
         Path file = folder.resolve("legacy.txt");
-        Files.write(file, List.of(MARKER, "===C========", "#Loose", "---Collection----------", "TESTCARD1", "#Unused"));
+        Files.write(file, List.of(MARKER, "===C========", "#Loose", "---Collection----------", "TESTCARD1", "#Available"));
 
         assertTrue(OuicheListIO.loadSavedOuicheList(file.toString()));
 
@@ -251,7 +251,7 @@ class OuicheListDetailedSaveFormatTest {
     @DisplayName("Load: a substandard slot with no owned value written has no remembered owned copy")
     void load_substandardWithoutOwnedValues() throws Exception {
         Path file = folder.resolve("noowned.txt");
-        Files.write(file, List.of(MARKER, "===C========", "---Collection----------", "TESTCARD1,S|NM|R", "#Unused"));
+        Files.write(file, List.of(MARKER, "===C========", "---Collection----------", "TESTCARD1,S|NM|R", "#Available"));
 
         assertTrue(OuicheListIO.loadSavedOuicheList(file.toString()));
 
@@ -300,7 +300,7 @@ class OuicheListDetailedSaveFormatTest {
     void load_namesAndBlankLines() throws Exception {
         Path file = folder.resolve("names.txt");
         Files.write(file, List.of(MARKER, "", "===Ça marche========", "", "---Dé luxe------------", "#main",
-                "", "TESTCARD1", "#Unused"), StandardCharsets.UTF_8);
+                "", "TESTCARD1", "#Available"), StandardCharsets.UTF_8);
 
         assertTrue(OuicheListIO.loadSavedOuicheList(file.toString()));
 
@@ -328,7 +328,7 @@ class OuicheListDetailedSaveFormatTest {
         assertEquals(2, OuicheList.getDetailedOuicheList().getCollections().size());
     }
 
-    // ── "Available cards" (the #Unused section) ─────────────────────────────
+    // ── "Available cards" (the #Available section) ─────────────────────────────
 
     @Test
     @DisplayName("Legacy import: reads the new file, keeps wanted cards (a substandard slot is still wanted), "
@@ -364,9 +364,9 @@ class OuicheListDetailedSaveFormatTest {
 
         List<String> written = lines(save(fullExample(), "unused.txt"));
 
-        int unused = written.indexOf("#Unused");
+        int unused = written.indexOf("#Available");
         assertTrue(unused > written.indexOf("===Decks==============="));
-        assertEquals(List.of("#Unused", "TESTCARD20,O|NM|R", "TESTCARD21,O"), written.subList(unused, written.size()));
+        assertEquals(List.of("#Available", "TESTCARD20,O|NM|R", "TESTCARD21,O"), written.subList(unused, written.size()));
     }
 
     @Test
@@ -390,7 +390,7 @@ class OuicheListDetailedSaveFormatTest {
     }
 
     @Test
-    @DisplayName("Load: a file without the #Unused section is not complete: not used, nothing replaced")
+    @DisplayName("Load: a file without the #Available section is not complete: not used, nothing replaced")
     void load_withoutUnusedSectionIsRefused() throws Exception {
         OuicheList.setDetailedOuicheList(fullExample());
         Path file = folder.resolve("nounused.txt");

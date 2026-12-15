@@ -126,7 +126,7 @@ public class CardTreeCell extends TreeCell<String> {
      */
     private static final java.util.concurrent.ConcurrentHashMap<CardsGroup, java.util.concurrent.atomic.AtomicInteger>
             DIAGNOSTIC_FILTERED_LIST_REBUILD_COUNTS = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.ConcurrentHashMap<CardsGroup, java.util.Set<Integer>>
+    private static final java.util.concurrent.ConcurrentHashMap<CardsGroup, Set<Integer>>
             DIAGNOSTIC_CELL_INSTANCE_IDS_SEEN = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
@@ -153,12 +153,12 @@ public class CardTreeCell extends TreeCell<String> {
 
     // Shared hover popup — one instance per CardTreeCell.
     // CardGridCell instances access it via CardTreeCell.this.
-    final javafx.stage.Popup hoverPopup = new javafx.stage.Popup();
+    final Popup hoverPopup = new Popup();
     final Label hoverLabel = new Label();
     /**
      * The VBox that wraps hoverLabel + warningsBox and carries the popup border.
      */
-    final javafx.scene.layout.VBox hoverPopupBox = new javafx.scene.layout.VBox(0);
+    final VBox hoverPopupBox = new VBox(0);
     /**
      * Maps each CardsGroup to the set of passCodes that belong to a
      * multi-artwork card whose collection is missing at least one artwork.
@@ -184,7 +184,7 @@ public class CardTreeCell extends TreeCell<String> {
      * popup. Each applicable warning gets its own coloured Label added at
      * hover time, so multiple warnings can appear simultaneously.
      */
-    final javafx.scene.layout.VBox warningsBox = new javafx.scene.layout.VBox(2);
+    final VBox warningsBox = new VBox(2);
 
     public CardTreeCell(DoubleProperty cardWidthProperty, DoubleProperty cardHeightProperty) {
         this.cardWidthProperty = cardWidthProperty;
@@ -268,9 +268,9 @@ public class CardTreeCell extends TreeCell<String> {
         if (card == null) {
             return false;
         }
-        Model.CardsLists.OwnedCardsCollection ownedCollection = null;
+        OwnedCardsCollection ownedCollection = null;
         try {
-            ownedCollection = Model.CardsLists.OuicheList.getMyCardsCollection();
+            ownedCollection = OuicheList.getMyCardsCollection();
         } catch (Throwable ignored) {
         }
         if (ownedCollection == null || ownedCollection.getOwnedCollection() == null) {
@@ -668,14 +668,14 @@ public class CardTreeCell extends TreeCell<String> {
      * @return A flat list of all CardElements in the collection.
      */
     private List<CardElement> collectCardsFromCollection(
-            Model.CardsLists.ThemeCollection collection) {
+            ThemeCollection collection) {
         List<CardElement> allCards = new ArrayList<>();
         if (collection.getLinkedDecks() != null) {
-            for (List<Model.CardsLists.Deck> deckGroup : collection.getLinkedDecks()) {
+            for (List<Deck> deckGroup : collection.getLinkedDecks()) {
                 if (deckGroup == null) {
                     continue;
                 }
-                for (Model.CardsLists.Deck deck : deckGroup) {
+                for (Deck deck : deckGroup) {
                     if (deck != null) {
                         allCards.addAll(deck.toList());
                     }
@@ -809,19 +809,19 @@ public class CardTreeCell extends TreeCell<String> {
                 label.getStyleClass().add("tree-root-label");
                 setGraphic(label);
 
-            } else if (dataObject instanceof Model.CardsLists.ThemeCollection) {
+            } else if (dataObject instanceof ThemeCollection) {
                 // ── Collection header row ──────────────────────────────────
                 // Shown in the Decks & Collections and OuicheList tree.
                 // Right-click: "Add Deck" + "Add Archetype"
-                buildCollectionHeaderCell(itemName, (Model.CardsLists.ThemeCollection) dataObject);
+                buildCollectionHeaderCell(itemName, (ThemeCollection) dataObject);
 
-            } else if (dataObject instanceof Model.CardsLists.Box) {
+            } else if (dataObject instanceof Box) {
                 // ── Box header — My Collection tab ────────────────────────
-                buildBoxHeaderCell(itemName, (Model.CardsLists.Box) dataObject);
+                buildBoxHeaderCell(itemName, (Box) dataObject);
 
-            } else if (dataObject instanceof Model.CardsLists.Deck) {
+            } else if (dataObject instanceof Deck) {
                 // ── Deck header — Decks & Collections tab ─────────────────
-                buildDeckHeaderCell(itemName, (Model.CardsLists.Deck) dataObject);
+                buildDeckHeaderCell(itemName, (Deck) dataObject);
 
             } else if ("ARCHETYPES_SECTION".equals(dataObject)) {
                 // ── "Archetypes" section header ────────────────────────────
@@ -1005,7 +1005,7 @@ public class CardTreeCell extends TreeCell<String> {
      * gets inline Rename/Save buttons and an "Add Deck" / "Add archetype" context
      * menu, and on OuicheList it shows the advancement stats row instead.
      */
-    private void buildCollectionHeaderCell(String itemName, Model.CardsLists.ThemeCollection themeCollection) {
+    private void buildCollectionHeaderCell(String itemName, ThemeCollection themeCollection) {
         Label label = new Label(itemName);
         label.getStyleClass().add("tree-item-label");
 
@@ -1020,7 +1020,9 @@ public class CardTreeCell extends TreeCell<String> {
 
             renameBtn.setOnAction(e -> showRenamePopup(label, label.getText(),
                     newName -> {
-                        themeCollection.setName(newName);
+                        if (!DecksFolderUi.rename(themeCollection, newName)) {
+                            return;
+                        }
                         label.setText(newName);
                         UserInterfaceFunctions.markDirty(themeCollection);
                         UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
@@ -1036,8 +1038,10 @@ public class CardTreeCell extends TreeCell<String> {
             });
 
             ContextMenu collectionContextMenu = NavigationContextMenuBuilder.styledContextMenu();
+            MenuItem addDeckItem = NavigationContextMenuBuilder.makeItem("Add Deck");
+            addDeckItem.setVisible(!themeCollection.isGlobal());
             collectionContextMenu.getItems().addAll(
-                    NavigationContextMenuBuilder.makeItem("Add Deck"),
+                    addDeckItem,
                     NavigationContextMenuBuilder.makeItem("Add archetype")
             );
             titleRow.setOnContextMenuRequested(e -> {
@@ -1058,7 +1062,7 @@ public class CardTreeCell extends TreeCell<String> {
      * Builds the Box header row shown in the My Collection tree: plain label
      * everywhere else, but on My Collection it gets an inline Rename button.
      */
-    private void buildBoxHeaderCell(String itemName, Model.CardsLists.Box box) {
+    private void buildBoxHeaderCell(String itemName, Box box) {
         Label label = new Label(itemName);
         label.getStyleClass().add("tree-item-label");
         if (isMyCollectionTabSelected()) {
@@ -1089,7 +1093,7 @@ public class CardTreeCell extends TreeCell<String> {
      * Sort/Rename/Save buttons, and on OuicheList it shows the advancement stats
      * row instead.
      */
-    private void buildDeckHeaderCell(String itemName, Model.CardsLists.Deck deck) {
+    private void buildDeckHeaderCell(String itemName, Deck deck) {
         Label label = new Label(itemName);
         label.getStyleClass().add("tree-item-label");
         if (isDecksAndCollectionsTabSelected()) {
@@ -1114,9 +1118,9 @@ public class CardTreeCell extends TreeCell<String> {
                     }
                     javafx.collections.ObservableList<CardElement> obs =
                             CardGroupRegistry.observableListFor(sectionGroup);
-                    java.util.List<CardElement> sorted =
+                    List<CardElement> sorted =
                             Utils.CardElementSorter.sorted(
-                                    new java.util.ArrayList<>(obs));
+                                    new ArrayList<>(obs));
                     obs.setAll(sorted);
                     changed = true;
                 }
@@ -1129,7 +1133,9 @@ public class CardTreeCell extends TreeCell<String> {
 
             renameBtn.setOnAction(e -> showRenamePopup(label, label.getText(),
                     newName -> {
-                        deck.setName(newName);
+                        if (!DecksFolderUi.rename(deck, newName)) {
+                            return;
+                        }
                         label.setText(newName);
                         UserInterfaceFunctions.markDirty(deck);
                         UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
@@ -1162,8 +1168,8 @@ public class CardTreeCell extends TreeCell<String> {
                     if (obs.isEmpty()) {
                         continue;
                     }
-                    java.util.List<CardElement> removedElements = new java.util.ArrayList<>(obs);
-                    java.util.Map<CardElement, Integer> originalIndices = new java.util.IdentityHashMap<>();
+                    List<CardElement> removedElements = new ArrayList<>(obs);
+                    Map<CardElement, Integer> originalIndices = new IdentityHashMap<>();
                     for (int index = 0; index < removedElements.size(); index++) {
                         originalIndices.put(removedElements.get(index), index);
                     }
@@ -1246,7 +1252,7 @@ public class CardTreeCell extends TreeCell<String> {
         if (target == null || owned == null || owned.getOwnedCollection() == null) return null;
 
         // Helper to compare two Card objects (same logic as cardsMatch)
-        java.util.function.BiPredicate<Model.CardsLists.Card, Model.CardsLists.Card> sameCard =
+        java.util.function.BiPredicate<Card, Card> sameCard =
                 (a, b) -> {
                     if (a == null || b == null) return false;
                     if (a.getPassCode() != null && b.getPassCode() != null && a.getPassCode().equals(b.getPassCode()))
@@ -1296,7 +1302,7 @@ public class CardTreeCell extends TreeCell<String> {
         }
 
         // 2) If identity search failed, try to find by card identity + metadata
-        Model.CardsLists.Card targetCard = target.getCard();
+        Card targetCard = target.getCard();
         if (targetCard == null) return null;
 
         // Collect candidates that match by card identity
@@ -1442,7 +1448,7 @@ public class CardTreeCell extends TreeCell<String> {
      */
     private boolean isInArchetypesTreeView() {
         try {
-            javafx.scene.control.TreeView<?> tv = getTreeView();
+            TreeView<?> tv = getTreeView();
             return tv != null && "ARCHETYPES".equals(tv.getProperties().get("tabType"));
         } catch (Exception ignored) {
         }
@@ -1461,13 +1467,13 @@ public class CardTreeCell extends TreeCell<String> {
 
     /**
      * After a RIGHT-pane drag-drop into a My Collection group, opens a
-     * {@link View.CardEditPopup} for every newly-added element that has no printCode.
+     * {@link CardEditPopup} for every newly-added element that has no printCode.
      *
      * <p>Popups are opened in reverse order so the <em>first</em> element's popup
      * ends up on top (the last {@code show()} call wins z-order).</p>
      *
      * @param newlyAddedElements the {@link CardElement}s just inserted, as returned by
-     *                           {@link CardGroupRegistry#dropInsertIntoGroup(CardsGroup, int, java.util.List, java.util.List, java.util.List)}'s
+     *                           {@link CardGroupRegistry#dropInsertIntoGroup(CardsGroup, int, List, List, List)}'s
      *                           output parameter — passed directly rather than re-derived,
      *                           since the drop's insertion position (a specific card, an
      *                           empty group, etc.) means the new elements are not reliably
@@ -1475,8 +1481,8 @@ public class CardTreeCell extends TreeCell<String> {
      * @param sceneNode          any node currently in the scene, used to resolve the owner window
      */
     void openEditPopupsForNoPrintCode(
-            java.util.List<CardElement> newlyAddedElements,
-            javafx.scene.Node sceneNode) {
+            List<CardElement> newlyAddedElements,
+            Node sceneNode) {
         if (newlyAddedElements == null || newlyAddedElements.isEmpty()) return;
 
         // Resolve the window before any potential refresh.
@@ -1496,9 +1502,9 @@ public class CardTreeCell extends TreeCell<String> {
         final javafx.stage.Window finalOwner = ownerWindow;
 
         // Collect the elements that need a popup (no printCode), preserving order.
-        java.util.List<CardElement> noPrintElements = new java.util.ArrayList<>();
+        List<CardElement> noPrintElements = new ArrayList<>();
         for (CardElement el : newlyAddedElements) {
-            Model.CardsLists.Card c = (el != null) ? el.getCard() : null;
+            Card c = (el != null) ? el.getCard() : null;
             if (c != null && (c.getPrintCode() == null || c.getPrintCode().isBlank())) {
                 noPrintElements.add(el);
             }
@@ -1533,7 +1539,7 @@ public class CardTreeCell extends TreeCell<String> {
         } else {
             isArchetype = false;
         }
-        displayName = Model.CardsLists.OwnedCardsCollection.extractName(displayName, '-');
+        displayName = OwnedCardsCollection.extractName(displayName, '-');
 
         HBox hbox = buildGroupHeaderRow(group, displayName, isArchetype);
 
@@ -1569,7 +1575,7 @@ public class CardTreeCell extends TreeCell<String> {
         int rebuildCountForThisGroup = DIAGNOSTIC_FILTERED_LIST_REBUILD_COUNTS
                 .computeIfAbsent(group, ignoredGroup -> new java.util.concurrent.atomic.AtomicInteger(0))
                 .incrementAndGet();
-        java.util.Set<Integer> cellInstanceIdsForThisGroup = DIAGNOSTIC_CELL_INSTANCE_IDS_SEEN
+        Set<Integer> cellInstanceIdsForThisGroup = DIAGNOSTIC_CELL_INSTANCE_IDS_SEEN
                 .computeIfAbsent(group, ignoredGroup -> java.util.concurrent.ConcurrentHashMap.newKeySet());
         boolean isNewCellInstanceForThisGroup =
                 cellInstanceIdsForThisGroup.add(System.identityHashCode(this));
@@ -1663,9 +1669,9 @@ public class CardTreeCell extends TreeCell<String> {
             sortBtn.setOnAction(e -> {
                 javafx.collections.ObservableList<CardElement> obs =
                         CardGroupRegistry.observableListFor(capturedGroup);
-                java.util.List<CardElement> sorted =
+                List<CardElement> sorted =
                         Utils.CardElementSorter.sorted(
-                                new java.util.ArrayList<>(obs));
+                                new ArrayList<>(obs));
                 obs.setAll(sorted);
                 CardGroupRegistry.markDirtyAndRefreshForGroup(capturedGroup);
             });
@@ -1682,8 +1688,8 @@ public class CardTreeCell extends TreeCell<String> {
                 if (obs.isEmpty()) {
                     return;
                 }
-                java.util.List<CardElement> removedElements = new java.util.ArrayList<>(obs);
-                java.util.Map<CardElement, Integer> originalIndices = new java.util.IdentityHashMap<>();
+                List<CardElement> removedElements = new ArrayList<>(obs);
+                Map<CardElement, Integer> originalIndices = new IdentityHashMap<>();
                 for (int index = 0; index < removedElements.size(); index++) {
                     originalIndices.put(removedElements.get(index), index);
                 }
@@ -1763,8 +1769,8 @@ public class CardTreeCell extends TreeCell<String> {
             namesBox.getChildren().add(nameLabel);
 
             if (isSubstandard) {
-                Model.CardsLists.CardCondition condition = cardElement.getCondition();
-                Model.CardsLists.CardRarity rarity = cardElement.getRarity();
+                CardCondition condition = cardElement.getCondition();
+                CardRarity rarity = cardElement.getRarity();
                 if (condition != null) {
                     Label condLabel = new Label(
                             "Required condition: " + condition.getDisplayName());
@@ -2011,16 +2017,16 @@ public class CardTreeCell extends TreeCell<String> {
             // Capture move context so OuicheList notifications can be fired after
             // D&C rebuilds are queued (ensuring correct runLater ordering), mirroring
             // CardGridCell's wrapper.setOnDragDropped handling of the same gesture.
-            java.util.Set<CardsGroup> moveSourceGroups = null;
-            java.util.List<CardElement> movedElements = null;
-            java.util.Map<CardElement, CardsGroup> originalGroupByElement = null;
-            java.util.Map<CardElement, Integer> originalIndices = java.util.Map.of();
+            Set<CardsGroup> moveSourceGroups = null;
+            List<CardElement> movedElements = null;
+            Map<CardElement, CardsGroup> originalGroupByElement = null;
+            Map<CardElement, Integer> originalIndices = Map.of();
 
             if (isMiddle) {
-                java.util.List<CardElement> srcElements =
-                        new java.util.ArrayList<>(Controller.DragDropManager.getDraggedElements());
+                List<CardElement> srcElements =
+                        new ArrayList<>(Controller.DragDropManager.getDraggedElements());
                 if (realGroup != null) {
-                    java.util.List<CardElement> realSrcElements = new java.util.ArrayList<>();
+                    List<CardElement> realSrcElements = new ArrayList<>();
                     for (CardElement ephemeralElement : srcElements) {
                         CardElement realElement =
                                 CardGroupRegistry.resolveRealElementForOuicheListElement(ephemeralElement);
@@ -2040,7 +2046,7 @@ public class CardTreeCell extends TreeCell<String> {
                 // group, and each such call must only be given the subset of elements that
                 // actually came from that particular group (see the filtering a few lines
                 // down), not the whole multi-select batch regardless of origin.
-                originalGroupByElement = new java.util.HashMap<>();
+                originalGroupByElement = new HashMap<>();
                 for (CardElement srcElement : srcElements) {
                     CardsGroup originGroup = CardGroupRegistry.findGroupForCardElement(srcElement);
                     if (originGroup != null) {
@@ -2048,7 +2054,7 @@ public class CardTreeCell extends TreeCell<String> {
                     }
                 }
                 originalIndices = CardGroupRegistry.captureOriginalIndices(srcElements);
-                java.util.Set<CardsGroup> srcGroups =
+                Set<CardsGroup> srcGroups =
                         CardGroupRegistry.dropInsertIntoGroup(effectiveGroup, insertionIndex, srcElements, null);
                 moveSourceGroups = srcGroups;
                 movedElements = srcElements;
@@ -2062,9 +2068,9 @@ public class CardTreeCell extends TreeCell<String> {
                     }
                 }
             } else {
-                java.util.List<Model.CardsLists.Card> srcCards =
-                        new java.util.ArrayList<>(Controller.DragDropManager.getDraggedCards());
-                java.util.List<CardElement> newlyAddedElements = new java.util.ArrayList<>();
+                List<Card> srcCards =
+                        new ArrayList<>(Controller.DragDropManager.getDraggedCards());
+                List<CardElement> newlyAddedElements = new ArrayList<>();
                 CardGroupRegistry.dropInsertIntoGroup(
                         effectiveGroup, insertionIndex, null, srcCards, newlyAddedElements);
                 // My Collection only: open edit popup for cards dropped without a printCode.
@@ -2080,10 +2086,10 @@ public class CardTreeCell extends TreeCell<String> {
             // A pure intra-group reorder (every element's source group is this same
             // target group) repositions the matching slot instead.
             if (moveSourceGroups != null && movedElements != null) {
-                final java.util.List<CardElement> capturedMoved = movedElements;
-                final java.util.Map<CardElement, CardsGroup> capturedOriginalGroups =
-                        originalGroupByElement != null ? originalGroupByElement : java.util.Map.of();
-                final java.util.Map<CardElement, Integer> capturedOriginalIndices = originalIndices;
+                final List<CardElement> capturedMoved = movedElements;
+                final Map<CardElement, CardsGroup> capturedOriginalGroups =
+                        originalGroupByElement != null ? originalGroupByElement : Map.of();
+                final Map<CardElement, Integer> capturedOriginalIndices = originalIndices;
                 final CardsGroup capturedEffectiveGroup = effectiveGroup;
                 boolean anyCrossGroup = moveSourceGroups.stream()
                         .anyMatch(sourceGroup -> sourceGroup != capturedEffectiveGroup);
@@ -2095,7 +2101,7 @@ public class CardTreeCell extends TreeCell<String> {
                             // source groups at once, and passing the whole batch to each
                             // one would make onDeckCardRemoved hunt for value-matching
                             // slots that were never really in that group.
-                            java.util.List<CardElement> elementsFromThisSource = new java.util.ArrayList<>();
+                            List<CardElement> elementsFromThisSource = new ArrayList<>();
                             for (CardElement movedElement : capturedMoved) {
                                 if (sourceGroup.equals(capturedOriginalGroups.get(movedElement))) {
                                     elementsFromThisSource.add(movedElement);

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Save and re-import coverage of {@code OuicheList.txt} ({@code OuicheListIO.ouicheListSave} then
+ * Save and re-import coverage of {@code OuicheListDetailed.txt} ({@code OuicheListIO.ouicheListSave} then
  * {@code importOuicheList}), of the unused-cards file and of the third-party list import.
  *
  * <p>Spec basis: {@code ouichelist.md} "Save" (all cards of the detailed list, owned ones
@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>Partitions. Origin of a card: Collection's own list / linked deck / standalone deck. Several
  * of each / none. Card state: missing / owned (written with {@code ,O}, not re-imported).
  * Artwork: none / {@code *N}. Names: plain / space / accents. Compact list: counts of identical
- * missing cards rebuilt from the file. Files: {@code OuicheList.txt}, unused cards, third-party
+ * missing cards rebuilt from the file. Files: {@code OuicheListDetailed.txt}, unused cards, third-party
  * list.</p>
  *
  * <p>Not covered here: the complete format 2 (sections, groups, condition, rarity, substandard,
@@ -86,7 +86,7 @@ class OuicheListFileRoundTripTest {
 
     private void saveAndImport(DecksAndCollectionsList detailed) throws Exception {
         OuicheList.setDetailedOuicheList(detailed);
-        Path file = folder.resolve("OuicheList.txt");
+        Path file = folder.resolve("OuicheListDetailed.txt");
         OuicheListIO.ouicheListSave(file.toString());
         OuicheListTestSupport.resetAll();
         OuicheListIO.importOuicheList(file.toString());

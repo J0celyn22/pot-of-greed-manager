@@ -32,7 +32,7 @@ public final class OuicheListIO {
     private static final Logger logger = LoggerFactory.getLogger(OuicheListIO.class);
 
     /**
-     * Header decorations of OuicheList.txt: written by {@link #ouicheListSave}, removed by {@link #importOuicheList}.
+     * Header decorations of OuicheListDetailed.txt: written by {@link #ouicheListSave}, removed by {@link #importOuicheList}.
      */
     private static final String COLLECTION_HEADER_SUFFIX = "========";
     private static final String LINKED_DECK_HEADER_SUFFIX = "------------";
@@ -41,24 +41,24 @@ public final class OuicheListIO {
     private static final String DECKS_SECTION_MARKER = "===Decks===============";
 
     /**
-     * First line of a file written in format 2; the number is the version of the format.
+     * First line of a file written in format 3; the number is the version of the format.
      */
     private static final String FORMAT_MARKER_PREFIX = "#OuicheList format ";
-    private static final int SAVED_FORMAT_VERSION = 2;
+    private static final int SAVED_FORMAT_VERSION = 3;
     private static final String FORMAT_MARKER = FORMAT_MARKER_PREFIX + SAVED_FORMAT_VERSION;
     private static final String MAIN_SECTION_MARKER = "#main";
     private static final String EXTRA_SECTION_MARKER = "#extra";
     private static final String SIDE_SECTION_MARKER = "!side";
     private static final String LINKED_GROUP_SEPARATOR = "##";
-    private static final String UNUSED_SECTION_MARKER = "#Unused";
+    private static final String AVAILABLE_SECTION_MARKER = "#Available";
 
     /**
      * The number of copies written before a card in the compact file: {@code 3x12345678,*2|NM|R}.
      */
     private static final Pattern COPIES_PREFIX = Pattern.compile("^([0-9]+)x(.+)$");
-    private static final String COMPACT_FORMAT_MARKER = "#OuicheList compact format 2";
-    private static final String MISSING_SECTION_MARKER = "#missing";
-    private static final String UPGRADE_SECTION_MARKER = "#upgrade";
+    private static final String COMPACT_FORMAT_MARKER = "#OuicheList compact format 3";
+    private static final String MISSING_SECTION_MARKER = "#Missing";
+    private static final String UPGRADE_SECTION_MARKER = "#Upgrade";
 
     private OuicheListIO() { /* static utility */ }
 
@@ -159,7 +159,7 @@ public final class OuicheListIO {
         }
         if (!parsed.hasUnusedSection()) {
             logger.info("loadSavedOuicheList: {} has no {} section, it is not complete", filePath,
-                    UNUSED_SECTION_MARKER);
+                    AVAILABLE_SECTION_MARKER);
             return false;
         }
 
@@ -195,7 +195,7 @@ public final class OuicheListIO {
     }
 
     /**
-     * Reads the lines of a saved OuicheList into a detailed list. Marker lines of format 2
+     * Reads the lines of a saved OuicheList into a detailed list. Marker lines of format 3
      * ({@code #...}, {@code !side}, {@code ##}) are understood, and a file of the older format is
      * read the same way (no marker: every card of a deck is a main deck card).
      *
@@ -238,7 +238,7 @@ public final class OuicheListIO {
                 } else if ((line.equals(ThemeCollection.GLOBAL_MARKER) || line.equals(ThemeCollection.LEGACY_LOOSE_MARKER))
                         && currentCollection != null) {
                     currentCollection.setGlobal(true);
-                } else if (line.equals(UNUSED_SECTION_MARKER)) {
+                } else if (line.equals(AVAILABLE_SECTION_MARKER)) {
                     finishCollection(detailedOuicheList, currentCollection, currentGroups, currentGroup);
                     currentCollection = null;
                     currentGroups = new ArrayList<>();
@@ -366,16 +366,16 @@ public final class OuicheListIO {
     }
 
     /**
-     * Saves the detailed OuicheList to a file in format 2, so that {@link #loadSavedOuicheList} can use
+     * Saves the detailed OuicheList to a file in format 3, so that {@link #loadSavedOuicheList} can use
      * it instead of a regeneration.
      *
-     * <p>File format: the first line is {@code #OuicheList format 2}; collections are separated by
+     * <p>File format: the first line is {@code #OuicheList format 3}; collections are separated by
      * {@code "===Name========"} headers (a Global Collection is followed by {@code #Global}; the old {@code #Loose} is still read);
      * linked decks by {@code "---DeckName------------"} headers, with {@code ##} between two groups of linked decks;
      * the collection's own card list by a {@code "---Collection----------"} header; standalone decks by a
      * {@code "===Decks==============="} header followed by per-deck {@code "---DeckName-------"} headers.
      * A deck lists its cards under {@code #main}, {@code #extra} and {@code !side} (a part with no card is
-     * not written). The last section, {@code #Unused}, lists the "Available cards" (owned copies that no slot uses), which the
+     * not written). The last section, {@code #Available}, lists the "Available cards" (owned copies that no slot uses), which the
      * incremental updates need; a file without it is not complete. A card line is written by
      * {@link CardElement#toOuicheListLine()}.</p>
      *
@@ -401,7 +401,7 @@ public final class OuicheListIO {
                 for (Deck deck : detailedOuicheList.getDecks()) {
                     writeDeck(writer, deck, STANDALONE_DECK_HEADER_SUFFIX);
                 }
-                writer.write(UNUSED_SECTION_MARKER);
+                writer.write(AVAILABLE_SECTION_MARKER);
                 writer.newLine();
                 List<CardElement> unusedCards = OuicheList.getUnusedCards();
                 if (unusedCards != null) {
@@ -421,8 +421,8 @@ public final class OuicheListIO {
      * It is separate from the detailed file written by {@link #ouicheListSave}, whose purpose is to avoid a
      * recomputation.
      *
-     * <p>The first line is {@code #OuicheList compact format 2}, then the section {@code #missing} (one line per
-     * distinct card still to get) and the section {@code #upgrade} (one line per distinct card owned but below
+     * <p>The first line is {@code #OuicheList compact format 3}, then the section {@code #Missing} (one line per
+     * distinct card still to get) and the section {@code #Upgrade} (one line per distinct card owned but below
      * the requirement). A card needed more than once is prefixed by its number of copies, {@code 3x}; the prefix
      * cannot be confused with the artwork {@code ,*N}, which stays after the code. The line itself is written by
      * {@link CardElement#toShoppingLine()}. The lists are derived from the detailed
@@ -558,7 +558,7 @@ public final class OuicheListIO {
     }
 
     /**
-     * Writes one card line of OuicheList.txt. A card that has no code at all would be an empty
+     * Writes one card line of OuicheListDetailed.txt. A card that has no code at all would be an empty
      * line, which the readers would take for a card without code, so it is skipped with a
      * warning instead.
      */
@@ -583,7 +583,7 @@ public final class OuicheListIO {
 
     /**
      * What a saved file holds: the detailed list, the "Available cards" (owned copies that no slot uses) and
-     * whether the {@code #Unused} section was present at all.
+     * whether the {@code #Available} section was present at all.
      */
     private record ParsedOuicheList(DecksAndCollectionsList detailedList, List<CardElement> unusedCards,
                                     boolean hasUnusedSection) {

@@ -21,19 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * dropInsertIntoGroup} never triggers; every case below is purely about where in the list the
  * element lands.
  *
- * <h2>A same-group reorder defect found while writing these tests</h2>
- * {@code insertIntoGroupTrackingSources} computes {@code clampedIndex} against the target list's
- * size <i>before</i> the MOVE branch removes the dragged element(s) from their source group, then
- * re-clamps only the <i>upper</i> bound afterward ({@code clampedIndex = Math.min(clampedIndex,
- * targetList.size())}). When the source and target are the <i>same</i> group and the dragged
- * element's original position was <i>before</i> the requested insertion index, removing it first
- * shifts every element from that point on down by one -- so the same insertion index that used to
- * point just before/after the intended anchor now points one slot too far right. Dropping onto the
- * anchor's left half (normally "insert before this card") ends up placing the card <i>after</i>
- * it instead. This only affects same-group MOVE with source-before-target; append-at-the-end,
- * source-after-target, and cross-group MOVE are all unaffected (see the passing cases below for
- * why). The two tests that demonstrate it are marked accordingly and are expected to fail until
- * that re-clamp accounts for how many removed elements sat before the insertion point.
+ * <h2>Same-group reorder</h2>
+ * The insertion index is the one at drop time, before the dragged element(s) leave their source group.
+ * When source and target are the same group and the dragged element sat before that index, removing it
+ * shifts the index, so {@code insertIntoGroupTrackingSources} subtracts the dragged elements located before
+ * the insertion point (kanban card {@code 3i4Ul4IS}). The two "sourceBeforeTarget" tests below are its repro.
  */
 class CardGroupRegistryReorderPositionTest {
 
@@ -135,8 +127,7 @@ class CardGroupRegistryReorderPositionTest {
         drop(group, 2, List.of(cardA), null);
 
         assertEquals(List.of("B", "A", "C"), namesOf(group),
-                "dropping on C's left half should place the card immediately before C, not"
-                        + " after it -- see this class's Javadoc for why this currently fails");
+                "dropping on C's left half should place the card immediately before C");
     }
 
     @Test
@@ -152,8 +143,7 @@ class CardGroupRegistryReorderPositionTest {
         drop(group, 2, List.of(cardA), null);
 
         assertEquals(List.of("B", "A", "C"), namesOf(group),
-                "dropping on B's right half should place the card right after B, not all the"
-                        + " way past C -- see this class's Javadoc for why this currently fails");
+                "dropping on B's right half should place the card right after B");
     }
 
     // ── Same-group reorder: dropping past the last card always appends correctly ───────

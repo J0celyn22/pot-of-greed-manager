@@ -13,7 +13,7 @@ import java.util.List;
 import static Model.FilePaths.outputPath;
 
 /**
- * Uses the saved OuicheList ({@code OuicheList.txt}, written by the Save button) instead of a regeneration when
+ * Uses the saved OuicheList ({@code OuicheListDetailed.txt}, written by the Save button) instead of a regeneration when
  * the OuicheList tab opens, if it is still current ({@code ouichelist.md}, point 4, {@code [S4-79]}), and marks the
  * list as modified when an incremental update changes it ({@code [S4-21]}, {@code [S4-80]} "Ask on closing").
  */
@@ -22,7 +22,7 @@ public final class SavedOuicheListLoader {
     /**
      * File name of the saved detailed OuicheList, in the output folder.
      */
-    static final String SAVED_FILE_NAME = "OuicheList.txt";
+    static final String SAVED_FILE_NAME = "OuicheListDetailed.txt";
     private static final Logger logger = LoggerFactory.getLogger(SavedOuicheListLoader.class);
 
     private SavedOuicheListLoader() {

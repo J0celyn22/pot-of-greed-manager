@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  *       one detection cycle, when the caller doesn't know which line (if
  *       any) is the name vs. the print code. Tries every candidate through
  *       {@link #matchText} first, then falls back to
- *       {@link Model.Database.CardNameIndex}-backed multi-language name
+ *       {@link CardNameIndex}-backed multi-language name
  *       matching with edit-distance-tolerant print-code narrowing — see
  *       {@link #matchByFuzzyNameAndPrintCode} for the full tier. The
  *       {@link #matchCandidates(List, boolean)} overload can skip that name
@@ -243,7 +243,7 @@ public final class CardTextMatcher {
      * <p>
      * Not synchronized — every current caller (the camera-scanner detection loop, always on the
      * JavaFX Application Thread; this class's own single-threaded tests) reads and writes it from
-     * one thread at a time, the same assumption {@link Model.Database.CardNameIndex} already
+     * one thread at a time, the same assumption {@link CardNameIndex} already
      * makes for its own cache.
      * </p>
      */
@@ -649,6 +649,18 @@ public final class CardTextMatcher {
      */
     private static int upperCasePrintCodeIndexSize = -1;
 
+    /**
+     * Drops the print-code and name indexes so the next lookup rebuilds them. Size-based
+     * invalidation cannot see a test that removes one synthetic entry and adds another, which
+     * leaves the size unchanged; tests call this before inserting their fixtures.
+     */
+    static void invalidateIndexes() {
+        upperCasePrintCodeIndex = null;
+        upperCasePrintCodeIndexSize = -1;
+        normalizedNameToCardsIndex = null;
+        normalizedNameIndexSize = -1;
+    }
+
     private static Map<String, Card> getUpperCasePrintCodeIndex() throws URISyntaxException {
         Map<String, Card> printedCards = Database.getAllPrintedCardsList();
         if (upperCasePrintCodeIndex == null || printedCards.size() != upperCasePrintCodeIndexSize) {
@@ -844,7 +856,7 @@ public final class CardTextMatcher {
      * handling): that mode narrows the OCR crop to just the print-code corner of the card, so no
      * candidate in the cycle can ever legitimately be a name — trying the name tier there is pure
      * wasted work on every single cycle that doesn't resolve via {@link #matchExactCode}, not a
-     * safety net for something that could actually happen. {@link Model.Database.CardNameIndex}'s
+     * safety net for something that could actually happen. {@link CardNameIndex}'s
      * name lookup is already O(1) per candidate rather than a scan, so this isn't fixing a slow
      * path the way {@link #findByPrintCodeWithConfusableCharacters} fixed one — it's just not
      * paying even a cheap cost for a tier that can never win in this mode.
@@ -939,10 +951,10 @@ public final class CardTextMatcher {
      * it in {@link Database#createAllCardsList}) so that branch stays inert;
      * the other eight are all populated today. This method intentionally indexes live
      * {@link Card} objects out of {@link Database#getAllCardsList()} rather than switching to
-     * {@link Model.Database.CardNameIndex}'s Konami-ID-keyed lookup, so it keeps resolving cards
+     * {@link CardNameIndex}'s Konami-ID-keyed lookup, so it keeps resolving cards
      * that only exist as live objects in {@link Database#getAllCardsList()} (as opposed to a
      * Konami ID in {@link Model.Database.KonamiIdToNames}) — {@link #matchCandidates}'s fuzzy
-     * fallback tier is where {@link Model.Database.CardNameIndex} actually gets used, precisely
+     * fallback tier is where {@link CardNameIndex} actually gets used, precisely
      * because it doesn't need that.
      * </p>
      * <p>

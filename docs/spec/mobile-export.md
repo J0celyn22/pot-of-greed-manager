@@ -137,7 +137,8 @@ dialogs, no dirty mark. `[S4-58]` `[CONFIRM]` still open: it runs on the JavaFX 
   OuicheList (the same computation as the
   Generate buttons, without the HTML files), refreshes the OuicheList view, then writes
   `<Output folder>/OuicheListMobile_<yyyy-MM-dd>.txt`
-  (the folder of `OuicheList.txt`, no file dialog; a file of the same day is replaced). It runs on the JavaFX thread
+  (the folder of `OuicheListDetailed.txt`, no file dialog; a file of the same day is replaced). It runs on the JavaFX
+  thread
   like the Generate buttons, because the OuicheList lives
   in static state used by the view; no progress bar and no Cancel button for now (the spec's rule "progress bar with
   Cancel" for operations over ten seconds is not met if the recompute is slow: not measured). The time of the recompute

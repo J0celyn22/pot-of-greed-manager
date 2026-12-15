@@ -40,7 +40,7 @@ class SavedOuicheListFreshnessTest {
     void newerThanEverySource() throws Exception {
         Path collection = file("collection.ytc", 1_000_000L);
         Path decks = file("decks/Hero/deck.ydk", 2_000_000L).getParent().getParent();
-        Path saved = file("OuicheList.txt", 3_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 3_000_000L);
 
         assertTrue(SavedOuicheListFreshness.isUsable(saved, Arrays.asList(collection, decks)));
     }
@@ -48,7 +48,7 @@ class SavedOuicheListFreshnessTest {
     @Test
     @DisplayName("Not usable when My Collection changed after the saved file")
     void collectionNewer() throws Exception {
-        Path saved = file("OuicheList.txt", 1_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 1_000_000L);
         Path collection = file("collection.ytc", 2_000_000L);
 
         assertFalse(SavedOuicheListFreshness.isUsable(saved, Collections.singletonList(collection)));
@@ -57,7 +57,7 @@ class SavedOuicheListFreshnessTest {
     @Test
     @DisplayName("Not usable when a file deep in the Decks folder changed after the saved file")
     void deckInSubFolderNewer() throws Exception {
-        Path saved = file("OuicheList.txt", 2_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 2_000_000L);
         file("decks/old.ydk", 1_000_000L);
         Path decks = file("decks/Hero/Sub/new.ydk", 3_000_000L).getParent().getParent().getParent();
 
@@ -68,7 +68,7 @@ class SavedOuicheListFreshnessTest {
     @DisplayName("Usable when the newest source has exactly the saved file's date")
     void sameDate() throws Exception {
         Path collection = file("collection.ytc", 2_000_000L);
-        Path saved = file("OuicheList.txt", 2_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 2_000_000L);
 
         assertTrue(SavedOuicheListFreshness.isUsable(saved, Collections.singletonList(collection)));
     }
@@ -77,7 +77,7 @@ class SavedOuicheListFreshnessTest {
     @DisplayName("Not usable: no saved file, a missing source, or no source at all")
     void missingThings() throws Exception {
         Path collection = file("collection.ytc", 1_000_000L);
-        Path saved = file("OuicheList.txt", 2_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 2_000_000L);
 
         assertFalse(SavedOuicheListFreshness.isUsable(folder.resolve("absent.txt"),
                 Collections.singletonList(collection)));
@@ -89,7 +89,7 @@ class SavedOuicheListFreshnessTest {
     @Test
     @DisplayName("An empty Decks folder is a source that did not change")
     void emptyFolder() throws Exception {
-        Path saved = file("OuicheList.txt", 2_000_000L);
+        Path saved = file("OuicheListDetailed.txt", 2_000_000L);
         Path decks = Files.createDirectories(folder.resolve("decks"));
         decks.toFile().setLastModified(1_000_000L);
 

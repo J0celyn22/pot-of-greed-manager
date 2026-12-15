@@ -2,17 +2,23 @@ package View;
 
 import Controller.CardGroupRegistry;
 import Controller.CardGroupRegistryTestSupport;
+import Controller.DragDropManager;
 import Model.CardsLists.Box;
 import Model.CardsLists.Card;
 import Model.CardsLists.CardElement;
 import Model.CardsLists.CardsGroup;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.PickResult;
+import javafx.scene.input.TransferMode;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +34,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * First real, end-to-end drag-and-drop test for the My Collection tab, driven through TestFX's
- * {@link FxRobot} rather than by calling {@link CardGroupRegistry} methods directly.
+ * End-to-end drag-and-drop test for the My Collection tab: a real scene with a real {@link TreeView}, driven by
+ * a synthetic {@link DragEvent} fired on the target cell, so the live drop handler in {@link CardGridCell}
+ * runs without any OS-level gesture (no real pointer, no display-dependent native drag).
  *
  * <p>This builds a minimal but faithful My Collection scene -- a real {@link TreeView} inside a
  * {@link Tab} titled "My Collection" inside a {@link TabPane}, with the same {@code Box} to
@@ -49,11 +56,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * "insert after" the anchor card based on where inside its cell the drop lands, so the drop in
  * this test is offset well clear of that midpoint rather than landing exactly on it.</p>
  *
- * <p>This drives a real, OS-level native drag-and-drop gesture (JavaFX's {@code Dragboard}), not
- * a simulated {@code DragEvent}. It needs an actual display to run against -- native
- * drag-and-drop is known to be unreliable under headless/Monocle setups without further
- * configuration, and behavior can vary across operating systems. Run this locally with a real
- * display first; headless CI support can be revisited once the basic case is confirmed working.</p>
+ * <p>The drag source state ({@code DragDropManager.startMiddleDrag}) is set directly, which is what the
+ * cell's drag-detected handler does before the native gesture starts; the drag-detected handler itself
+ * needs a real {@code Dragboard} and is therefore not covered here.</p>
  */
 @ExtendWith(ApplicationExtension.class)
 class CardGridCellDragAndDropTest {
@@ -138,18 +143,45 @@ class CardGridCellDragAndDropTest {
     }
 
     @Test
-    void draggingACardOntoAnotherCardMovesItWithinTheCategory(FxRobot robot) {
+    void droppingACardOnTheRightHalfOfAnotherCardMovesItAfterIt(FxRobot robot) {
         WaitForAsyncUtils.waitForFxEvents();
         assertEquals(List.of("Alpha", "Bravo", "Charlie"), currentCardOrder());
 
-        CardGridCell sourceCell = findCardGridCell(robot, "Alpha");
-        CardGridCell targetCell = findCardGridCell(robot, "Charlie");
-
-        robot.drag(sourceCell.wrapper)
-                .dropTo(robot.offset(targetCell.wrapper, DROP_SIDE_OFFSET, 0));
-        WaitForAsyncUtils.waitForFxEvents();
+        dropOnCell(robot, "Alpha", "Charlie", CARD_WIDTH / 2 + DROP_SIDE_OFFSET);
 
         assertEquals(List.of("Bravo", "Charlie", "Alpha"), currentCardOrder());
+    }
+
+    @Test
+    void droppingACardOnTheLeftHalfOfAnotherCardMovesItBeforeIt(FxRobot robot) {
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(List.of("Alpha", "Bravo", "Charlie"), currentCardOrder());
+
+        dropOnCell(robot, "Alpha", "Charlie", CARD_WIDTH / 2 - DROP_SIDE_OFFSET);
+
+        assertEquals(List.of("Bravo", "Alpha", "Charlie"), currentCardOrder());
+    }
+
+    /**
+     * Starts a middle-pane drag of {@code draggedName} and fires a drop on {@code targetName}'s cell at
+     * {@code localX} (pixels from the cell's left edge).
+     */
+    private void dropOnCell(FxRobot robot, String draggedName, String targetName, double localX) {
+        CardGridCell sourceCell = findCardGridCell(robot, draggedName);
+        CardGridCell targetCell = findCardGridCell(robot, targetName);
+        robot.interact(() -> {
+            DragDropManager.startMiddleDrag(List.of(sourceCell.getItem()));
+            // fireEvent recomputes the local x from the scene and screen coordinates, so those are
+            // what must carry the position inside the cell.
+            Point2D scenePoint = targetCell.wrapper.localToScene(localX, 10);
+            Point2D screenPoint = targetCell.wrapper.localToScreen(localX, 10);
+            DragEvent dropEvent = new DragEvent(targetCell.wrapper, targetCell.wrapper, DragEvent.DRAG_DROPPED,
+                    null, scenePoint.getX(), scenePoint.getY(), screenPoint.getX(), screenPoint.getY(),
+                    TransferMode.MOVE, sourceCell.wrapper, targetCell.wrapper,
+                    new PickResult(targetCell.wrapper, scenePoint.getX(), scenePoint.getY()));
+            Event.fireEvent(targetCell.wrapper, dropEvent);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
     }
 
     private List<String> currentCardOrder() {
@@ -176,7 +208,7 @@ class CardGridCellDragAndDropTest {
      * callback runs before JUnit's own {@code @BeforeEach} methods, so a reset there would wipe
      * out the group registration {@code @Start} had just performed while building the scene,
      * and {@code findGroupForCardElement} would never find it during the drop. With a single
-     * test method in this class there is nothing to isolate between tests within it anyway.
+     * test method builds its own scene in {@code @Start}, there is nothing to isolate between tests.
      */
     @AfterEach
     void cleanUpSharedRegistries() {

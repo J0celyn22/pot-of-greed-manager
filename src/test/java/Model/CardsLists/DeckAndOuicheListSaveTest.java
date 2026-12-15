@@ -17,7 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Save tests for Deck files ({@code .ydk}) and for {@code OuicheList.txt}
+ * Save tests for Deck files ({@code .ydk}) and for {@code OuicheListDetailed.txt}
  * ({@code OuicheListIO.ouicheListSave}).
  *
  * <p>Spec basis: {@code decks-and-collections.md} "Deck file (.ydk)" (sections #main, #extra,
@@ -102,7 +102,7 @@ class DeckAndOuicheListSaveTest {
     }
 
     @Test
-    @DisplayName("OuicheList.txt: collection cards and linked-deck cards with unknown codes are written")
+    @DisplayName("OuicheListDetailed.txt: collection cards and linked-deck cards with unknown codes are written")
     void ouicheListSave_collectionAndLinkedDeck_unknownCodes() throws Exception {
         ThemeCollection collection = new ThemeCollection();
         collection.setName("Coll");
@@ -115,7 +115,7 @@ class DeckAndOuicheListSaveTest {
         detailed.addCollection(collection);
         OuicheList.setDetailedOuicheList(detailed);
 
-        Path file = folder.resolve("OuicheList.txt");
+        Path file = folder.resolve("OuicheListDetailed.txt");
         OuicheListIO.ouicheListSave(file.toString());
         List<String> lines = Files.readAllLines(file);
 
@@ -125,7 +125,7 @@ class DeckAndOuicheListSaveTest {
     }
 
     @Test
-    @DisplayName("OuicheList.txt: a standalone-deck card without passcode and print code but with a raw code keeps it [S4-64]")
+    @DisplayName("OuicheListDetailed.txt: a standalone-deck card without passcode and print code but with a raw code keeps it [S4-64]")
     void ouicheListSave_standaloneDeck_rawCodeOnly_isKept() throws Exception {
         Deck standalone = new Deck();
         standalone.setName("Standalone");
@@ -143,7 +143,7 @@ class DeckAndOuicheListSaveTest {
     }
 
     @Test
-    @DisplayName("OuicheList.txt: a card with no code at all writes no line of text null")
+    @DisplayName("OuicheListDetailed.txt: a card with no code at all writes no line of text null")
     void ouicheListSave_noCodeAtAll_noNullText() throws Exception {
         Deck standalone = new Deck();
         standalone.setName("Standalone");

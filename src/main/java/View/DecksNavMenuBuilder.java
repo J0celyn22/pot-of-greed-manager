@@ -40,22 +40,21 @@ public final class DecksNavMenuBuilder {
         ContextMenu contextMenu = NavigationContextMenuBuilder.styledContextMenu();
 
         Runnable removeAction = () -> {
-            if (!NavigationContextMenuBuilder.isCollectionEmpty(collection)
-                    && !NavigationContextMenuBuilder.confirmRemoval("Collection")) {
-                return;
-            }
-            if (decksAndCollections != null && decksAndCollections.getCollections() != null) {
-                decksAndCollections.getCollections().remove(collection);
+            if (decksAndCollections != null && decksAndCollections.getCollections() != null
+                    && DecksFolderUi.removeCollection(collection, decksAndCollections)) {
                 Controller.UserInterfaceFunctions.markAllDecksAndCollectionsDirty();
                 Controller.UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
                 NavigationContextMenuBuilder.refreshDecksAndCollectionsView();
             }
         };
 
+        MenuItem addDeckItem = makeDecksAddLinkedDeckToCollectionItem(collection);
+        addDeckItem.setVisible(!collection.isGlobal());
+
         contextMenu.getItems().addAll(
                 makeDecksAddCollectionAfterItem(collection, decksAndCollections),
                 makeDecksAddGlobalCollectionAfterItem(collection, decksAndCollections),
-                makeDecksAddLinkedDeckToCollectionItem(collection),
+                addDeckItem,
                 makeDecksAddArchetypeMenu(collection),
                 makeDecksRenameItem(collection),
                 GlobalCollectionMenuItem.create(collection),
@@ -114,29 +113,7 @@ public final class DecksNavMenuBuilder {
                 populateDeckMoveMenu(moveMenu, deck, decksAndCollections, parentCollection, isLinked));
 
         Runnable removeAction = () -> {
-            if (!NavigationContextMenuBuilder.isDeckEmpty(deck)
-                    && !NavigationContextMenuBuilder.confirmRemoval("Deck")) {
-                return;
-            }
-            boolean removed = false;
-            if (decksAndCollections.getDecks() != null) {
-                removed = decksAndCollections.getDecks().remove(deck);
-            }
-            if (!removed && decksAndCollections.getCollections() != null) {
-                outer:
-                for (Model.CardsLists.ThemeCollection themeCollection : decksAndCollections.getCollections()) {
-                    if (themeCollection == null || themeCollection.getLinkedDecks() == null) {
-                        continue;
-                    }
-                    for (List<Model.CardsLists.Deck> group : themeCollection.getLinkedDecks()) {
-                        if (group != null && group.remove(deck)) {
-                            removed = true;
-                            break outer;
-                        }
-                    }
-                }
-            }
-            if (removed) {
+            if (DecksFolderUi.removeDeck(deck, decksAndCollections)) {
                 Controller.UserInterfaceFunctions.markAllDecksAndCollectionsDirty();
                 Controller.UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
                 NavigationContextMenuBuilder.refreshDecksAndCollectionsView();
@@ -215,7 +192,7 @@ public final class DecksNavMenuBuilder {
 
         if (decksAndCollections.getCollections() != null) {
             for (Model.CardsLists.ThemeCollection themeCollection : decksAndCollections.getCollections()) {
-                if (themeCollection == null) {
+                if (themeCollection == null || themeCollection.isGlobal()) {
                     continue;
                 }
                 String collName = sanitize(themeCollection.getName());
@@ -812,10 +789,8 @@ public final class DecksNavMenuBuilder {
             }
             navItem.startInlineRename(
                     newName -> {
-                        if (modelObject instanceof Model.CardsLists.Deck) {
-                            ((Model.CardsLists.Deck) modelObject).setName(newName);
-                        } else if (modelObject instanceof Model.CardsLists.ThemeCollection) {
-                            ((Model.CardsLists.ThemeCollection) modelObject).setName(newName);
+                        if (!DecksFolderUi.rename(modelObject, newName)) {
+                            return;
                         }
                         navItem.getLabel().setText(newName);
                         NavigationContextMenuBuilder.refreshDecksAndCollectionsView();

@@ -3,6 +3,7 @@ package Utils;
 import Model.CardsLists.Card;
 import Model.Database.CardDatabaseManager;
 import Model.Database.Database;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -158,7 +159,7 @@ class CardTextMatcherTest {
 
     /**
      * Scans {@link Database#getAllPrintedCardsList()} for a print code whose Konami ID has more
-     * than one alias-card artwork variant ({@link Model.Database.CardDatabaseManager#getAliasCards})
+     * than one alias-card artwork variant ({@link CardDatabaseManager#getAliasCards})
      * — the same fixture-hunting approach {@link #findAnyPrintedCard} and
      * {@link #findAnyCardWithEnglishName} already use elsewhere in this file, since a real
      * multi-artwork card (e.g. one with several alternate arts) is common enough in the loaded
@@ -239,6 +240,11 @@ class CardTextMatcherTest {
     }
 
     // --- print code tier: confusable-character (0/O, 1/I) OCR misreads, via synthetic fixtures -
+
+    @BeforeEach
+    void invalidateMatcherIndexes() {
+        CardTextMatcher.invalidateIndexes();
+    }
 
     private static Card buildSyntheticPrintedCard(String printCode) {
         Card card = new Card();
