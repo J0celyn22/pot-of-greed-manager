@@ -37,3 +37,7 @@ target/
 ### Mac OS ###
 .DS_Store
 .aider*
+
+# Third-party binaries (not versioned)
+dependencies.rar
+src/main/java/Lib/

@@ -1,0 +1,3 @@
+seleniumbase
+opencv-python
+rapidocr
