@@ -1,38 +1,46 @@
 # Pot of Greed Manager — Feuille de route jusqu'au printemps 2027
 
-Nov 26, 2026 · @Jocelyn · dernière mise à jour : 12/12/2026 (conversation « Desktop 3 » : format OuicheList sauvegardé,
-chargement au lieu du recalcul)
+Nov 26, 2026 · @Jocelyn · dernière mise à jour : 16/12/2026 (conversation « Mobile » : base de cartes sur le téléphone,
+décisions `[S4-91]` à `[S4-95]` ; mise à jour de la base de cartes Desktop décidée)
 
 ## Objectif et échéance
 
 Sortir une **V1 de l'appli mobile Android fin mars 2027** (avril = marge), sans bloquer la stabilisation du Desktop.
 
-Périmètre minimal de la V1 mobile :
+Périmètre minimal de la V1 mobile (révisé le 16/12) :
 
-- Import d'un fichier OuicheList exporté par le Desktop (transfert manuel, sens Desktop → Mobile uniquement).
-- Scan et identification rapide de la carte (pas de l'édition : le PrintCode n'est pas lu).
-- Affichage : carte voulue ou non, ×N restant, Deck/Collection d'origine, condition et rareté exigées (à vérifier à
-  l'œil), noms dans la langue de l'utilisateur et images (carte, artwork voulu) issus d'un **pack de cartes** produit
-  par le Desktop.
+- Import du **fichier OuicheList compact** `OuicheListCompact.txt` écrit par le Desktop (transfert manuel, sens
+  Desktop →
+  Mobile uniquement ; formats 2 et 3). Plus de JSON dédié (`[S4-92]`).
+- Scan et identification rapide de la carte (pas de l'édition : le PrintCode n'est pas lu par le scanner).
+- Affichage : carte voulue ou non, ×N restant, condition et rareté exigées (à vérifier à l'œil), artwork voulu en image,
+  noms dans la langue de l'utilisateur (2 langues) et images issus d'une **base de cartes construite par le téléphone**
+  à
+  partir des mêmes fichiers publics que le Desktop (`[S4-77]`, `[S4-93]`). **Pas d'origine Deck / Collection ni
+  d'exemplaires possédés en V1** (`[S4-95]`) : ils reviennent avec la lecture du fichier détaillé.
+- Édition (PrintCode) exigée : le fichier compact la porte quand une édition précise est demandée (`[S4-91]`, quatrième
+  champ) et le mobile l'affiche en texte (vérification à l'œil).
+- Lignes « à améliorer » (`#Upgrade`) : affichées avec la condition et la rareté voulues.
 - Bouton **Valider** : décrémente le compte sur la copie locale de l'OuicheList ; un nouvel import remplace cet état.
-- Hors ligne à l'usage, économe en batterie, bouton pour couper la caméra. Connexion nécessaire seulement au premier
-  lancement et pour mettre à jour les modèles (téléchargés dans le dossier `files` de l'appli).
-- Édition (PrintCode) non vérifiée par le scanner. Quand le Desktop veut une édition précise, l'export porte le
-  `print_code` et le mobile l'affiche en texte (vérification à l'œil).
-- Lignes « substandard » (carte possédée mais de qualité insuffisante) affichées avec la condition et la rareté des
-  exemplaires possédés.
+- Hors ligne à l'usage, économe en batterie, bouton pour couper la caméra. **Connexion nécessaire** au premier lancement
+  (modèles et construction de la base de cartes, environ 5 minutes), pour les images pas encore téléchargées et pour les
+  mises à jour. Rien n'est téléchargé sur données mobiles sauf réglage (`[S4-94]`) ; une question précède le premier
+  téléchargement.
+- Lignes du fichier sans code utilisable ou illisibles : comptées à l'import et listées dans les réglages, jamais
+  perdues.
 
 Hors V1 : journal ou export Mobile → Desktop, iPhone, serveur, lecture du PrintCode par OCR, repli de reconnaissance par
-le nom (voir « Après le printemps »), téléchargement du pack de cartes depuis l'appli (en V1 le pack est déplacé à la
-main), lecture du fichier OuicheList natif du Desktop, collection et recalcul de l'OuicheList sur le téléphone. Les
-cartes achetées sont toujours ajoutées à la collection via le Desktop.
+le nom (voir « Après le printemps »), lecture du fichier détaillé du Desktop, de My Collection et de Decks et
+Collections,
+collection et recalcul de l'OuicheList sur le téléphone, option « tout télécharger ». Les cartes achetées sont toujours
+ajoutées à la collection via le Desktop.
 
-**Extension de périmètre (décidée les 05-06/12/2026)** : l'avance prise en décembre a permis d'élargir la V1 avec une
-**base de cartes sur le mobile**, sans passer avant « une appli qui fonctionne ». Elle annule la décision du 29/11 « pas
-de base de cartes sur le mobile en V1 ». Forme retenue : un pack ZIP écrit par le Desktop (noms dans les 8 langues du
-Desktop, jusqu'à 2 langues affichées, images de **toutes** les cartes en taille réelle plus une version réduite),
-déplacé à la main sur le téléphone. Détails : `docs/spec/mobile-display.md`, section 5 (« Card data requirements »), et
-section « Cartes, images et étiquettes » ci-dessous.
+**Base de cartes sur le mobile (décisions du 05-06/12, révisées les 11-16/12)** : le pack ZIP écrit par le Desktop est
+**abandonné** (`[S4-77]`). Le téléphone télécharge les mêmes fichiers que le Desktop (`cardinfo.php?misc=yes`, index de
+noms ygoresources, table des PrintCodes, images), construit sa base (SQLite), et la met à jour quand les sources
+changent.
+Spécification : `docs/spec/mobile-card-database.md`. Le Desktop refait sa propre base de la même façon (`[S4-93]`,
+`docs/spec/card-database.md`).
 
 ## Principes de travail
 
@@ -45,7 +53,12 @@ caractérisation d'abord, changements petits et isolés.
 - **Refactorings ciblés prévus** : recherche par identité au lieu du nom (navigation, Move to...) ; lecteur unique du
   format collection ; mécanisme commun de tâches en arrière-plan (progression, Cancel, « Incomplete ») ; synchro
   incrémentale de l'OuicheList si nécessaire.
-- **Code mort** listé dans les specs : supprimé au fil de l'eau.
+  Un refactoring plus général doit aussi être effectué : noms de certaines variables ou classes (par exemple RealMain =>
+  MainWindow, ou un changement des noms des différentes parties de l'écran, s'il reste des parties nommées pour leur
+  position plutôt que leur fonction)), réorganisation au niveau de la classe Main, moins de création d'éléments visiels
+  par le code Java mais plutôt une utilisation de fichiers fxml (besoin de résoudre un problème qui empêche
+  l'application d'accéder à ces fichiers).
+- **Code mort** listé dans les specs (non exhaustif ?) : supprimé au fil de l'eau.
 - **Audits légers seulement** : un passage d'outils (PMD/CPD, SpotBugs, code inutilisé) ; un mini-audit de zone avant
   d'y travailler ; un profilage (VisualVM ou JFR) du lancement, d'un changement de filtre et de la première visite de
   Decks and Collections.
@@ -94,27 +107,32 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
   l'icône adaptative (`app_icon_v2.zip`) ; à vérifier sur le téléphone.
 - [x] Signalement à l'import des cartes voulues sans label du classifieur (livré dans la version 4) : nombre dans la
   notification, liste dans les réglages.
-- [ ] ~~**Tester le pack de cartes sur le téléphone**~~ **Caduc (11/12, `[S4-77]`)** : le Desktop ne produit plus de
-  pack ; le mobile construira sa base ; ancien texte :  : 2,0 Go ; import depuis les réglages (copie dans le stockage de
-  l'appli, espace double) ou `adb push` vers `/sdcard/Android/data/io.github.j0celyn22.potofgreedmanager/files/`.
-  Vérifier : images, rangée d'artworks, visionneuse, noms dans 2 langues, `ZipFile` sur un ZIP de cette taille, `.zip`
-  dans le sélecteur de fichiers.
-- [ ] ~~Aligner le lecteur sur le brouillon 5 de l'export~~ **Caduc (12/12, `[S4-81]`)** : le lecteur lira le fichier
-  compact ; ancien texte :  : afficher les exemplaires possédés (`owned`) d'une entrée `missing` qui en porte (entrées
-  fusionnées) ; vérifier avec le vrai export du 05/12 (fichier produit par le bouton Desktop, brouillon 5 ;
-  `docs/sample/ouichelist_mobile_sample.json` régénéré à la forme réelle de l'exporteur).
-- [ ] Retouches d'interface issues des premiers essais (à lister par le propriétaire) ; seuils de balayage, taille des
+- [x] ~~Tester le pack de cartes sur le téléphone~~ **Caduc (11/12, `[S4-77]`)** : remplacé par la base construite sur
+  le
+  téléphone (ci-dessous).
+- [x] ~~Aligner le lecteur sur le brouillon 5 de l'export~~ **Caduc (12/12, `[S4-81]`)** : le JSON mobile n'est plus lu.
+- [x] **Lecteur du fichier compact** (`wanted/CompactList*.kt`, `WantedListReader`) : formats 2 et 3, casse ignorée,
+  édition en quatrième champ, avertissement si format plus récent, lignes illisibles ou sans passcode signalées ;
+  75 vérifications JVM, essayé sur le téléphone (le fichier compact fonctionne, `[S4-92]`).
+- [x] **Base de cartes du mobile** (`docs/spec/mobile-card-database.md`, `carddata/source/`) : lecture en flux,
+  jointure,
+  table des PrintCodes, magasin SQLite, mise à jour, images, règle réseau ; validée sur le Redmi le 13/12.
+- [ ] Retouches d'interface issues des essais (au fil de l'usage, par le propriétaire) ; seuils de balayage, taille des
   images, contenu de la bande en mode Binder.
+- [ ] **Lecture du fichier détaillé `OuicheListDetailed.txt`** (format 3) : origines, exemplaires possédés, édition ; à
+  spécifier d'abord (voir la première tâche de la prochaine conversation mobile).
 - [ ] Spécifier le repli de reconnaissance (voir « Après le printemps » et la section « Cartes, images et
   étiquettes ») : nom puis PrintCode, délais, batterie, mode classeur.
-- [ ] Vérifier la licence. Fait : dépôt Draw2 en AGPL-3.0. À faire : licence des poids du modèle (fiche Hugging Face),
-  compatibilité avec la distribution, y compris l'hébergement des fichiers ONNX exportés pour le téléchargement.
-  S'ajoute : droits sur les images et noms de cartes du pack (usage personnel de copies propres ; ne pas publier un
-  pack).
+- [x] Vérifier la licence. Fait : dépôt Draw2 et poids du modèle (fiche Hugging Face `HichTala/draw2`) en AGPL-3.0 ;
+  Ultralytics en AGPL-3.0 ; le dépôt mobile est publié sous AGPL-3.0 (fichier `LICENSE`), donc cohérent avec le code du
+  pipeline et les modèles. Hébergement des fichiers ONNX exportés : à faire sous AGPL-3.0 (mention de Draw2, de la
+  licence et de la méthode d'export avec le fichier). Les images et noms de cartes sont téléchargés par le téléphone
+  pour l'usage du propriétaire (rien n'est distribué).
 - [ ] Téléchargement des modèles : décidé (connexion au premier lancement et à chaque mise à jour, fichiers dans le
-  dossier `files` de l'appli). À décider : où héberger les fichiers (dépend de la licence), vérification d'intégrité,
-  mise à jour. Le téléchargement du pack d'images (14 883 images, 2,4 Go à la source, avec délai entre les requêtes) est
-  à traiter après la V1 ; le format du pack est le contrat que ce téléchargement remplira.
+  dossier `files` de l'appli). La licence ne bloque plus l'hébergement : les poids Draw2 sont en AGPL-3.0, donc les
+  fichiers ONNX exportés peuvent être hébergés à condition de les accompagner de la licence AGPL-3.0, de la mention de
+  Draw2 et de la méthode d'export. À décider : où héberger les fichiers (par exemple les Releases du dépôt mobile ou un
+  dépôt Hugging Face), vérification d'intégrité, mise à jour.
 
 **Desktop**
 
@@ -153,14 +171,15 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
 - [x] Condition et rareté : enregistrées pour la collection possédée et pour les Collections (testé), pas pour les Decks
   (décision du propriétaire, 07/12). **`OuicheList.txt` écrit désormais `|condition|rareté|étiquettes` (décision du
   11/12, `[S4-80]`, qui annule celle du 07/12)**.
-- [ ] Restent de la liste d'origine : « renommer/supprimer sans effet sur le disque » (non traité) ; refonte de la base
-  de données prévue plus tard, donc pas de temps excessif ici.
+- [ ] Restent de la liste d'origine : « renommer/supprimer sans effet sur le disque » (corrigé depuis, `[S4-88]`) ; la
+  refonte de la base de cartes est **décidée** (`[S4-93]`, voir ci-dessous).
 - [ ] **Mettre à jour le Kanban** : trier selon les quatre catégories **et** rattraper le retard (beaucoup de travail
   fait n'a pas de carte) ; voir la section « Kanban : mise à jour à faire » plus bas et l'invite dédiée.
 - [ ] **Prochaines tâches Desktop (décidées le 12/12, mises à jour le 15/12)** :
-  (a) **retrait du bouton « OuicheList mobile »** (`[S4-81]`) **reporté** : rien n'est retiré (bouton,
-  `OuicheListMobileExportService`, `OuicheListMobileExporter`, tests) tant que le mobile n'importe pas correctement le
-  fichier compact `OuicheListCompact.txt` ; ensuite tout est retiré d'un coup ; (b) [x] **« Loose » renommé « Global »**
+  (a) [ ] **retrait du bouton « OuicheList mobile »** (`[S4-81]`) **autorisé le 16/12 (`[S4-92]`)** : le mobile lit
+  le fichier compact (validé sur le téléphone) ; retirer d'un coup le bouton, `OuicheListMobileExportService`,
+  `OuicheListMobileExporter`, `OuicheListMobileExporterTest` et `mobile-export.md` (garder `getMatchedOwnedCopy()` et
+  `OuicheListSubstandardMatchTest`) ; (b) [x] **« Loose » renommé « Global »**
   (`[S4-82]`), livraison 20, vérifiée (1084 tests, seuls les 4 échecs connus) :
   menus (« Add Global Collection », nom par défaut « New Global Collection »), marqueur `#Global` écrit, `#Loose` encore
   lu (migré à la prochaine sauvegarde), `ThemeCollection.isGlobal()` / `setGlobal(boolean)`, specs, tests ;
@@ -208,6 +227,21 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
   des modifications non enregistrées, sélection vidée, OuicheList régénérée si elle existe ; 9 tests
   (`DecksAndCollectionsReloadTest`) ; reste : le Load de My Collection est toujours à usage unique, et l'échec d'un
   Load n'affiche toujours aucun message.
+- [ ] **Mise à jour de la base de cartes Desktop (`[S4-93]`, décidée le 16/12)** : portage en Java de la logique écrite
+  et
+  testée pour le mobile (Kotlin pur), magasin SQLite, correctifs de la mise à jour. Spec :
+  `docs/spec/card-database.md` ;
+  liste détaillée et ordre : `docs/desktop_database_changes.md` (A1 à A7, B1 à B9, C, D1 à D5, plan de portage H). Ordre
+  conseillé : A1 à A3 (appeler la mise à jour, étapes indépendantes, nouveau `cardinfo` utilisé aussitôt), puis A4, A6,
+  A7 (`checkDBVer.php`, fichiers gardés), puis B (jointure par `konami_id`, tous les Konami ID d'un nom, table des
+  PrintCodes),
+  puis le magasin SQLite, enfin D. Critère d'acceptation : les chiffres des données réelles de la section E de la liste
+  (14 734 cartes, 14 448 jointures par `konami_id`, 77 par nom, 209 sans identifiant, 31 identifiants non atteints).
+- [ ] **Champ édition du fichier compact (`[S4-91]`, décidé le 16/12)** : quatrième champ optionnel
+  `[Nx]code[,*N][|condition|rareté|printcode]`, écrit seulement quand une édition précise est exigée ; changer
+  `CardElement.toShoppingLine()` ; mettre à jour la grammaire de `ouichelist.md` ; le mobile le lit déjà.
+  Changer ce champ pour faire comme la sauvegarde de la Collection (OwnedCardsCollection) ou éditer celle-ci (si un
+  printCode est présent, il remplace le passCode. On le reconnaît à la présence du tiret ("-").
 - [x] Contrat d'export Desktop → Mobile : brouillon 5 dans le dépôt (`docs/spec/mobile-export.md`, 05/12). Les noms de
   cartes n'en font pas partie.
 - [x] Changement Desktop pour les lignes substandard : fait d'après le brouillon 5 (la ligne garde la copie possédée
@@ -259,6 +293,10 @@ fusionnées) ne concerne que le JSON, qui disparaît avec le bouton ; le point 4
 point 5 est **remplacé** : le mobile lira d'abord le **fichier compact** `OuicheListCompact.txt` (format 2,
 `ouichelist.md`, « Saved files: grammar »), puis plus tard My Collection, Decks et Collections et la liste détaillée, et
 pourra générer les deux OuicheLists (le mobile construit sa propre base de cartes à partir des mêmes fichiers sources).
+**Mise à jour du 16/12/2026 :** les demandes utiles sont maintenant dans `docs/desktop_database_changes.md` et
+`docs/spec/card-database.md` (base de cartes Desktop, `[S4-93]`), `[S4-91]` (champ édition du fichier compact) et
+`[S4-92]`
+(retrait de l'export mobile JSON, car le mobile lit le fichier compact).
 Le texte ci-dessous est conservé comme historique.
 
 Demandes issues du travail mobile des 05-06/12/2026, à traiter dans les specs et le code Desktop. Les spécifications
@@ -301,76 +339,72 @@ mobiles sont dans `docs/spec/mobile-display.md` (à ajouter au dépôt Desktop, 
    `OuicheListComputer` 878, `OuicheListUpdater` 1 380, `OuicheListPoolIndex` 141, `OuicheList` 627). À spécifier avant
    d'écrire du code ; voir « Après le printemps ».
 
-## Appli mobile : état au 06/12/2026
+## Appli mobile : état au 16/12/2026
 
-Version 4 plus l'icône, sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36).
+Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/spec/mobile-display.md` (écran, brouillon
+6)
+et `docs/spec/mobile-card-database.md` (base de cartes, brouillon 5).
 
-- **Écran** : caméra plein écran ; barre du haut (caméra on/off, Live/Scan, Scan now, Single/Binder, Import, Réglages) ;
-  **feuille de résultat** en bas, ouverte ou réduite en bande (clic ou balayage vertical sur la poignée).
-- **Feuille ouverte** : noms (langue 1, langue 2 en petit), pastille (×N restants, fait, pas dans la liste, pas de
-  liste), image de l'artwork voulu avec flèches ‹ › et balayage entre les lignes voulues (les lignes terminées sont
-  sautées), champs non vides (condition « ou mieux », rareté, édition en évidence, artwork, « vous possédez » pour le
-  substandard, origines), rangée de tous les artworks de la carte (ceux acceptés par la ligne encadrés), visionneuse
-  plein écran, Valider. Après Valider, passage à la ligne suivante encore ouverte ; puis état « fait ».
-- **Mode Binder** : bande réduite avec résumé (« 9 cards: 3 needed, 1 substandard, 1 done, 4 not needed ») ; chaque
-  carte identifiée porte une marque sur sa boîte (`x2`, `sub`, `done`, `no`), toucher une boîte l'affiche dans la
-  feuille.
-- **Dernier résultat persistant** : la dernière carte identifiée reste, estompée (« last seen »), jusqu'à une nouvelle
-  identification ; Valider reste actif. Identification incertaine : « Not sure » avec la meilleure hypothèse (liste de
-  candidats reportée).
-- **Origines** jamais séparées en lignes distinctes : liste d'information, deux premières puis « +N more ».
-- **Pack de cartes** : lu en place (ZIP), importé depuis les réglages ou posé à la main ; langues choisies dans les
-  réglages (français puis anglais par défaut) ; repli sur l'anglais puis sur le nom de l'étiquette ; avertissement si
-  `card_data_version` diffère entre la liste et le pack.
-- **Tests** : `tools/display_test` (JVM, 66 vérifications, passent chez le propriétaire) pour `carddata/` et
-  `display/` ; `tools/make_card_pack.py` et `tools/label_check.py`. Le code Compose n'est pas compilable côté assistant
-  (dépendances Android inaccessibles) : il a été compilé et exécuté par le propriétaire.
-- **Non testé sur téléphone** : tout ce qui dépend du pack (images, artworks, visionneuse, noms), la limite de taille du
-  ZIP, la copie de 2 Go à l'import, `.zip` dans le sélecteur, les conflits de balayage entre la zone de ligne et la
-  rangée d'artworks.
-- **Non construit** : candidats multiples, détection de l'artwork exposé, repli de reconnaissance, téléchargement du
-  pack, lecture du fichier natif, collection sur le téléphone.
-- **Dépôt** : `docs/spec/mobile-display.md` (spec, brouillon 4) ; `tools/` (`display_test`, `make_card_pack.py`,
-  `label_check.py`). `wanted/ResultDescriber.kt` n'est plus utilisé par l'appli (gardé pour `wanted_test`).
+- **Écran** : inchangé (caméra plein écran, barre du haut, feuille de résultat ouverte ou en bande, mode Binder, dernier
+  résultat persistant, Valider). Différences : les champs affichés viennent du fichier compact (condition « ou mieux »,
+  rareté, artwork, **édition quand le Desktop l'écrit**, `[S4-91]`) ; **pas d'origine ni d'exemplaires possédés en V1**
+  (`[S4-95]`), le code les garde pour le fichier détaillé.
+- **Liste** : le fichier compact `OuicheListCompact.txt` (formats 2 et 3, sections sans égard à la casse, un format plus
+  récent est lu avec un avertissement). Les codes sans passcode utilisable (texte `null`, PrintCode inconnu) et les
+  lignes
+  illisibles sont comptés à l'import et listés dans les réglages, jamais perdus. Le JSON de l'ancien export n'est plus
+  lu (`[S4-92]`). Les compteurs de Valider sont indexés par la position de la ligne dans le fichier (stable).
+- **Base de cartes construite sur le téléphone** (`[S4-77]`, `[S4-93]`) : sources `cardinfo.php?misc=yes` (jointure par
+  `konami_id` : 14 448 cartes sur 14 734, 209 sans identifiant), index des noms ygoresources en 8 langues, table des
+  PrintCodes (4 391 sets, 255 961 codes) ; magasin SQLite ; superpositions Genesys ; faits des cartes gardés tels quels.
+  Mise à jour : version de `cardinfo` par `checkDBVer.php`, révision et manifestes ygoresources, requêtes espacées (10
+  par
+  seconde), reprise après interruption, un fichier non invalidé n'est jamais redemandé (`[S4-94]`).
+- **Images** : téléchargées à la première utilisation et pour la liste importée (artwork voulu en taille réelle
+  d'abord),
+  puis gardées. Aucune image n'est chargée du réseau sans être conservée.
+- **Réseau** (`[S4-94]`) : rien n'est téléchargé hors réseau non facturé à l'usage, sauf si l'option « Also use mobile
+  data » est activée ; avant le premier téléchargement, une fenêtre propose « Download now » ou « Later ».
+- **Essai du 13/12** : la fenêtre apparaît ; la progression s'affiche dans les réglages ; première construction
+  d'environ
+  5 minutes, écran éteint sans problème ; noms dans deux langues et images visibles ; 2,15 Go de données dont un ancien
+  pack probable (supprimé automatiquement au démarrage).
+- **Tests JVM** (chez l'assistant et chez le propriétaire) : `tools/display_test` (53), `tools/carddata_test` (107 +
+  58 +
+  48 + 17), `tools/wanted_test` (75). Le code Android n'est pas compilable côté assistant.
+- **Non construit** : lecture du fichier détaillé, candidats multiples, détection de l'artwork exposé, repli de
+  reconnaissance, option « tout télécharger », service au premier plan, collection sur le téléphone.
 
-## Cartes, images et étiquettes (mesures des 05-06/12/2026)
+## Cartes, images et étiquettes (mesures des 05-13/12/2026)
 
-Mesures faites par le propriétaire avec `tools/make_card_pack.py` (14 883 images, 14 711 cartes dans `cardinfo.json`) :
-
-| Palier                                     | Moyenne | Total    |
-|--------------------------------------------|---------|----------|
-| Source JPEG (421×614)                      | 163 Ko  | 2 429 Mo |
-| Taille réelle recodée en WebP (qualité 80) | 123 Ko  | 1 831 Mo |
-| Réduite, 168 px de large, WebP 80          | 11,7 Ko | 175 Mo   |
-
-- Le recodage WebP ne gagne que 25 % ; pack complet d'environ 2,0 Go, soit environ 6 % sous 2³¹ octets : une base plus
-  grande peut dépasser la limite, non testée, d'Android pour un ZIP. Parades : qualité WebP plus basse, découpage en
-  plusieurs ZIP.
+- **Images** : source 421×614, 163 Ko en moyenne (14 883 images, 2 429 Mo en tout) ; version réduite 168 px environ
+  11,7 Ko. Le téléphone ne télécharge plus tout : l'artwork voulu de chaque ligne en taille réelle (environ 330 Mo pour
+  2 000 lignes), les autres artworks en petit, le reste à la demande. Plus de limite de taille de ZIP.
 - Étiquettes (`labels.json`) : 750 cartes de `cardinfo.json` n'ont pas de label (probablement des cartes récentes,
-  environ 5 %) : le scanner ne peut pas les reconnaître. Le mobile en signale le nombre quand une carte voulue est dans
-  ce cas.
+  environ
+  5 %) : le scanner ne peut pas les reconnaître. Le mobile en signale le nombre quand une carte voulue est dans ce cas.
 - **Repli de reconnaissance (idée du propriétaire, à spécifier, non construit)** : Draw2 sur le rectangle de la carte ;
-  sans résultat après un délai, lire le nom dans les zones du haut et du bas (illisible quand beaucoup de cartes sont
-  dans l'image) ; sans résultat, approcher la caméra et lire le PrintCode, qui donne une réponse certaine si la base
-  contient tous les PrintCodes (base à jour) ; éventuellement un cadre-guide pour le PrintCode. À spécifier : choix de
-  l'OCR, délais, batterie, interaction avec le mode Binder.
+  sans résultat après un délai, lire le nom dans les zones du haut et du bas ; sans résultat, approcher la caméra et
+  lire
+  le PrintCode, qui donne une réponse certaine : la table des PrintCodes est complète sur le téléphone (aucun réseau
+  nécessaire). À spécifier : choix de l'OCR, délais, batterie, interaction avec le mode Binder.
 
 ## Calendrier jusqu'au printemps
 
-Seuls deux éléments Desktop sont nécessaires au mobile : les pertes de données et l'export (liste ; **le pack est
-abandonné et le bouton d'export disparaît, le mobile lira le fichier compact**, décisions du 11-12/12). Le reste de la
-colonne Desktop avance à son rythme. Calendrier non calé sur une capacité mesurée. Révision du 06/12 : l'écran de
-résultat, le lecteur de pack, l'icône et le signalement des cartes non reconnaissables sont faits en avance ; l'avance
-sert aux essais avec le pack, aux retouches, au téléchargement des modèles et à la licence. La capacité réelle reste à
-mesurer.
+Seuls deux éléments Desktop sont nécessaires au mobile : les pertes de données et les formats OuicheList (fichiers
+compact et détaillé). **Le pack est abandonné, le bouton d'export disparaît** (décisions du 11-12/12, `[S4-92]` le
+16/12) :
+le mobile lit le fichier compact et construit sa base. La base de cartes Desktop est refaite en janvier-février
+(`[S4-93]`). Calendrier non calé sur une capacité mesurée ; l'avance prise en décembre sert aux essais, aux retouches,
+au téléchargement des modèles et à la licence.
 
-| Période    | Desktop                                                                                                                                                                                                                                                 | Mobile                                                                                                                                                                                                                                   |
-|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Déc. 2026  | Pertes de données (dont codes perdus à l'enregistrement) ; tri Kanban ; ~~exécuter pour la première fois le bouton d'export~~ (fait le 05/12) ; identifier les 38 cartes sans passcode ; spec de l'export du pack ; mise à jour de `ouichelist.md` n° 4 | Fait : spike, stack, squelette, réglage de scène, import, correspondance, Valider, écran de résultat v1, lecteur de pack, icône. Reste : essai du pack sur le téléphone, retouches d'interface, licence, spec du repli de reconnaissance |
-| Janv. 2027 | Export du pack de cartes (final) ; stabilisation                                                                                                                                                                                                        | Téléchargement des modèles ; alignement sur le brouillon 5 (entrées fusionnées) ; essais avec le vrai export du 05/12 (2 025 entrées) ; retouches                                                                                        |
-| Fév. 2027  | Stabilisation                                                                                                                                                                                                                                           | Finitions et réglages batterie (cadence adaptative déjà en place) ; premiers tests en conditions réelles                                                                                                                                 |
-| Mars 2027  | Corrections issues des tests                                                                                                                                                                                                                            | Tests en conditions réelles (boutique, tournoi), batterie → **sortie V1**                                                                                                                                                                |
-| Avril 2027 | —                                                                                                                                                                                                                                                       | Marge                                                                                                                                                                                                                                    |
+| Période    | Desktop                                                                                                                                                                                                                  | Mobile                                                                                                                                                                                            |
+|------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Déc. 2026  | Pertes de données ; tri Kanban ; formats OuicheList 3 (`[S4-90]`) ; spec de la base de cartes Desktop (`card-database.md`, 16/12)                                                                                        | Fait : spike, stack, squelette, écran de résultat, lecteur du fichier compact, **base de cartes construite sur le téléphone** (SQLite, mise à jour, images, règle réseau) et validée sur le Redmi |
+| Janv. 2027 | **Mise à jour de la base de cartes Desktop** (A1 à A7, puis B, puis le magasin SQLite C, `[S4-93]`) ; retrait du bouton « OuicheList mobile » (`[S4-92]`) ; champ édition du fichier compact (`[S4-91]`) ; stabilisation | Téléchargement des modèles ; retouches d'interface ; lecture du fichier détaillé (origines, exemplaires possédés) ; licence                                                                       |
+| Fév. 2027  | Fin de la base de cartes Desktop ; stabilisation                                                                                                                                                                         | Finitions et réglages batterie ; repli de reconnaissance (spec) ; option « tout télécharger »                                                                                                     |
+| Mars 2027  | Corrections issues des tests                                                                                                                                                                                             | Tests en conditions réelles (boutique, tournoi), batterie → **sortie V1**                                                                                                                         |
+| Avril 2027 | —                                                                                                                                                                                                                        | Marge                                                                                                                                                                                             |
 
 Stabilisation Desktop, dans l'ordre : recherche par identité ; synchro OuicheList complète ; travail en arrière-plan
 avec barres de progression ; fichier de réglages unique.
@@ -379,24 +413,26 @@ avec barres de progression ; fichier de réglages unique.
 
 La précision de Draw2 est considérée comme acquise ; le risque principal est son exécution sur téléphone.
 
-| Point                                                       | Risque                                                                                                                                                                                                   | Parade                                                                                                                                      |
-|-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
-| Portage des modèles (PyTorch → mobile)                      | Classifieurs ViT/BEiT trop lents ou trop gourmands                                                                                                                                                       | Spike fait (les modèles tournent) ; chiffres du benchmark à reporter ; cadence d'analyse réduite                                            |
-| Clé de carte du modèle                                      | Clé différente de celle de l'export Desktop                                                                                                                                                              | Vérifié : labels = passcodes principaux de `cardinfo.json` ; recouper en scannant                                                           |
-| Artworks                                                    | Le modèle ne distingue pas les artworks (confirmé) ; un numéro d'artwork ne dit rien                                                                                                                     | Image de l'artwork voulu et rangée d'artworks (pack) ; second étage possible pour les 125 cartes concernées, non construit                  |
-| Pack de cartes (2,0 Go)                                     | Limite de taille d'Android pour un ZIP, import qui double l'espace, délai de copie, mise à jour, licence des images                                                                                      | `adb push` ; qualité WebP plus basse ou découpage ; usage personnel, ne pas publier ; essai sur le téléphone à faire                        |
-| Version du pack et de l'export                              | Numéros d'artwork qui ne correspondent plus si les deux viennent de bases différentes                                                                                                                    | `card_data_version` dans les deux ; avertissement sur le téléphone                                                                          |
-| Entrées fusionnées (brouillon 5)                            | Une entrée `missing` qui porte `owned` : le mobile n'affiche pas ces exemplaires                                                                                                                         | Tâche mobile : les afficher                                                                                                                 |
-| Export Desktop : reste à mesurer                            | Exécuté le 05/12 (2 025 entrées) ; durée du recalcul sur le fil JavaFX non communiquée ; Loose Collection jamais essayée ; passcode de base non recoupé avec de vrais scans                              | Demander la durée (journal `recompute … ms`) ; test Loose quand une existe ; scanner des cartes à plusieurs artworks                        |
-| Codes perdus à l'enregistrement Desktop                     | Neuf défauts de perte ou de transformation corrigés les 06-07/12 (voir la tâche Desktop) ; les 38 cartes sans code ne sont pas encore expliquées avec certitude (piste : lignes vides lues comme cartes) | Appliquer les livraisons, relancer le bouton, vérifier ; sinon compter les lignes vides et enrichir l'avertissement de l'exporteur          |
-| Drapeau `+` absent du `.ytc`                                | Une carte « ne pas retirer » perd son drapeau à l'enregistrement : l'OuicheList compte un exemplaire de trop comme possédé                                                                               | Corrigé `[S4-75]` : test rouge puis correction, à valider sur la machine du propriétaire                                                    |
-| Cartes sans label (750, environ 5 %, probablement récentes) | Jamais reconnues tant que le modèle n'est pas réentraîné                                                                                                                                                 | Signalées à l'import ; suivre Draw2 ; repli par le nom puis le PrintCode (à spécifier)                                                      |
-| Copie possédée des lignes substandard                       | Valeur transitoire, périmée après une mise à jour incrémentale                                                                                                                                           | L'export recalcule d'abord (corrigé : la ligne garde sa copie appariée) ; l'enregistrement natif ne la porte pas, voir `ouichelist.md` n° 4 |
-| Hébergement des modèles ONNX                                | Licence des poids ; lien de téléchargement à maintenir                                                                                                                                                   | Vérifier la licence avant de publier                                                                                                        |
-| Sélecteur de fichiers Android                               | Les fichiers `.json` n'apparaissent pas (le `.txt` fonctionne)                                                                                                                                           | Export en `.txt` (brouillon 5) ; le lecteur ne s'appuie pas sur l'extension ; `.zip` du pack à essayer                                      |
-| Licence (AGPL-3.0 annoncée)                                 | Incompatibilité avec la licence du projet ou la distribution                                                                                                                                             | Vérifier en décembre                                                                                                                        |
-| Liste périmée                                               | La collection change sur le PC après l'export                                                                                                                                                            | Afficher la date d'export ; réexporter                                                                                                      |
-| Capacité réelle                                             | Calendrier non calé sur un rythme mesuré                                                                                                                                                                 | Réviser après les essais de janvier                                                                                                         |
+| Point                                                       | Risque                                                                                                                                                                                                   | Parade                                                                                                                                                                                                                                                    |
+|-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Portage des modèles (PyTorch → mobile)                      | Classifieurs ViT/BEiT trop lents ou trop gourmands                                                                                                                                                       | Spike fait (les modèles tournent) ; chiffres du benchmark à reporter ; cadence d'analyse réduite                                                                                                                                                          |
+| Clé de carte du modèle                                      | Clé différente de celle de l'export Desktop                                                                                                                                                              | Vérifié : labels = passcodes principaux de `cardinfo.json` ; recouper en scannant                                                                                                                                                                         |
+| Artworks                                                    | Le modèle ne distingue pas les artworks (confirmé) ; un numéro d'artwork ne dit rien                                                                                                                     | Image de l'artwork voulu et rangée d'artworks (pack) ; second étage possible pour les 125 cartes concernées, non construit                                                                                                                                |
+| Base de cartes construite sur le téléphone                  | Construction lente ou gourmande ; espace disque                                                                                                                                                          | **Mesuré le 13/12 sur le Redmi** : environ 5 minutes pour la première construction (écran éteint, reprise possible), 2,15 Go de données dont un ancien pack de 2 Go très probablement ; nettoyage automatique de `card_pack.zip` ; attendu environ 0,5 Go |
+| Parité de l'ordre des artworks                              | `*N` du Desktop ne désigne pas la même image sur le téléphone si les deux lisent des versions différentes de `cardinfo`                                                                                  | Même règle des deux côtés (`card_images[N-1]`) ; ligne `#card data <date>` du fichier compact à ajouter (`docs/desktop_database_changes.md`, D1)                                                                                                          |
+| Jointure cartes / Konami ID                                 | Carte renommée ou nom avec entité HTML : noms manquants sans erreur                                                                                                                                      | Jointure par `misc_info.konami_id` (14 448 cartes sur 14 734) ; 209 cartes sans identifiant (jetons, Skill Cards, cartes non sorties) gardent leur nom anglais ; comptées et listées                                                                      |
+| Débit vers ygoprodeck / ygoresources                        | Blocage temporaire si trop de requêtes ; le Desktop ne limite que la concurrence                                                                                                                         | `RequestPacer` à 10 requêtes par seconde au plus, reprise, arrêt après 5 échecs de suite (correctif Desktop A5)                                                                                                                                           |
+| Fichier compact sans origine ni exemplaires possédés        | Affichage plus pauvre qu'avec le JSON                                                                                                                                                                    | Décidé `[S4-95]` : V1 sans ; retour avec la lecture du fichier détaillé ; l'édition est ajoutée au fichier compact `[S4-91]`                                                                                                                              |
+| Format du fichier compact                                   | Le Desktop change les noms de sections et la version (format 3, `[S4-90]`)                                                                                                                               | Le lecteur mobile ignore la casse, connaît les formats 2 et 3 et lit un format plus récent avec un avertissement                                                                                                                                          |
+| Mise à jour de `cardinfo.json` Desktop                      | `updateCache()` n'est appelée nulle part : le fichier n'est jamais rafraîchi ; une erreur de révision annule tout ; un nouveau fichier n'est lu qu'au redémarrage                                        | Tâches A1 à A7 de `docs/desktop_database_changes.md` (`[S4-93]`)                                                                                                                                                                                          |
+| Codes perdus à l'enregistrement Desktop                     | Neuf défauts de perte ou de transformation corrigés les 06-07/12 (voir la tâche Desktop) ; les 38 cartes sans code ne sont pas encore expliquées avec certitude (piste : lignes vides lues comme cartes) | Appliquer les livraisons, relancer le bouton, vérifier ; sinon compter les lignes vides et enrichir l'avertissement de l'exporteur                                                                                                                        |
+| Drapeau `+` absent du `.ytc`                                | Une carte « ne pas retirer » perd son drapeau à l'enregistrement : l'OuicheList compte un exemplaire de trop comme possédé                                                                               | Corrigé `[S4-75]` : test rouge puis correction, à valider sur la machine du propriétaire                                                                                                                                                                  |
+| Cartes sans label (750, environ 5 %, probablement récentes) | Jamais reconnues tant que le modèle n'est pas réentraîné                                                                                                                                                 | Signalées à l'import ; suivre Draw2 ; repli par le nom puis le PrintCode (à spécifier)                                                                                                                                                                    |
+| Hébergement des modèles ONNX                                | Licence des poids ; lien de téléchargement à maintenir                                                                                                                                                   | Vérifier la licence avant de publier                                                                                                                                                                                                                      |
+| Sélecteur de fichiers Android                               | Les fichiers `.json` n'apparaissent pas (le `.txt` fonctionne)                                                                                                                                           | Le fichier compact est un `.txt` ; le JSON n'est plus lu                                                                                                                                                                                                  |
+| Licence (AGPL-3.0 annoncée)                                 | Incompatibilité avec la licence du projet ou la distribution                                                                                                                                             | Vérifier en décembre                                                                                                                                                                                                                                      |
+| Liste périmée                                               | La collection change sur le PC après l'enregistrement                                                                                                                                                    | Date du fichier affichée ; ligne `#card data <date>` à ajouter au fichier compact                                                                                                                                                                         |
+| Capacité réelle                                             | Calendrier non calé sur un rythme mesuré                                                                                                                                                                 | Réviser après les essais de janvier                                                                                                                                                                                                                       |
 
 Piste : l'option de Draw2 qui restreint la reconnaissance aux cartes d'un fichier ydk pourrait se transposer à
 l'OuicheList (candidats limités aux cartes voulues).
@@ -469,6 +505,20 @@ d'éléments réalisés n'ont **aucune carte**. À faire dans une conversation d
    mobile », pack de cartes).
 4. Ne rien déplacer ni supprimer sans accord (règle de l'audit Kanban) : proposer d'abord la liste des changements.
 
+5. **Cartes à créer ou à mettre à jour après le 16/12** (liste de l'auteur, à valider avant tout changement) : *Done,
+   Mobile* :
+   base de cartes construite sur le téléphone (lecture en flux, jointure par `konami_id`, table des PrintCodes) ;
+   magasin
+   SQLite ; mise à jour (`checkDBVer.php`, manifestes, reprise) ; images à la demande ; règle réseau et question du
+   premier téléchargement ; lecteur du fichier compact (formats 2 et 3) ; JSON mobile retiré ; nettoyage de l'ancien
+   pack. *Backlog, Desktop* : les tâches de `docs/desktop_database_changes.md` (A1 à A7 correctifs de mise à jour, B1 à
+   B9 jointure
+   et données, C magasin SQLite, D1 à D5 fichiers OuicheList) et le retrait du bouton « OuicheList mobile » (`[S4-92]`).
+   *Backlog, Mobile* : lecture du fichier détaillé ; affichage de l'édition (quand le Desktop l'écrit) ; option « tout
+   télécharger » ; service au premier plan ; retouches d'interface (propriétaire). *Obsolètes à proposer* : cartes sur
+   le
+   pack de cartes, l'export mobile JSON, `card_data_version`.
+
 ## Après le printemps
 
 Ordre indicatif, à détailler dans une prochaine version de cette feuille de route.
@@ -476,8 +526,12 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 **Desktop**
 
 1. Fin de la stabilisation (si non terminée).
-2. Refonte de la base de cartes (SQLite ou équivalent). Décider alors : données utilisateur en texte éditable (specs
-   actuelles) ou stockage SQLite avec export texte. Le pack de cartes du mobile se produit depuis cette base.
+2. ~~Refonte de la base de cartes (SQLite ou équivalent)~~ **avancée avant le printemps (`[S4-93]`, 16/12)** : voir la
+   tâche
+   « Mise à jour de la base de cartes Desktop » et `docs/spec/card-database.md`. Reste après le printemps : décider si
+   les
+   données utilisateur (collection, Decks, OuicheList) passent aussi dans le magasin SQLite (texte éditable conservé
+   comme export ou non).
 3. Quality of life : boutons à la place des menus contextuels, clic droit pour déplacer rapidement, filtres manquants,
    règles de deck et banlists.
 4. Fonctionnalités 1.0 : langues, exports HTML complets, sens inverse de Friend's, scan sur les onglets Decks et
@@ -488,12 +542,13 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 
 **Mobile**
 
-1. **Lecture du fichier compact `OuicheListCompact.txt` (décidée le 12/12, avant le printemps : c'est la nouvelle entrée
-   de la V1)**, puis de My Collection, des Decks et Collections et de la liste détaillée ; lecture du fichier OuicheList
-   natif du Desktop (option A, décidée le 06/12 ; le JSON reste d'ici là) : analyse du texte, table PrintCode → passcode
-   dans le pack, tests de caractérisation sur de vrais fichiers.
-2. Téléchargement du pack de cartes depuis l'appli (délai entre les requêtes, reprise, conversion en WebP) ; vue
-   détaillée d'une carte.
+1. **Lecture du fichier détaillé `OuicheListDetailed.txt` (format 3, `[S4-80]`, `[S4-90]`)**, qui rend les origines Deck
+   et
+   Collection, les exemplaires possédés (drapeaux `O`, `S`, `D`, `+`) et l'édition ; puis My Collection, Decks et
+   Collections (`#Global`, `#Loose` lu) ; recalcul de l'OuicheList sur le téléphone ensuite (voir point 4). Le fichier
+   compact est lu depuis le 16/12 (formats 2 et 3).
+2. Téléchargement de toutes les images (option « tout télécharger », non construite) et vue détaillée d'une carte ;
+   service au premier plan pour la première construction si le besoin se confirme.
 3. Repli de reconnaissance (nom puis PrintCode par OCR) et, si utile, détection de l'artwork exposé.
 4. Collection sur le téléphone : ajout des cartes scannées, **recalcul de l'OuicheList sur le téléphone** (port
    d'environ 3 000 lignes de Java) et échange avec le Desktop (export Mobile → Desktop, pendant du point 5 Desktop). À
@@ -587,3 +642,5 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 | 15/12/2026 | Bug « renommer / supprimer ne change que la mémoire » corrigé (`[S4-88]`) : `DecksFolderFiles` (fichiers), `DecksFolderActions` (modèle + fichiers), `DecksFolderUi` (confirmation, message d'échec), branchés sur les menus de navigation et les boutons Rename de l'arbre central ; 38 tests ; bac à sable : 1142 tests, mêmes 16 échecs qui exigent la base de cartes ; dernier tag de spec : `[S4-88]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 15/12/2026 | Bug « Load ne recharge jamais » corrigé (`[S4-89]`) : `DecksAndCollectionsReload`, `CollectionFileIO.reloadDecksAndCollectionsDirectory`, extraction de `OuicheListRegeneration` (partagée avec la bascule Globale) ; 9 tests ; bac à sable : 1151 tests, mêmes 16 échecs qui exigent la base de cartes ; dernier tag de spec : `[S4-89]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 15/12/2026 | Formats OuicheList confirmés (`[S4-90]`) : `OuicheListDetailed.txt`, `#Available`, `#Missing` / `#Upgrade`, marqueurs `format 3` ; `OuicheListIO`, `SavedOuicheListLoader`, `OuicheListGenerationService` et 8 classes de test mis à jour ; section « Persistence » et « Saved files » de `ouichelist.md` réécrites.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 16/12/2026 | Conversation « Mobile » : le téléphone **construit sa propre base de cartes** (sources `cardinfo.php?misc=yes`, index de noms en 8 langues, table des PrintCodes, images à la demande), stockée dans **SQLite** ; mise à jour pilotée par `checkDBVer.php` et les manifestes ygoresources, reprise après interruption, règle réseau (pas de données mobiles par défaut, question avant le premier téléchargement) ; lecteur du fichier compact (formats 2 et 3, champ édition) ; JSON mobile retiré ; premier essai sur le Redmi concluant (fenêtre de question, téléchargement environ 5 minutes écran éteint, noms et images). Specs `mobile-card-database.md` et `mobile-display.md` à jour ; liste des changements pour la base Desktop (`docs/spec/card-database.md`) ; décisions `[S4-91]` à `[S4-95]`.                                                                                                                                                                                                                                                                                                                                             |
+| 16/12/2026 | Décisions du propriétaire (`[S4-91]` à `[S4-95]`) : (91) le fichier compact porte l'**édition** (quatrième champ, seulement quand une édition précise est exigée) ; (92) l'**export mobile JSON disparaît** (le mobile lit le fichier compact, validé sur le téléphone) ; (93) **refonte de la base de cartes Desktop** : portage en Java de la logique du mobile, magasin SQLite, correctifs de la mise à jour ; (94) règle de téléchargement du mobile : fichier présent et non invalidé = jamais redemandé, réponses « introuvable » gardées sans durée, pas de données mobiles par défaut, avertissement avant le premier téléchargement ; (95) V1 mobile **sans origine ni exemplaires possédés** (fichier compact) ; la version complète lira le fichier détaillé.                                                                                                                                                                                                                                                                                                                                                                                  |

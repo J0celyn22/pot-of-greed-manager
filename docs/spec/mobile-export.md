@@ -1,5 +1,15 @@
 # Mobile export contract (Desktop to Mobile)
 
+**RETIRED, 16/12/2026, `[S4-92]` (owner decision).** The phone reads `OuicheListCompact.txt` correctly (tried on the
+phone, 13/12/2026) and no
+longer reads the JSON described below. Remove together: the "OuicheList mobile" button
+(`SharedCollectionTab.buildOuicheListHeader`),
+`Controller.OuicheListMobileExportService`, `Model.CardsLists.OuicheListMobileExporter`, `OuicheListMobileExporterTest`,
+and this file
+once nothing refers to it. Keep `CardElement.getMatchedOwnedCopy()` and `OuicheListSubstandardMatchTest` (the detailed
+file's `S`
+flag needs the matched owned copy). The contract below is kept only as the record of what the button wrote.
+
 **Update of 12/12/2026, `[S4-81]` (owner decision):** the "OuicheList mobile" button will **disappear**, and with it the
 dedicated JSON export described in sections 2 to 6. The phone will load the **compact OuicheList**
 (`OuicheListCompact.txt`, grammar in `ouichelist.md`, "Saved files: grammar", `[S4-80]`), then later My Collection, the

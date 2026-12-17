@@ -1,0 +1,232 @@
+# Mobile display (result sheet and card data)
+
+Status: DRAFT 7, 16/12/2026 (DRAFT 6 plus: decisions `[S4-91]` to `[S4-95]`, the compact format 3 of the Desktop
+`[S4-90]`, the detailed file as next work, section 5.3). DRAFT 6, 13/12/2026: the new card data validated on the owner's
+phone, first-download question, build, names in two languages, images. Decisions of the design discussion (roadmap
+06/12/2026, V1 Android app), revised for the owner's decisions of
+11-12/12/2026: **no card pack from the Desktop** (`[S4-77]`), the phone builds its own card database, and it reads the
+**compact OuicheList**
+`OuicheListCompact.txt` (`[S4-81]`). Version 4 of the app (`display_delivery_4_cumulative`) was built and run by the
+owner on the Redmi Note 13 Pro+ **without a card pack**: the sheet, marks, arrows, Single/Binder and Settings work,
+small interface tweaks are expected. Everything involving card images
+and names is `[UNTESTED]` on a phone, and its source changes (see `mobile-card-database.md`). The author cannot compile
+the Compose code; the pure Kotlin
+modules (`carddata/`, `display/`, `wanted/`) are tested on the JVM by `tools/display_test` and `tools/wanted_test`.
+
+Changes of DRAFT 5 against DRAFT 4: section 1 (Import reads the compact file; Settings), section 2 (no edition, origin
+or "you own" in V1), section 3 (states), section 4 (placement), sections 5 to 7 rewritten. The pack, `pack.json`,
+`card_data_version`, the 2.0 GB tests and the Desktop pack export are gone.
+
+## 1. Screen
+
+Full-screen camera, a thin top bar, a result sheet at the bottom. Two display modes (button in the top bar, saved):
+
+- **Single**: sheet open by default; one card at a time.
+- **Binder**: sheet closed to a strip by default (camera stays large); every identified box carries a mark.
+
+The sheet opens and closes by tap or vertical drag on its handle, in both modes.
+
+Boxes: colour + text mark by status (never colour alone): `x2` needed (green), `sub` upgrade needed (amber), `done`
+(grey),
+`no` not in the list (light grey); yellow `...` not identified yet, red `no match`. The shown card has a thick outline.
+Tapping an identified box shows that card in the sheet. By default the shown card is the identified one nearest to the
+frame centre.
+The last identified card stays in the sheet, dimmed with "last seen", until another card is identified (all modes).
+Validate still works on it.
+
+Top bar: camera switch, Live/Scan, Scan now (Scan mode), Single/Binder, Import (the compact OuicheList), Settings. A
+line under it shows the notices (models loading, import progress/result/failure, card data
+updating or failed, list older than the card data); import notices stay while the work runs.
+App icon: the Desktop's picture (`WokOfGreedSpirit.jpg`), the whole picture on the 72 dp area an adaptive icon shows,
+blurred copy behind it.
+Settings: card name languages (up to 2), **Card data** (date, state, "Update now", number of cards that could not be
+joined, "download all images", the switch "Also use mobile data for card data", off by default; the first download shows
+a warning with "Download now" / "Later"), **Lines that could not be used** (see section 3), messages, developer
+information, battery benchmark. The "Import card pack" entry is removed.
+
+## 2. Sheet (expanded)
+
+1. Names: primary language (large), secondary (small, only if different). Badge: `x2 left` / `done` /
+   `not in the list` / `no list imported`.
+2. **Needed zone** (state NEEDED): large image of the needed artwork of the current line (artwork 1 when the line
+   accepts any artwork),
+   ‹ › arrows and a horizontal swipe on this zone move between the lines that still have copies to validate (done lines
+   are skipped;
+   arrows hidden with one line, dimmed at the ends). Next to the image: every non-empty field of the line: condition
+   (`NM or better`), rarity, artwork `#N`.
+   The **edition** is shown when the compact file carries it (optional fourth field, written by the Desktop only when a
+   specific edition is required; decided 13/12). **Not in V1 with the compact file:** the origins and the owned
+   copies of an upgrade line ("you own"). The sheet code keeps these fields; they come back when the phone reads the
+   detailed OuicheList (`OuicheList.txt`).
+3. **Artwork row** (card has 2+ artworks): small images of all artworks, those the line accepts have an accent border.
+   It scrolls
+   horizontally and takes the swipe first. Tapping the large image or an artwork opens a full-screen viewer (arrows or
+   swipe through
+   the artworks, "(needed)" marked).
+4. Validate (`x N left`). When a line reaches 0, the sheet moves to the next open line after it (file order), else the
+   first.
+
+Images come from the phone's own downloads (`mobile-card-database.md`, section 7): the needed artwork of the list's
+lines is fetched after the import,
+the others when first shown; a missing image shows the name on a plain background.
+
+Collapsed strip: name, and on one line every non-empty field (`1/2 | art #2 | EX | SR`), binder summary
+(`9 cards: 3 needed, 1 upgrade, 1 done, 4 not needed`), Validate.
+
+## 3. States
+
+| State                             | Sheet                                                                                                            |
+|-----------------------------------|------------------------------------------------------------------------------------------------------------------|
+| No list imported                  | card name and image (if downloaded), badge `no list imported`, hint to import                                    |
+| Nothing identified yet            | "No card identified yet"                                                                                         |
+| Not sure (no card identified yet) | "Not sure: <best guess> (n%)"                                                                                    |
+| Not wanted                        | badge red, artwork 1 + artwork row                                                                               |
+| Wanted, 1 or several lines        | needed zone as above                                                                                             |
+| Upgrade (`#upgrade` line)         | line shows "Upgrade needed: condition NM, rarity SR" (what is wanted; the owned copy is not in the compact file) |
+| Done                              | grey, lines listed `done (n of n)                                                                                | ...`, no Validate |
+| Card left the view                | same sheet, dimmed, "last seen"                                                                                  |
+
+Lines of the file that give no card are **never dropped silently**: a code that is not a pass code and not in the print
+code table (including the text `null`
+that an older Desktop save can leave), and a line that cannot be read (unknown flag, bad number). The import notice says
+how many copies, Settings lists them
+with their line number, text and reason. The real file of 12/12/2026 has one such line (`20xnull`, 20 copies).
+
+Not in V1: candidate list (top 3) for an uncertain identification, detection of the scanned artwork (see 6).
+
+## 4. Logic placement
+
+Pure Kotlin (no `android.*`, tested on the JVM): `wanted/` (compact reader `CompactListParser`, `CompactListConverter`,
+`WantedListReader`; the JSON reader is removed),
+`carddata/` (the card database builder, streaming JSON reader, indexes, update decision, `CodeResolver` implementation),
+`display/` (session, sheet builder,
+marks, hit test, settings). Android: the downloader and the file storage under `files/carddata/` (`HttpURLConnection`,
+background work), `CardImages`,
+`ResultSheetUi`, `SettingsDialog`, `ScannerScreen`, `ScannerController`. `ZipCardPack`, `CardPackStore` and
+`PackCompatibility` are removed with the pack.
+
+## 5. Input data
+
+### 5.1 The list: the compact OuicheList
+
+`OuicheListCompact.txt` is written by the Desktop (`ouichelist.md`, "Saved files: grammar", `[S4-80]`): first line
+`#OuicheList compact format 2`, sections `#missing`
+(cards still to get) and `#upgrade` (owned but below the required quality), one line per distinct card
+`[Nx]code[,*N][|condition|rarity]`. It is moved to
+the phone by hand, like the previous export (the Desktop writes it as `.txt`). The reader (`CompactListParser`, spec in
+the header of the file's code) refuses the whole file
+when the first line is not the format line or its number is not readable; formats 2 (`#missing` / `#upgrade`) and 3
+(`#Missing` / `#Upgrade`, Desktop `[S4-90]`, 15/12/2026) are known and read the same way (section names are matched
+without regard to case); a file of a **newer** format is read as format 3 and the import message carries a warning (the
+number is to disappear); ignores blank lines, a BOM and unknown `#` lines; reports a line it cannot read.
+A new import replaces the previous list entirely.
+
+Mapping to the sheet:
+
+| Compact file            | Phone                                                                                                                                                                                                       |
+|-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `#missing` / `#upgrade` | status MISSING / SUBSTANDARD (badge `x N left` / "upgrade")                                                                                                                                                 |
+| `Nx`                    | copies still to validate (`count`); absent = 1                                                                                                                                                              |
+| `code` digits           | pass code (leading zeros removed); an artwork image id is mapped to the card's main pass code through the card database                                                                                     |
+| `code` other            | a print code: pass code found through the print code table (complete, built with the database, no network: `mobile-card-database.md` section 3); unknown or raw text (`null`) = unresolved line (section 3) |
+| `,*N`                   | artwork N = the N-th entry of the card's artwork list in the phone's database (parity with the Desktop: `mobile-card-database.md` section 4)                                                                |
+| `                       | condition                                                                                                                                                                                                   |rarity` | condition (`that or better`, codes of `CardCondition`), rarity (exact) |
+| `                       | condition                                                                                                                                                                                                   |rarity|printcode` | the edition required (shown as text, emphasised; the scanner does not check it) |
+
+The JSON export of `mobile-export.md` is **no longer read** (`[S4-92]`; the Desktop retires the button and the exporter,
+`mobile-export.md` is marked retired) (removed from the phone 13/12; the Desktop retires it). Not in the compact file:
+`origins`, `owned`, `exported_at`, `skipped_without_passcode`, `card_data_version` (the edition comes back as the fourth
+field). The list date shown to the user is the
+file's modification date; the Desktop's card data date is not in the file (request in `mobile-card-database.md` section
+4).
+
+**Decided `[S4-95]` (owner, 16/12): V1 shows no origin and no owned copies** (option (a) of the question of 12/12); the
+full version loads the detailed file, either instead of the compact file or together with it (section 5.3). Origins and
+"you own" come back
+with the detailed file (`OuicheList.txt`, flags `O` `S` `D` `+`, sections `===`/`---`), which is after V1 with the
+Collection and the Decks and Collections.
+
+### 5.3 Next work: the detailed file `OuicheListDetailed.txt` (format 3, `[S4-80]`, `[S4-90]`)
+
+Written by the Desktop with the compact file (`ouichelist.md`, "Saved files: grammar", the reference). It holds what the
+compact file leaves out: **where** a card is wanted (Collection, Deck) and **what is owned**. Layout: first line
+`#OuicheList format 3`; `===Name========` per Collection (followed by `#Global` for a Global Collection; `#Loose` is
+still read);
+`---Name------------` per linked Deck; `##` between two groups of linked decks; `---Collection----------` for the
+Collection's own cards; a Deck's cards under `#main`, `#extra`, `!side`;
+`===Decks===============` then `---Name-------` per standalone Deck; last section `#Available` (a file without it is
+incomplete). Card line: `code[,flags][|cond|rarity|tags[|ownedCond|ownedRarity]]`;
+flags `*N` (artwork), `O` (owned), `S` (owned but substandard: replaces `O`; the two last fields are the owned copy's
+condition and rarity), `D` (in a deck), `+` (don't remove).
+One line per **slot**, not per distinct card: the counts of the compact file are derived from it by the Desktop rules.
+
+What the phone needs from it, in order of value: the origins of a wanted card (Collection and Deck names), the owned
+copies of an upgrade line ("you own: PL, C"), and later the data to recompute the OuicheList.
+Two ways, to decide in the next Mobile conversation (**recommendation: load both**): (1) keep the compact file as the
+list of needs (its counts are authoritative and already tested) and read the detailed file only to attach origins and
+owned copies to the lines by the key (pass code, artwork, condition, rarity, edition); (2) derive the needs from the
+slots (a port of the Desktop counting rules: more work and a risk of different counts).
+The reader must refuse a file without `#Available`, accept `#Global` and `#Loose`, and report lines it cannot read, like
+the compact reader.
+
+### 5.2 The card data: built on the phone
+
+Names (8 languages), artworks in order, images and the print code table come from the downloaded source files, never
+from a pack. Full spec: `mobile-card-database.md`.
+Requirements of the display on that database:
+
+- Names: up to 2 languages chosen in Settings; fallback English, then the classifier label name.
+- Artwork N of a line = entry N of the card's artwork list; images by image id.
+- Every card of the classifier (14,000 labels) must be shown even when the database has no record (label name only).
+- Nothing in the display waits for an image or for a download.
+
+## 6. Open points
+
+- **Origin and owned copies in V1**: dropped (see 5.1), to confirm with the owner.
+- **Edition in the compact file: decided `[S4-91]`** (optional fourth field, only when a specific edition is required);
+  until the Desktop writes it, no edition is shown.
+- **Which artwork is on the table**: the classifier cannot tell artworks apart (`label_check.py`, 05/12/2026: 13,968
+  labels, 13,961 distinct
+  passcodes, all main card ids, none an alternate-artwork id). Only 125 of 14,711 cards have several artworks (172 extra
+  images). A second step
+  comparing the scanned crop with the identified card's own artworks is possible but unproven; if it works, the sheet
+  shows "looks like #2:
+  match" on the artwork row (a suggestion, never an automatic validation). Not built.
+- **7 passcodes have 2 labels** (renamed cards, plus one name with an HTML entity `&amp;`): harmless, the match is by
+  passcode.
+- **750 cards of cardinfo have no classifier label** (about 5%, recent cards): the scanner can never recognise them. The
+  app tells at import how many wanted cards are in that case and lists them in Settings.
+- **Recognition fallback (owner idea, to be specified, not built)**: Draw2 on the card rectangle; no match after a
+  delay: read the name in the top/bottom zones; still nothing: move the camera close and read the print code,
+  which settles it (the print code table is complete on the phone). Needs its own spec (OCR choice, delays, battery,
+  binder mode).
+- **Input formats, later**: the phone will read the Desktop's detailed file, then My Collection, the Decks and
+  Collections (`#Loose`, to become `#Global`, both to be read), and finally compute the OuicheLists itself (port of
+  about 3,000 lines of Java).
+  Loading the saved list first, before any recomputation, is the intended behaviour on both sides.
+- Binder/Single thresholds, strip content, sizes: to tune on the phone.
+- Card images and names are Konami's / YGOPRODeck's / YGOResources': the phone downloads them for the owner's own use,
+  nothing is distributed.
+
+## 7. State of the code (12/12/2026)
+
+- Done and tested on the JVM: `wanted/` (`CompactList`, `CompactListConverter`, `WantedListReader`; `tools/wanted_test`,
+  68 checks incl. the real file; entry indexes are line positions so validated counts survive a later resolution),
+  `carddata/source/` (streaming JSON, readers, `CardIndexBuilder`, `PrintCodeTable`, `IndexCodeResolver`,
+  `UpdatePolicy`, `CardStore` + `SqlCardStore`, `CardDataUpdater`, `HttpUrlConnectionSource`, `UpdateGate`,
+  `DownloadingImageSource`, `ImagePlan`; `tools/carddata_test`), `carddata/CardCatalog` (the interface the display
+  reads; the old pack `CardDatabase` also implements it).
+- **Android wiring written, not compiled (delivery 10):** `CardDataService` (SQLite store, network rule, update run,
+  images), `CardDataDialogs`, `AndroidSqlExecutor`, and edits of `ScannerController` (`loadCardData`,
+  `requestCardDataUpdate`,
+  first-download question, mobile-data switch, images fetched after an import), `WantedListStore` (any list format,
+  resolver), `SettingsDialog` ("Card data" section, switch, lines that could not be used), `ScannerScreen`,
+  `MainActivity`,
+  the manifest (INTERNET, ACCESS_NETWORK_STATE) and the backup rules (card data excluded).
+- Removed (delivery 12): the whole pack code (`CardPackStore`, `CardDatabase` and its parser, `ZipCardPack`,
+  `PackCompatibility`, the `card_data_version` check). `DisplayTest` now builds its card data like the phone does (53
+  checks, no pack file, own sample list `tools/display_test/display_sample.json`).
+- Untested on a phone: everything above (first build, images, the dialogs, the Wi-Fi rule), and the 2,000 or so image
+  downloads after an import.
+- Not built: a foreground service for the first build (it runs while the app is open and resumes where it stopped),
+  candidate list, scanned-artwork detection, recognition fallback, detailed file reader, Collection on the phone.
