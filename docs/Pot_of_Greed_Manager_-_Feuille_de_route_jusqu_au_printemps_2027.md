@@ -1,7 +1,9 @@
 # Pot of Greed Manager — Feuille de route jusqu'au printemps 2027
 
-Nov 26, 2026 · @Jocelyn · dernière mise à jour : 16/12/2026 (conversation « Mobile » : base de cartes sur le téléphone,
-décisions `[S4-91]` à `[S4-95]` ; mise à jour de la base de cartes Desktop décidée)
+Nov 26, 2026 · @Jocelyn · dernière mise à jour : 19/12/2026 (conversation « Mobile » : fichier détaillé lu, retouches
+d'interface, vitesse du scan,
+décisions `[S4-102]` à `[S4-106]` ; conversation « Desktop » : décisions `[S4-96]` à `[S4-101]` ; base de cartes Desktop
+en cours)
 
 ## Objectif et échéance
 
@@ -16,8 +18,9 @@ Périmètre minimal de la V1 mobile (révisé le 16/12) :
 - Affichage : carte voulue ou non, ×N restant, condition et rareté exigées (à vérifier à l'œil), artwork voulu en image,
   noms dans la langue de l'utilisateur (2 langues) et images issus d'une **base de cartes construite par le téléphone**
   à
-  partir des mêmes fichiers publics que le Desktop (`[S4-77]`, `[S4-93]`). **Pas d'origine Deck / Collection ni
-  d'exemplaires possédés en V1** (`[S4-95]`) : ils reviennent avec la lecture du fichier détaillé.
+  partir des mêmes fichiers publics que le Desktop (`[S4-77]`, `[S4-93]`). **Origine Deck / Collection et
+  exemplaires possédés** quand le fichier détaillé est importé avec le compact (facultatif ; `[S4-102]`, qui remplace la
+  limite de `[S4-95]`) ; le fichier compact seul fonctionne comme avant, sans origine.
 - Édition (PrintCode) exigée : le fichier compact la porte quand une édition précise est demandée (`[S4-91]`, quatrième
   champ) et le mobile l'affiche en texte (vérification à l'œil).
 - Lignes « à améliorer » (`#Upgrade`) : affichées avec la condition et la rareté voulues.
@@ -30,7 +33,7 @@ Périmètre minimal de la V1 mobile (révisé le 16/12) :
   perdues.
 
 Hors V1 : journal ou export Mobile → Desktop, iPhone, serveur, lecture du PrintCode par OCR, repli de reconnaissance par
-le nom (voir « Après le printemps »), lecture du fichier détaillé du Desktop, de My Collection et de Decks et
+le nom (voir « Après le printemps »), lecture de My Collection et de Decks et
 Collections,
 collection et recalcul de l'OuicheList sur le téléphone, option « tout télécharger ». Les cartes achetées sont toujours
 ajoutées à la collection via le Desktop.
@@ -117,12 +120,21 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
 - [x] **Base de cartes du mobile** (`docs/spec/mobile-card-database.md`, `carddata/source/`) : lecture en flux,
   jointure,
   table des PrintCodes, magasin SQLite, mise à jour, images, règle réseau ; validée sur le Redmi le 13/12.
-- [ ] Retouches d'interface issues des essais (au fil de l'usage, par le propriétaire) ; seuils de balayage, taille des
-  images, contenu de la bande en mode Binder.
-- [ ] **Lecture du fichier détaillé `OuicheListDetailed.txt`** (format 3) : origines, exemplaires possédés, édition ; à
-  spécifier d'abord (voir la première tâche de la prochaine conversation mobile).
-- [ ] Spécifier le repli de reconnaissance (voir « Après le printemps » et la section « Cartes, images et
-  étiquettes ») : nom puis PrintCode, délais, batterie, mode classeur.
+- [x] Retouches d'interface du 19/12 : plus de bouton Live/Scan (le scan tourne tant que la caméra est allumée) ni
+  Single/Binder (feuille ouverte au départ, résumé quand deux cartes ou plus sont identifiées), `[S4-104]` ; plusieurs
+  cartes classées par passe du détecteur (budget de 300 ms, `[S4-105]`) ; reprises d'une carte non identifiée sur la
+  position de la dernière détection, 5 essais conservés (`[S4-106]`). Essayé sur le téléphone : plus rapide.
+- [ ] Retouches d'interface suivantes (au fil de l'usage, par le propriétaire) ; seuils de balayage, taille des images,
+  contenu de la bande.
+- [x] **Lecture du fichier détaillé `OuicheListDetailed.txt`** (format 3, `[S4-102]`) : origines (« Collection > Deck »)
+  et exemplaires possédés, un ou deux fichiers à l'import, avertissement si les deux ne viennent pas de la même
+  sauvegarde ; `DetailedListParser`, `DetailedAttacher`, `ImportSelection`, 31 vérifications JVM ; essayé sur le
+  téléphone le 19/12 (origines bien affichées). Les quantités restent celles du fichier compact.
+- [ ] Édition : vérifier l'affichage avec un fichier compact écrit par la nouvelle version du Desktop (le quatrième
+  champ est livré côté Desktop, les fichiers d'essai du 19/12 n'en portaient pas) ; demandes au Desktop dans « À
+  transmettre à la conversation Desktop ».
+- [x] Spécifier le repli de reconnaissance : `docs/spec/mobile-recognition-fallback.md` (brouillon 2, `[S4-103]`) ;
+  construction hors V1.
 - [x] Vérifier la licence. Fait : dépôt Draw2 et poids du modèle (fiche Hugging Face `HichTala/draw2`) en AGPL-3.0 ;
   Ultralytics en AGPL-3.0 ; le dépôt mobile est publié sous AGPL-3.0 (fichier `LICENSE`), donc cohérent avec le code du
   pipeline et les modèles. Hébergement des fichiers ONNX exportés : à faire sous AGPL-3.0 (mention de Draw2, de la
@@ -313,7 +325,22 @@ pourra générer les deux OuicheLists (le mobile construit sa propre base de car
 `docs/spec/card-database.md` (base de cartes Desktop, `[S4-93]`), `[S4-91]` (champ édition du fichier compact) et
 `[S4-92]`
 (retrait de l'export mobile JSON, car le mobile lit le fichier compact).
-Le texte ci-dessous est conservé comme historique.
+Le texte ci-dessous est conservé comme historique. **Demandes de la conversation Mobile au 19/12/2026** (à examiner par
+la conversation Desktop, `[CONFIRM]`, numéros de
+décision à attribuer là-bas) :
+
+- **Édition dans le fichier détaillé.** Aujourd'hui `CardElement.toOuicheListLine` écrit le passcode quand la carte en a
+  un : l'édition exigée (PrintCode) est perdue à l'enregistrement, donc après un rechargement de la liste sauvegardée le
+  fichier compact ne peut plus porter le quatrième champ (`[S4-91]`). Proposition sans changement de format : sur une
+  ligne
+  dont l'édition est exigée, écrire le PrintCode à la place du passcode (le lecteur Desktop accepte un PrintCode comme
+  code ; le téléphone le résout avec sa table des PrintCodes). C'est le point « une ligne porte soit le passcode, soit
+  le
+  PrintCode » de la spec `ouichelist.md`.
+- **Ligne `#saved <date heure>`** identique dans les deux fichiers, après la ligne de format, pour que le téléphone
+  sache
+  qu'ils viennent de la même sauvegarde (les lecteurs ignorent les lignes `#` inconnues).
+- **`#card data <date>`** dans le fichier compact : fait (D1, livraison 3) ; le téléphone ne l'utilise pas encore.
 
 Demandes issues du travail mobile des 05-06/12/2026, à traiter dans les specs et le code Desktop. Les spécifications
 mobiles sont dans `docs/spec/mobile-display.md` (à ajouter au dépôt Desktop, avec cette feuille).
@@ -355,18 +382,28 @@ mobiles sont dans `docs/spec/mobile-display.md` (à ajouter au dépôt Desktop, 
    `OuicheListComputer` 878, `OuicheListUpdater` 1 380, `OuicheListPoolIndex` 141, `OuicheList` 627). À spécifier avant
    d'écrire du code ; voir « Après le printemps ».
 
-## Appli mobile : état au 16/12/2026
+## Appli mobile : état au 19/12/2026
 
 Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/spec/mobile-display.md` (écran, brouillon
-6)
-et `docs/spec/mobile-card-database.md` (base de cartes, brouillon 5).
+12), `docs/spec/mobile-card-database.md` (base de cartes, brouillon 6) et `docs/spec/mobile-recognition-fallback.md`
+(repli de reconnaissance, brouillon 2).
 
-- **Écran** : inchangé (caméra plein écran, barre du haut, feuille de résultat ouverte ou en bande, mode Binder, dernier
-  résultat persistant, Valider). Différences : les champs affichés viennent du fichier compact (condition « ou mieux »,
-  rareté, artwork, **édition quand le Desktop l'écrit**, `[S4-91]`) ; **pas d'origine ni d'exemplaires possédés en V1**
-  (`[S4-95]`), le code les garde pour le fichier détaillé.
+- **Écran** (`[S4-104]`) : caméra plein écran, barre du haut (interrupteur de la caméra, import, réglages), feuille de
+  résultat ouverte ou en bande, dernier résultat persistant, Valider. **Plus de bouton Live/Scan ni Single/Binder** :
+  le scan tourne tant que la caméra est allumée, la feuille est ouverte au départ, et la bande montre le résumé quand
+  deux cartes ou plus sont identifiées. Les champs viennent du fichier compact (condition « ou mieux », rareté, artwork,
+  **édition quand le Desktop l'écrit**, `[S4-91]`) ; **origines (« Collection > Deck », deux puis « +N ») et exemplaires
+  possédés (« you own ») quand le fichier détaillé est importé** (`[S4-102]`).
 - **Liste** : le fichier compact `OuicheListCompact.txt` (formats 2 et 3, sections sans égard à la casse, un format plus
-  récent est lu avec un avertissement). Les codes sans passcode utilisable (texte `null`, PrintCode inconnu) et les
+  récent est lu avec un avertissement), plus, facultatif, le fichier détaillé `OuicheListDetailed.txt` (format 3,
+  `#Available` obligatoire ; `#Global` et `#Loose` lus). Un sélecteur, un ou deux fichiers reconnus par leur première
+  ligne ; un nouveau compact remplace la liste et ses détails ; un détaillé seul s'ajoute à la liste en cours et garde
+  les
+  comptes validés ; avertissement « The two files may not come from the same save » quand une ligne n'a pas de carte
+  correspondante. Rapprochement par section, passcode, artwork (absent = 1), condition et rareté, **sans l'édition** :
+  le
+  fichier détaillé ne la porte pas. Les quantités ne sont jamais recalculées sur le téléphone. Les codes sans passcode
+  utilisable (texte `null`, PrintCode inconnu) et les
   lignes
   illisibles sont comptés à l'import et listés dans les réglages, jamais perdus. Le JSON de l'ancien export n'est plus
   lu (`[S4-92]`). Les compteurs de Valider sont indexés par la position de la ligne dans le fichier (stable).
@@ -385,10 +422,18 @@ et `docs/spec/mobile-card-database.md` (base de cartes, brouillon 5).
   d'environ
   5 minutes, écran éteint sans problème ; noms dans deux langues et images visibles ; 2,15 Go de données dont un ancien
   pack probable (supprimé automatiquement au démarrage).
+- **Vitesse du scan** (`[S4-105]`, `[S4-106]`) : aucune limite de scans par seconde ; le détecteur ralentit à une passe
+  toutes les 2 s quand la scène est immobile et que toutes les cartes sont identifiées ou abandonnées. Plusieurs cartes
+  sont classées par passe (budget de 300 ms, au moins une). Une carte non identifiée garde ses 5 essais ; tant que la
+  scène est immobile, les essais réutilisent les positions de la dernière détection (détecteur relancé au moins toutes
+  les 2 s). Mesure du 19/12 : une image coûtait environ 0,55 s de détection et 0,5 s d'identification.
+- **Essai du 19/12** : origines bien affichées ; scan plus rapide ; une boucle de conversions d'image inutiles (environ
+  45 images de suite) repérée dans le journal de scène et corrigée.
 - **Tests JVM** (chez l'assistant et chez le propriétaire) : `tools/display_test` (53), `tools/carddata_test` (107 +
   58 +
-  48 + 17), `tools/wanted_test` (75). Le code Android n'est pas compilable côté assistant.
-- **Non construit** : lecture du fichier détaillé, candidats multiples, détection de l'artwork exposé, repli de
+  48 + 17), `tools/wanted_test` (compact 68 + 7 avec un vrai fichier ; détaillé 31), `tools/engine_test` (58, modèles
+  simulés). Le code Android n'est pas compilable côté assistant.
+- **Non construit** : candidats multiples, détection de l'artwork exposé, repli de
   reconnaissance, option « tout télécharger », service au premier plan, collection sur le téléphone.
 
 ## Cartes, images et étiquettes (mesures des 05-13/12/2026)
@@ -403,7 +448,10 @@ et `docs/spec/mobile-card-database.md` (base de cartes, brouillon 5).
   sans résultat après un délai, lire le nom dans les zones du haut et du bas ; sans résultat, approcher la caméra et
   lire
   le PrintCode, qui donne une réponse certaine : la table des PrintCodes est complète sur le téléphone (aucun réseau
-  nécessaire). À spécifier : choix de l'OCR, délais, batterie, interaction avec le mode Binder.
+  nécessaire). Spécifié dans `mobile-recognition-fallback.md` (`[S4-103]`) : hors V1 ; OCR retenu = le plus performant
+  après mesure
+  sur les cartes du propriétaire (ML Kit, PaddleOCR PP-OCRv5, Tesseract), la licence n'étant pas un critère ; PrintCode
+  construit en premier ; déclenchement automatique après 3 s sur une carte non reconnue.
 
 ## Calendrier jusqu'au printemps
 
@@ -438,7 +486,7 @@ La précision de Draw2 est considérée comme acquise ; le risque principal est 
 | Parité de l'ordre des artworks                              | `*N` du Desktop ne désigne pas la même image sur le téléphone si les deux lisent des versions différentes de `cardinfo`                                                                                  | Même règle des deux côtés (`card_images[N-1]`) ; ligne `#card data <date>` du fichier compact à ajouter (`docs/desktop_database_changes.md`, D1)                                                                                                          |
 | Jointure cartes / Konami ID                                 | Carte renommée ou nom avec entité HTML : noms manquants sans erreur                                                                                                                                      | Jointure par `misc_info.konami_id` (14 448 cartes sur 14 734) ; 209 cartes sans identifiant (jetons, Skill Cards, cartes non sorties) gardent leur nom anglais ; comptées et listées                                                                      |
 | Débit vers ygoprodeck / ygoresources                        | Blocage temporaire si trop de requêtes ; le Desktop ne limite que la concurrence                                                                                                                         | `RequestPacer` à 10 requêtes par seconde au plus, reprise, arrêt après 5 échecs de suite (correctif Desktop A5)                                                                                                                                           |
-| Fichier compact sans origine ni exemplaires possédés        | Affichage plus pauvre qu'avec le JSON                                                                                                                                                                    | Décidé `[S4-95]` : V1 sans ; retour avec la lecture du fichier détaillé ; l'édition est ajoutée au fichier compact `[S4-91]`                                                                                                                              |
+| Fichier compact seul : sans origine ni exemplaires possédés | Affichage plus pauvre qu'avec le JSON                                                                                                                                                                    | Décidé `[S4-102]` : le fichier détaillé, facultatif, apporte origines et exemplaires possédés (fait) ; l'édition est dans le fichier compact `[S4-91]` ; l'édition n'est pas dans le fichier détaillé (demande au Desktop)                                |
 | Format du fichier compact                                   | Le Desktop change les noms de sections et la version (format 3, `[S4-90]`)                                                                                                                               | Le lecteur mobile ignore la casse, connaît les formats 2 et 3 et lit un format plus récent avec un avertissement                                                                                                                                          |
 | Mise à jour de `cardinfo.json` Desktop                      | `updateCache()` n'est appelée nulle part : le fichier n'est jamais rafraîchi ; une erreur de révision annule tout ; un nouveau fichier n'est lu qu'au redémarrage                                        | Tâches A1 à A7 de `docs/desktop_database_changes.md` (`[S4-93]`)                                                                                                                                                                                          |
 | Codes perdus à l'enregistrement Desktop                     | Neuf défauts de perte ou de transformation corrigés les 06-07/12 (voir la tâche Desktop) ; les 38 cartes sans code ne sont pas encore expliquées avec certitude (piste : lignes vides lues comme cartes) | Appliquer les livraisons, relancer le bouton, vérifier ; sinon compter les lignes vides et enrichir l'avertissement de l'exporteur                                                                                                                        |
@@ -455,7 +503,8 @@ l'OuicheList (candidats limités aux cartes voulues).
 
 Piste : mode « photo unique » (une photo fixe, une seule analyse) pour économiser la batterie, à comparer au mode
 continu en conditions réelles en mars. Si Draw2 détecte plusieurs cartes par image, une photo pourrait couvrir une page
-de classeur entière. Le mode Binder du téléphone est le premier pas dans cette direction.
+de classeur entière. Le balayage de plusieurs cartes du téléphone (plusieurs cartes identifiées par passe, `[S4-105]`)
+est le premier pas dans cette direction.
 
 ## Résultats du spike PC (29/11/2026)
 
@@ -536,7 +585,7 @@ d'éléments réalisés n'ont **aucune carte**. À faire dans une conversation d
    pack. *Backlog, Desktop* : les tâches de `docs/desktop_database_changes.md` (A1 à A7 correctifs de mise à jour, B1 à
    B9 jointure
    et données, C magasin SQLite, D1 à D5 fichiers OuicheList) et le retrait du bouton « OuicheList mobile » (`[S4-92]`).
-   *Backlog, Mobile* : lecture du fichier détaillé ; affichage de l'édition (quand le Desktop l'écrit) ; option « tout
+   *Backlog, Mobile* : affichage de l'édition (quand le Desktop l'écrit) ; option « tout
    télécharger » ; service au premier plan ; retouches d'interface (propriétaire). *Obsolètes à proposer* : cartes sur
    le
    pack de cartes, l'export mobile JSON, `card_data_version`.
@@ -564,11 +613,11 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 
 **Mobile**
 
-1. **Lecture du fichier détaillé `OuicheListDetailed.txt` (format 3, `[S4-80]`, `[S4-90]`)**, qui rend les origines Deck
-   et
-   Collection, les exemplaires possédés (drapeaux `O`, `S`, `D`, `+`) et l'édition ; puis My Collection, Decks et
-   Collections (`#Global`, `#Loose` lu) ; recalcul de l'OuicheList sur le téléphone ensuite (voir point 4). Le fichier
-   compact est lu depuis le 16/12 (formats 2 et 3).
+1. **My Collection, Decks et Collections** à partir du fichier détaillé `OuicheListDetailed.txt` (format 3, `[S4-80]`,
+   `[S4-90]`), dont les drapeaux `O`, `S`, `D`, `+` ; recalcul de l'OuicheList sur le téléphone ensuite (voir point 4).
+   Le
+   fichier compact est lu depuis le 16/12 (formats 2 et 3) ; le fichier détaillé l'est depuis le 19/12 (origines et
+   exemplaires possédés, `[S4-102]`).
 2. Téléchargement de toutes les images (option « tout télécharger », non construite) et vue détaillée d'une carte ;
    service au premier plan pour la première construction si le besoin se confirme.
 3. Repli de reconnaissance (nom puis PrintCode par OCR) et, si utile, détection de l'artwork exposé.
@@ -666,4 +715,6 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 | 15/12/2026 | Formats OuicheList confirmés (`[S4-90]`) : `OuicheListDetailed.txt`, `#Available`, `#Missing` / `#Upgrade`, marqueurs `format 3` ; `OuicheListIO`, `SavedOuicheListLoader`, `OuicheListGenerationService` et 8 classes de test mis à jour ; section « Persistence » et « Saved files » de `ouichelist.md` réécrites.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 16/12/2026 | Conversation « Mobile » : le téléphone **construit sa propre base de cartes** (sources `cardinfo.php?misc=yes`, index de noms en 8 langues, table des PrintCodes, images à la demande), stockée dans **SQLite** ; mise à jour pilotée par `checkDBVer.php` et les manifestes ygoresources, reprise après interruption, règle réseau (pas de données mobiles par défaut, question avant le premier téléchargement) ; lecteur du fichier compact (formats 2 et 3, champ édition) ; JSON mobile retiré ; premier essai sur le Redmi concluant (fenêtre de question, téléchargement environ 5 minutes écran éteint, noms et images). Specs `mobile-card-database.md` et `mobile-display.md` à jour ; liste des changements pour la base Desktop (`docs/spec/card-database.md`) ; décisions `[S4-91]` à `[S4-95]`.                                                                                                                                                                                                                                                                                                                                             |
 | 16/12/2026 | Décisions du propriétaire (`[S4-91]` à `[S4-95]`) : (91) le fichier compact porte l'**édition** (quatrième champ, seulement quand une édition précise est exigée) ; (92) l'**export mobile JSON disparaît** (le mobile lit le fichier compact, validé sur le téléphone) ; (93) **refonte de la base de cartes Desktop** : portage en Java de la logique du mobile, magasin SQLite, correctifs de la mise à jour ; (94) règle de téléchargement du mobile : fichier présent et non invalidé = jamais redemandé, réponses « introuvable » gardées sans durée, pas de données mobiles par défaut, avertissement avant le premier téléchargement ; (95) V1 mobile **sans origine ni exemplaires possédés** (fichier compact) ; la version complète lira le fichier détaillé.                                                                                                                                                                                                                                                                                                                                                                                  |
+| 17/12/2026 | Conversation « Mobile » : lecture du fichier détaillé `OuicheListDetailed.txt` (format 3) écrite en Kotlin pur avec 31 vérifications JVM ; origines « Collection > Deck » et exemplaires possédés dans la feuille ; un sélecteur pour un ou deux fichiers, avertissement si les deux ne viennent pas de la même sauvegarde ; `mobile-display.md` (brouillon 8) aligné sur la grammaire de `ouichelist.md` ; constat : le fichier détaillé ne porte pas l'édition exigée. Spec du repli de reconnaissance `mobile-recognition-fallback.md`. Décisions du propriétaire (`[S4-102]`, `[S4-103]`) : (102) V1 lit aussi le fichier détaillé, comme ajout facultatif, quantités du fichier compact, origines = tous les Decks et Collections qui veulent la carte ; (103) repli de reconnaissance hors V1, OCR le plus performant après mesure (licence non retenue comme critère), PrintCode construit en premier, déclenchement automatique après 3 s, ni « tout télécharger » ni service au premier plan en V1.                                                                                                                                              |
+| 19/12/2026 | Conversation « Mobile » : essai du fichier détaillé concluant (origines bien affichées) ; retouches d'interface : plus de bouton Live/Scan ni Single/Binder (`[S4-104]`), plusieurs cartes classées par passe avec un budget de 300 ms (`[S4-105]`), reprises des cartes non identifiées sur la position de la dernière détection avec 5 essais conservés (`[S4-106]`), boucle de conversions d'image inutiles corrigée ; `tools/engine_test` 58 vérifications ; numéros `[S4-102]` à `[S4-106]` pris après ceux de la conversation Desktop (`[S4-96]` à `[S4-101]`). Reste : demandes au Desktop (édition dans le fichier détaillé, `#saved`), vérification de l'édition avec un fichier compact récent, retouches du propriétaire.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 19/12/2026 | Conversation « Desktop » : base de cartes, livraisons 1 à 3 faites et vérifiées à la main (champ édition, export mobile retiré, mise à jour hors du thread JavaFX avec progression, un seul manifeste, version par `checkDBVer.php`, limiteur de requêtes, `#card data`). Reste B4 à B9, C (SQLite), D3, D5 et les tâches F2 ; décisions `[S4-96]` à `[S4-101]` (`[S4-96]`, `[S4-99]` encore `[CONFIRM]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
