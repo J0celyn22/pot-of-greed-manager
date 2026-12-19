@@ -750,6 +750,10 @@ public class RealMainController {
             logger.warn("Failed to initialise SubListCreator archetypes at startup", exception);
         }
 
+        // A card file downloaded while the application runs is put in use by the database; the right pane
+        // lists the cards it holds, so it is rebuilt then.
+        Model.Database.Database.addRefreshListener(() -> Platform.runLater(this::updateCardsDisplay));
+
         // ── 2. Build tab containers ───────────────────────────────────────────
         myCollectionTab = new SharedCollectionTab(TabType.MY_COLLECTION);
         decksTab = new SharedCollectionTab(TabType.DECKS);
@@ -764,7 +768,7 @@ public class RealMainController {
                 return;
             }
             Utils.CardImageResolution.setActiveDecodeWidth(settledDecodeWidth);
-            View.CardCellViewportRegistry.markDirty();
+            CardCellViewportRegistry.markDirty();
         });
 
         setupZoom(myCollectionTab);
@@ -801,7 +805,7 @@ public class RealMainController {
                 this::restoreMarkTogglesAfterScanner);
 
         // ── 4. Wire CardDetailPane action buttons ─────────────────────────────
-        for (SharedCollectionTab tab : java.util.List.of(myCollectionTab, decksTab, ouicheListTab)) {
+        for (SharedCollectionTab tab : List.of(myCollectionTab, decksTab, ouicheListTab)) {
             CardDetailPane cdp = tab.getCardDetailPane();
             cdp.setOnMinusOne(keyboardShortcutHandler::handleDeleteMiddleSelection);
             cdp.setOnPlusOne(keyboardShortcutHandler::handleDuplicateMiddleSelection);
@@ -836,7 +840,7 @@ public class RealMainController {
                 // Content-driven (archetype-card glow reflects model content — which cards
                 // exist where — not MIDDLE-pane selection) — Step 4 audit,
                 // reactive-selection-highlight plan. Left as-is.
-                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[decksTreeRefresher]");
+                CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[decksTreeRefresher]");
             }
         });
 
@@ -845,7 +849,7 @@ public class RealMainController {
             if (archetypesTreeView != null) {
                 archetypesTreeView.refresh();
                 // Content-driven, same reasoning as decksTreeRefresher above — Step 4 audit.
-                Controller.CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[archetypesRefresher]");
+                CardGroupRegistry.refreshAllGridViews("refreshAllGridViews[archetypesRefresher]");
             }
         });
 

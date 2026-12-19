@@ -33,7 +33,6 @@ Statuses are never saved in the model files.
 | Mosaic / List toggle                        | Hidden at startup in Detailed mode; becomes visible after toggling to Compact and back (**confirmed bug:** the button must be visible from launch in Detailed mode). In Detailed mode, "List" offers the list rows, "Mosaic" offers the mosaic. In Compact mode it switches between the compact list (default) and the compact mosaic.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Hide owned cards                            | Toggle, off at startup; label becomes "Show owned cards". See display.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Show condition / rarity                     | Toggle, on by default (confirmed by you), shared flag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| OuicheList mobile                           | **To be removed (`[S4-81]`, removal authorised 16/12/2026 by `[S4-92]`: the phone reads `OuicheListCompact.txt` correctly, tried on the phone; the JSON is no longer read):** the phone will load the compact OuicheList file (`OuicheListCompact.txt`, written by Save) and later My Collection, the Decks and Collections and the detailed OuicheList, and even generate both OuicheLists itself; the button, written for the dedicated JSON export, is removed (code removal not done yet, see `mobile-export.md` section 6). Until then: recomputes the OuicheList (no HTML), then writes `<Output folder>/OuicheListMobile_<yyyy-MM-dd>.txt` for the Android app, and shows a result dialog (see `mobile-export.md`, section 6). Sets no dirty mark. `[CONFIRM]` proposed, not yet confirmed by you. |
 | (Load)                                      | **There is no Load button on this tab.** Loading an `OuicheListDetailed.txt` is done from the **Friend's Collection** tab header ("OuicheList" field + Browse + Load). It keeps only the wanted cards (owned ones are skipped, a substandard slot is read as missing, section markers are not read as cards) and **replaces the same in-memory OuicheList** this tab displays. Nothing is loaded at startup.                                                                                                                                                                                                                                                                                                                                                                                              |
 
 No dialogs: errors and results go to the log only.
@@ -157,23 +156,41 @@ substandard section, whose sections are `#Missing` / `#Upgrade` (were lower case
 `format 3` so that a file of the previous names is refused by version and the list regenerated (`[CONFIRM]`: the version
 bump is the author's choice; the old `OuicheList.txt` is no longer read and can be deleted by hand).
 
-**Compact file `OuicheListCompact.txt`, format 3:** first line `#OuicheList compact format 3`; section `#Missing` (cards
+**Compact file `OuicheListCompact.txt`, format 3:** first line `#OuicheList compact format 3`; then, when the card file
+in use is
+known, the comment line `#card data <date>` (the ygoprodeck `last_update` of that file, for example
+`2026-12-13 00:05:44`;
+confirmed by you, 17/12/2026, `desktop_database_changes.md` D1; readers ignore unknown `#` lines, the phone can warn
+when its
+artwork numbers may differ); section `#Missing` (cards
 still to get) then `#Upgrade` (owned but substandard); one line per distinct card: `[Nx]code[,*N][|condition|rarity]`.
 **`Nx`** is the number of copies needed, written before the code only when N is greater than one (`3x12345678,*2|NM|R`);
 lowercase `x`, digits first, so it cannot be confused with `*N` (after the code) nor with a code (pass codes are digits
 only, print codes have an uppercase letter or a hyphen). Derived from the detailed list at save time. Read by the
 third-party list import (N copies) and by the phone (`[S4-81]`, working since 13/12/2026).
 
-**Edition (`[S4-91]`, decided 16/12/2026, to implement):** an optional **fourth field** carries the print code, written
-only when a specific edition is required (a deck or collection line written with a print code; the compact key
-`imagePath|printCode|condition|rarity` already has it): `[Nx]code[,*N][|condition|rarity[|printcode]]`. Empty fields
-before
-a present one are written empty and trailing empty fields are omitted (`12345678|||LOB-EN005`,
-`12345678|NM|R|LOB-EN005`, `12345678|NM`); the print code is not repeated when it is already the `code` (card without a
-pass code). Change: `CardElement.toShoppingLine()` (today `<code>[,*N][|condition[|rarity]]`, never the print code).
-The phone reads the field already. Also proposed (`[CONFIRM]`, `docs/desktop_database_changes.md` D1): a comment line
-`#card data <date>` after the format line (the ygoprodeck `last_update` of the card data used), ignored by readers that
-do not know it, so that the phone can warn when its artwork numbers may differ from the Desktop's.
+**Edition (`[S4-91]`, decided 16/12/2026; implemented 17/12/2026):** an optional **fourth field** carries the print
+code, written only when the card carries one, that is when a specific edition is required (a deck or collection line
+written with a print code; the compact key `imagePath|printCode|condition|rarity` already has it):
+`[Nx]code[,*N][|condition|rarity[|printcode]]`. Empty fields before a present one are written empty and trailing empty
+fields are omitted (`12345678|||LOB-EN005`, `12345678|NM|R|LOB-EN005`, `12345678|NM`); the print code is not repeated
+when it is already the `code` (card known by its print code only). Two slots of the same card with different editions
+(or one with and one without) are separate lines. The phone reads the field and shows it as the edition.
+`CardElement.toShoppingLine()` writes it; the third-party list import reads it (`CompactLineReader`) **only in a file
+that starts with the compact format line**: in every other file the fourth field is the tags, as before.
+
+**One identity rule for card codes, decided 17/12/2026 on the author's recommendation (`[S4-96]`, `[CONFIRM]` until you
+say so):** the pass code identifies the card and the print code is the *edition*, carried as a separate field where the
+grammar has room for it (the compact file, field 4). The Collection and `.ytc` writers keep their existing rule (print
+code first, a code with a hyphen is a print code) because their fields after `|` are already taken (condition, rarity,
+tags); both readers accept either form, so no file needs migrating. Rejected: writing the print code in place of the
+pass code in the compact file too (the phone would lose the card whenever its print code table does not know the
+code, and its edition display would need a change).
+
+Also proposed (`[CONFIRM]`, `docs/desktop_database_changes.md` D1): a comment line `#card data <date>` after the
+format line (the ygoprodeck `last_update` of the card data used), ignored by readers that do not know it, so that the
+phone can warn when its artwork numbers may differ from the Desktop's. Planned with the version check (`checkDBVer.php`,
+A4), which is where the Desktop learns that date.
 
 ## Synchronisation (inventory from `OuicheListUpdater`)
 
@@ -316,8 +333,9 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
    its sources at the next launch and is then regenerated: accepted. **Open points `[CONFIRM]`:** an incremental update
    applied on a loaded list (owned card added or removed) has not been verified by hand yet; the size and read time of a
    complete file are not measured (the load logs `OuicheList loaded from ... in N ms`).
-    - *Measure first.* The recompute time is logged by the "OuicheList mobile" button (`recompute N ms`); the gain of
-      this change depends on it, and it has not been reported yet.
+    - *Measure first.* The recompute time was logged by the "OuicheList mobile" button (`recompute N ms`), which was
+      removed (`[S4-92]`); the gain of this change depends on that time, and it was never reported. Measure it again
+      from "Generate OuicheList" (profiling listed in the roadmap) before deciding.
 5. **Actions available on this tab:** confirmed by you: a **card context menu** and **Delete / Cut** on the keyboard
    must exist and update the real Decks and Collections (not implemented today; Delete does nothing here, no context
    menu). **Long-term, those actions are provided by detail-area buttons and a right-click quick move rather than a

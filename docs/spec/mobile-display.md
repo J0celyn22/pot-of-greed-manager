@@ -133,8 +133,8 @@ Mapping to the sheet:
 | `                       | condition                                                                                                                                                                                                   |rarity` | condition (`that or better`, codes of `CardCondition`), rarity (exact) |
 | `                       | condition                                                                                                                                                                                                   |rarity|printcode` | the edition required (shown as text, emphasised; the scanner does not check it) |
 
-The JSON export of `mobile-export.md` is **no longer read** (`[S4-92]`; the Desktop retires the button and the exporter,
-`mobile-export.md` is marked retired) (removed from the phone 13/12; the Desktop retires it). Not in the compact file:
+The JSON export of `mobile-export.md` is **no longer read** (`[S4-92]`; removed from the phone 13/12; the Desktop
+removed the button, the exporter and `mobile-export.md` on 17/12/2026). Not in the compact file:
 `origins`, `owned`, `exported_at`, `skipped_without_passcode`, `card_data_version` (the edition comes back as the fourth
 field). The list date shown to the user is the
 file's modification date; the Desktop's card data date is not in the file (request in `mobile-card-database.md` section

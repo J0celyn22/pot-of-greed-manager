@@ -254,6 +254,12 @@ public final class CardTextMatcher {
      */
     private static int normalizedNameIndexSize = -1;
 
+    static {
+        // A new card file keeps the same card count most of the time, so the size check alone would keep serving
+        // the old index; the indexes are dropped on the thread that owns them.
+        Database.addRefreshListener(() -> javafx.application.Platform.runLater(CardTextMatcher::invalidateIndexes));
+    }
+
     /**
      * Tries to narrow {@code konamiId} to one specific print code by running every candidate
      * other than {@code nameCandidate} itself through {@link CardNameIndex#matchPrintCode},

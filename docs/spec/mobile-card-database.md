@@ -149,7 +149,7 @@ start of the phone, which is a reason for the store of section 13.
    the quality of the join is measured on the owner's data, not guessed.
 
 The two "other ids" lists of the Desktop (`CardDatabaseManager`): `passCodeToOtherPassCodes` (all the image ids of a
-card) is used (`ThemeCollection`, `CardToHtml`, the mobile exporter) and is
+card) is used (`ThemeCollection`, `CardToHtml`; the mobile exporter was removed on 17/12/2026) and is
 `BuiltCard.imageIds` on the phone. `konamiIdToOtherKonamiIds` (all the Konami IDs of a name) is built but **nothing
 reads it** (its getter has no caller); it holds exactly the information
 that the completion loop then asks the network for, so the Desktop pays one request per non-first Konami ID for

@@ -7,6 +7,25 @@ public class CardInfo {
     private List<CardImage> cardImages;
     private String name;
     private String archetype;
+    private Integer konamiId;
+
+    /**
+     * Returns the Konami ID given by the card file's {@code misc_info.konami_id} field.
+     *
+     * @return the Konami ID, or {@code null} when the card file does not carry one for this card
+     */
+    public Integer getKonamiId() {
+        return konamiId;
+    }
+
+    /**
+     * Sets the Konami ID read from the card file.
+     *
+     * @param konamiId the Konami ID, or {@code null} when there is none
+     */
+    public void setKonamiId(Integer konamiId) {
+        this.konamiId = konamiId;
+    }
 
     /**
      * Returns the passcode of this card.

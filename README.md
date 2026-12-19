@@ -50,8 +50,8 @@ writes: [pot-of-greed-manager-android](https://github.com/J0celyn22/pot-of-greed
 - The Desktop writes `OuicheListCompact.txt` when you save the OuicheList. You copy it to the phone yourself; the phone
   imports it. Data only goes from the Desktop to the phone.
 - The Desktop exports **no card pack**. The phone builds its own card database from the same public sources.
-- The button **"OuicheList mobile"** and its JSON export are a temporary mechanism that is being removed. Use
-  `OuicheListCompact.txt`.
+- The former button **"OuicheList mobile"** and its JSON export no longer exist: `OuicheListCompact.txt` is the only
+  file the phone reads.
 
 ## Requirements
 

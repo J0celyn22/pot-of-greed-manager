@@ -16,10 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.concurrent.Semaphore;
 
 import static Model.Database.Database.getAllCardsList;
 import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
@@ -36,7 +36,7 @@ public class FileFetcher {
     // intact until the new version has been successfully downloaded, so the
     // application continues to work when offline.
     // -------------------------------------------------------------------------
-    private static final Set<String> invalidatedPaths = new HashSet<>();
+    private static final Set<String> invalidatedPaths = Collections.synchronizedSet(new HashSet<>());
 
     static {
         loadInvalidatedPaths();
@@ -49,6 +49,8 @@ public class FileFetcher {
         invalidatedPaths.add(path);
         persistInvalidatedPaths();
     }
+    private static final int MAX_REQUESTS_PER_SECOND = 10;
+    private static final RequestPacer pacer = new RequestPacer(MAX_REQUESTS_PER_SECOND);
 
     /**
      * Removes a local path from the stale set (called after a successful
@@ -65,9 +67,36 @@ public class FileFetcher {
     }
 
     // -------------------------------------------------------------------------
+    private static final int CONNECT_TIMEOUT_MILLISECONDS = 15_000;
+    private static final int READ_TIMEOUT_MILLISECONDS = 60_000;
 
-    private static final int MAX_CALLS_PER_SECOND = 20;
-    private static final Semaphore semaphore = new Semaphore(MAX_CALLS_PER_SECOND);
+    /**
+     * Marks a local path as stale without writing the set to disk; the caller saves it once with
+     * {@link #persistStalePaths()} (saving after each of thousands of marks rewrites the whole file every time).
+     */
+    public static void addInvalidatedPathWithoutSaving(String path) {
+        invalidatedPaths.add(path);
+    }
+
+    /**
+     * Removes from the stale set every path the predicate does not keep. The caller saves the set afterwards.
+     *
+     * @return the number of paths removed
+     */
+    public static int retainInvalidatedPaths(java.util.function.Predicate<String> keep) {
+        int before = invalidatedPaths.size();
+        synchronized (invalidatedPaths) {
+            invalidatedPaths.removeIf(path -> !keep.test(path));
+        }
+        return before - invalidatedPaths.size();
+    }
+
+    /**
+     * Waits until a network request may start: 10 per second, shared by every thread and every host.
+     */
+    public static void awaitRequestSlot() {
+        pacer.acquire();
+    }
 
     // ------------------------------------------------------------------
     // Persistence helpers
@@ -104,12 +133,21 @@ public class FileFetcher {
      * retry.
      */
     private static void persistInvalidatedPaths() {
+        persistStalePaths();
+    }
+
+    /**
+     * Writes the stale-path set to disk and tells whether it worked.
+     */
+    public static boolean persistStalePaths() {
         Path file = getInvalidatedPathsFile();
         try {
             Files.createDirectories(file.getParent());
-            Files.write(file, invalidatedPaths, StandardCharsets.UTF_8);
+            Files.write(file, new ArrayList<>(invalidatedPaths), StandardCharsets.UTF_8);
+            return true;
         } catch (IOException e) {
             logger.warn("Could not persist invalidated paths: {}", e.getMessage());
+            return false;
         }
     }
 
@@ -148,7 +186,7 @@ public class FileFetcher {
      * stays in the persisted stale set so the next online startup retries.
      *
      * @param element    the filename to look up in {@code addresses.json}
-     *                   (e.g. {@code "cardinfo.json"}, {@code "cards_Lite.json"})
+     *                   (e.g. {@code "cardinfo.json"})
      * @param maxAgeDays files older than this many days are marked stale
      */
     public static void markStaleIfOlderThan(String element, int maxAgeDays) {
@@ -206,40 +244,33 @@ public class FileFetcher {
         }
 
         try {
-            semaphore.acquire();
-            try {
-                if (!Files.exists(localFilePath.getParent())) {
-                    Files.createDirectories(localFilePath.getParent());
-                }
-                byte[] fileBytes = fetchRemoteFile(remotePath);
-                if (!isPlausibleContent(element, fileBytes)) {
-                    // The server responded (no 4xx/network exception), but the body
-                    // doesn't actually look like the file we asked for -- e.g. a rate
-                    // limit page, a maintenance/redirect page, or a truncated response.
-                    // Writing this over a previously-good local cache file would corrupt
-                    // it silently, and since Database.openJson() parses every cached
-                    // .json file at application startup, that corruption would crash the
-                    // whole app on every future launch until someone noticed and fixed
-                    // the file by hand. Keep the existing file (if any) and leave this
-                    // path in invalidatedPaths so the next call retries.
-                    logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
-                    return;
-                }
-                Files.write(localFilePath, fileBytes);
-                logger.debug("File fetched and saved locally: {}", localPath);
-                // Remove from stale set only after a confirmed successful write.
-                removeInvalidatedPath(localPath);
-            } finally {
-                semaphore.release();
+            if (!Files.exists(localFilePath.getParent())) {
+                Files.createDirectories(localFilePath.getParent());
             }
+            byte[] fileBytes = fetchRemoteFile(remotePath);
+            if (!isPlausibleContent(element, fileBytes)) {
+                // The server responded (no 4xx/network exception), but the body
+                // doesn't actually look like the file we asked for -- e.g. a rate
+                // limit page, a maintenance/redirect page, or a truncated response.
+                // Writing this over a previously-good local cache file would corrupt
+                // it silently, and since Database.openJson() parses every cached
+                // .json file at application startup, that corruption would crash the
+                // whole app on every future launch until someone noticed and fixed
+                // the file by hand. Keep the existing file (if any) and leave this
+                // path in invalidatedPaths so the next call retries.
+                logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
+                return;
+            }
+            writeFileAtomically(localFilePath, fileBytes);
+            logger.debug("File fetched and saved locally: {}", localPath);
+            // Remove from stale set only after a confirmed successful write.
+            removeInvalidatedPath(localPath);
         } catch (java.io.FileNotFoundException e) {
             if (Files.exists(localFilePath)) {
-                // A local copy already exists, so this is a periodic refresh
-                // attempt, not the first-ever fetch. A 4xx here (e.g. the
-                // remote host blocking or rate-limiting the request) does not
-                // mean the resource is gone — keep the existing file and
-                // leave the path in invalidatedPaths so the next call retries.
-                logger.warn("Server returned an error while refreshing {}, keeping existing local file: {}", element, e.getMessage());
+                // The server says the resource no longer exists (a block or a rate limit is a
+                // retry-later case, see HttpStatusPolicy): keep the local copy and stop asking for it.
+                logger.info("The server no longer has {}, keeping the local copy: {}", element, e.getMessage());
+                removeInvalidatedPath(localPath);
             } else {
                 // No local copy exists yet — this is a genuinely missing
                 // resource upstream. Re-throw so callers (e.g.
@@ -251,6 +282,25 @@ public class FileFetcher {
             // Network or I/O error — keep the old file as-is and leave the path
             // in invalidatedPaths so the next call retries.
             logger.error("Error fetching file ({}): {}", element, e.getMessage());
+        }
+    }
+
+    /**
+     * Writes {@code bytes} to a temporary file next to {@code target} and moves it over the target in one step, so a
+     * reader never sees a half-written file.
+     */
+    static void writeFileAtomically(Path target, byte[] bytes) throws IOException {
+        Files.createDirectories(target.getParent());
+        Path temporary = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".download");
+        try {
+            Files.write(temporary, bytes);
+            try {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException exception) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 
@@ -276,25 +326,17 @@ public class FileFetcher {
         }
 
         try {
-            semaphore.acquire();
-            try {
-                if (!Files.exists(localFilePath.getParent())) {
-                    Files.createDirectories(localFilePath.getParent());
-                }
-                byte[] fileBytes = fetchRemoteFile(remotePath);
-                if (!isPlausibleContent(element, fileBytes)) {
-                    logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
-                    return;
-                }
-                Files.write(localFilePath, fileBytes);
-                logger.debug("File fetched and saved locally: {}", localPath);
-                removeInvalidatedPath(localPath);
-            } finally {
-                // FIX: release moved to finally so it is always called, even on
-                // exception. Previously the release() was inside the try block,
-                // causing a semaphore leak on any I/O failure.
-                semaphore.release();
+            if (!Files.exists(localFilePath.getParent())) {
+                Files.createDirectories(localFilePath.getParent());
             }
+            byte[] fileBytes = fetchRemoteFile(remotePath);
+            if (!isPlausibleContent(element, fileBytes)) {
+                logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
+                return;
+            }
+            writeFileAtomically(localFilePath, fileBytes);
+            logger.debug("File fetched and saved locally: {}", localPath);
+            removeInvalidatedPath(localPath);
         } catch (Exception e) {
             logger.warn("Error fetching '{}' from '{}'", element, remotePath, e);
         }
@@ -312,17 +354,23 @@ public class FileFetcher {
      * @throws IOException for any other network or I/O error
      */
     private static byte[] fetchRemoteFile(String remotePath) throws IOException {
+        pacer.acquire();
         URL url = new URL(remotePath);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("GET");
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MILLISECONDS);
+        connection.setReadTimeout(READ_TIMEOUT_MILLISECONDS);
 
         int responseCode = connection.getResponseCode();
-        if (responseCode >= 400 && responseCode < 500) {
-            // 4xx — the resource does not exist on the server.
-            // Throw FileNotFoundException (a subclass of IOException) so the
-            // caller can catch it separately from transient network failures.
+        HttpStatusPolicy.Kind kind = HttpStatusPolicy.classify(responseCode);
+        if (kind == HttpStatusPolicy.Kind.NOT_FOUND) {
+            // The resource does not exist on the server. FileNotFoundException lets the caller tell it from a
+            // transient failure.
             throw new java.io.FileNotFoundException(
                     "Server returned HTTP " + responseCode + " for URL: " + remotePath);
+        }
+        if (kind == HttpStatusPolicy.Kind.RETRY_LATER) {
+            throw new IOException("Server returned HTTP " + responseCode + " for URL: " + remotePath + ", retry later");
         }
 
         try (InputStream inputStream = connection.getInputStream();

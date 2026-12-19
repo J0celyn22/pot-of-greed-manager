@@ -734,8 +734,11 @@ public class CardElement {
 
     /**
      * Serialises this element for the saved compact OuicheList, which says which cards are needed and nothing
-     * more: {@code <code>[,*N][|<wanted condition>|<wanted rarity>]}. Ownership, deck and "do not remove" flags,
-     * tags and the owned copy are not written.
+     * more: {@code <code>[,*N][|<wanted condition>|<wanted rarity>|<print code>]} ({@code ouichelist.md}, "Saved
+     * files: grammar", {@code [S4-91]}). The print code, the edition, is written as the fourth field only when the
+     * card carries one and it is not already the code (a card known by its print code only); empty fields before
+     * a present one are written empty and trailing empty fields are not written. Ownership, deck and "do not
+     * remove" flags, tags and the owned copy are not written.
      *
      * @return the line, or an empty string when the card has no code at all
      */
@@ -754,11 +757,18 @@ public class CardElement {
         if (specificArtwork) {
             line.append(",*").append(this.card.getArtNumber());
         }
-        if (condition != null || rarity != null) {
-            line.append("|").append(condition != null ? condition.getCode() : "");
-            if (rarity != null) {
-                line.append("|").append(rarity.getCode());
-            }
+        String printCode = this.card != null ? this.card.getPrintCode() : null;
+        boolean writesEdition = printCode != null && !printCode.trim().isEmpty() && !printCode.trim().equals(id);
+        List<String> fields = new ArrayList<>();
+        fields.add(condition != null ? condition.getCode() : "");
+        fields.add(rarity != null ? rarity.getCode() : "");
+        fields.add(writesEdition ? printCode.trim() : "");
+        int last = fields.size() - 1;
+        while (last >= 0 && fields.get(last).isEmpty()) {
+            last--;
+        }
+        for (int i = 0; i <= last; i++) {
+            line.append("|").append(fields.get(i));
         }
         return line.toString();
     }

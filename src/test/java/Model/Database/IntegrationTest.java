@@ -30,7 +30,7 @@ public class IntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-            "cardinfo.json, ygoprodeck\\cardinfo.json, https://db.ygoprodeck.com/api/v7/cardinfo.php",
+            "cardinfo.json, ygoprodeck\\cardinfo.json, https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes",
             "en.json, ygoresources\\name\\en.json, https://db.ygoresources.com/data/idx/card/name/en",
             "fr.json, ygoresources\\name\\fr.json, https://db.ygoresources.com/data/idx/card/name/fr",
             "ja.json, ygoresources\\name\\ja.json, https://db.ygoresources.com/data/idx/card/name/ja",
@@ -92,7 +92,7 @@ public class IntegrationTest {
         IntegrationTest integrationTest = new IntegrationTest();
 
         // Call the first integration test
-        integrationTest.testFetchFile("cardinfo.json", "ygoprodeck\\cardinfo.json", "https://db.ygoprodeck.com/api/v7/cardinfo.php");
+        integrationTest.testFetchFile("cardinfo.json", "ygoprodeck\\cardinfo.json", "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes");
         integrationTest.testFetchFile("en.json", "ygoresources\\name\\en.json", "https://db.ygoresources.com/data/idx/card/name/en");
         integrationTest.testFetchFile("fr.json", "ygoresources\\name\\fr.json", "https://db.ygoresources.com/data/idx/card/name/fr");
         integrationTest.testFetchFile("ja.json", "ygoresources\\name\\ja.json", "https://db.ygoresources.com/data/idx/card/name/ja");
@@ -106,7 +106,7 @@ public class IntegrationTest {
         integrationTest.testInvalidateAndFetchFile();
 
         // Call the first integration test again
-        integrationTest.testFetchFile("cardinfo.json", "ygoprodeck\\cardinfo.json", "https://db.ygoprodeck.com/api/v7/cardinfo.php");
+        integrationTest.testFetchFile("cardinfo.json", "ygoprodeck\\cardinfo.json", "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes");
         integrationTest.testFetchFile("en.json", "ygoresources\\name\\en.json", "https://db.ygoresources.com/data/idx/card/name/en");
         integrationTest.testFetchFile("fr.json", "ygoresources\\name\\fr.json", "https://db.ygoresources.com/data/idx/card/name/fr");
         integrationTest.testFetchFile("ja.json", "ygoresources\\name\\ja.json", "https://db.ygoresources.com/data/idx/card/name/ja");

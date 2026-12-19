@@ -7,21 +7,18 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class CardDatabaseManager {
 
     private static final Logger logger = LoggerFactory.getLogger(CardDatabaseManager.class);
 
-    private static Map<Integer, Integer> passCodeToKonamiId;
-    private static Map<Integer, Integer> konamiIdToPassCode;
-    private static Map<Integer, List<Integer>> passCodeToOtherPassCodes;
-    private static Map<Integer, List<Integer>> konamiIdToOtherKonamiIds;
-    private static Map<Integer, String> konamiIdToArchetype;
-    private static List<Integer> cardPasscodesList;
+    private static volatile Map<Integer, Integer> passCodeToKonamiId;
+    private static volatile Map<Integer, Integer> konamiIdToPassCode;
+    private static volatile Map<Integer, List<Integer>> passCodeToOtherPassCodes;
+    private static volatile Map<Integer, List<Integer>> konamiIdToOtherKonamiIds;
+    private static volatile Map<Integer, String> konamiIdToArchetype;
+    private static volatile List<Integer> cardPasscodesList;
 
     // Getter and setter methods
     public static Map<Integer, List<Integer>> getPassCodeToOtherPassCodes() throws Exception {
@@ -112,54 +109,103 @@ public class CardDatabaseManager {
         if (enJsonObject == null || cardinfoJsonObject == null) {
             throw new Exception("Database not found");
         }
+        publish(buildMaps(enJsonObject, cardinfoJsonObject));
+    }
+
+    /**
+     * Makes the given maps the ones the application reads, replacing the six references one after the other
+     * (each reference is replaced atomically; the maps themselves are never modified afterwards).
+     */
+    static void publish(Maps maps) {
+        passCodeToKonamiId = maps.passCodeToKonamiId();
+        konamiIdToPassCode = maps.konamiIdToPassCode();
+        passCodeToOtherPassCodes = maps.passCodeToOtherPassCodes();
+        konamiIdToOtherKonamiIds = maps.konamiIdToOtherKonamiIds();
+        konamiIdToArchetype = maps.konamiIdToArchetype();
+        cardPasscodesList = maps.cardPasscodesList();
+    }
+
+    /**
+     * Builds the maps from the English name index and the card file, without touching the published ones.
+     */
+    static Maps buildMaps(JSONObject enJsonObject, JSONObject cardinfoJsonObject) {
+        return buildMaps(enJsonObject, cardinfoJsonObject, CardDatabaseManager::completeKonamiIdToPassCode);
+    }
+
+    /**
+     * Joins each card to its Konami IDs: the {@code misc_info.konami_id} field first, then every ID the English name
+     * index lists for the name. Only the IDs that no card reaches are sent to {@code resolver}, once each, and only when
+     * the card file carries the field for at least half of its cards (otherwise it was asked without
+     * {@code misc=yes} and every ID would look unreached).
+     */
+    static Maps buildMaps(JSONObject enJsonObject, JSONObject cardinfoJsonObject, KonamiIdResolver resolver) {
         Map<String, List<Integer>> enJson = parseEnJson(enJsonObject);
         List<CardInfo> cardinfoJson = parseCardInfoJson(cardinfoJsonObject);
 
-        passCodeToKonamiId = new HashMap<>();
-        konamiIdToPassCode = new HashMap<>();
-        createPassCodeToIdMap();
-        passCodeToOtherPassCodes = new HashMap<>();
-        konamiIdToOtherKonamiIds = new HashMap<>();
-        konamiIdToArchetype = new HashMap<>();
-        cardPasscodesList = new ArrayList<>();
+        Map<Integer, Integer> passCodeToKonamiId = new HashMap<>();
+        Map<Integer, Integer> konamiIdToPassCode = new HashMap<>();
+        Map<Integer, List<Integer>> passCodeToOtherPassCodes = new HashMap<>();
+        Map<Integer, List<Integer>> konamiIdToOtherKonamiIds = new HashMap<>();
+        Map<Integer, String> konamiIdToArchetype = new HashMap<>();
+        List<Integer> cardPasscodesList = new ArrayList<>();
+        int cardsWithKonamiId = 0;
 
         for (CardInfo card : cardinfoJson) {
             cardPasscodesList.add(card.getPassCode());
-            List<Integer> numbers = enJson.get(card.getName());
-            if (numbers != null && !numbers.isEmpty()) {
-                for (Integer number : numbers) {
-                    konamiIdToOtherKonamiIds.put(number, numbers);
-                    konamiIdToArchetype.put(number, card.getArchetype());
-                }
-
-                List<Integer> cardImageIds = new ArrayList<>();
-                for (CardImage cardImage : card.getCardImages()) {
-                    cardImageIds.add(cardImage.getId());
-                    if (!passCodeToKonamiId.containsKey(cardImage.getId())) {
-                        passCodeToKonamiId.put(cardImage.getId(), numbers.get(0));
-                    }
-                    if (!konamiIdToPassCode.containsKey(numbers.get(0))) {
-                        konamiIdToPassCode.put(numbers.get(0), cardImage.getId());
-                    }
-                }
-                for (Integer cardImageId : cardImageIds) {
-                    passCodeToOtherPassCodes.put(cardImageId, cardImageIds);
-                }
+            if (card.getKonamiId() != null) {
+                cardsWithKonamiId++;
+            }
+            List<Integer> allKonamiIds = konamiIdsOf(card, enJson.get(card.getName()));
+            if (allKonamiIds.isEmpty()) {
+                continue;
+            }
+            List<Integer> cardImageIds = new ArrayList<>();
+            for (CardImage cardImage : card.getCardImages()) {
+                cardImageIds.add(cardImage.getId());
+                passCodeToKonamiId.putIfAbsent(cardImage.getId(), allKonamiIds.get(0));
+            }
+            int representativePassCode = cardImageIds.isEmpty() ? card.getPassCode() : cardImageIds.get(0);
+            for (Integer konamiId : allKonamiIds) {
+                konamiIdToOtherKonamiIds.put(konamiId, allKonamiIds);
+                konamiIdToArchetype.put(konamiId, card.getArchetype());
+                konamiIdToPassCode.putIfAbsent(konamiId, representativePassCode);
+            }
+            for (Integer cardImageId : cardImageIds) {
+                passCodeToOtherPassCodes.put(cardImageId, cardImageIds);
             }
         }
 
-        // For each Konami ID from the English names dictionary, if its mapping is missing, try to complete it.
-        for (String key : enJson.keySet()) {
-            List<Integer> konamiIds = enJson.get(key);
-            if (konamiIds != null) {
+        if (cardsWithKonamiId * 2 < cardinfoJson.size()) {
+            logger.warn("The card file carries misc_info.konami_id for {} of {} cards: no Konami ID is requested from the network "
+                    + "until it is downloaded again with misc=yes.", cardsWithKonamiId, cardinfoJson.size());
+        } else {
+            Set<Integer> asked = new HashSet<>();
+            for (List<Integer> konamiIds : enJson.values()) {
                 for (Integer konamiId : konamiIds) {
-                    if (!konamiIdToPassCode.containsKey(konamiId)) {
+                    if (konamiId != null && konamiId > 0 && !konamiIdToPassCode.containsKey(konamiId) && asked.add(konamiId)) {
                         logger.debug("Trying to complete Konami ID: {}", konamiId);
-                        completeKonamiIdToPassCode(konamiId);
+                        resolver.resolve(konamiId, konamiIdToPassCode);
                     }
                 }
             }
         }
+        return new Maps(passCodeToKonamiId, konamiIdToPassCode, passCodeToOtherPassCodes,
+                konamiIdToOtherKonamiIds, konamiIdToArchetype, cardPasscodesList);
+    }
+
+    private static List<Integer> konamiIdsOf(CardInfo card, List<Integer> namedIds) {
+        List<Integer> all = new ArrayList<>();
+        if (card.getKonamiId() != null && card.getKonamiId() > 0) {
+            all.add(card.getKonamiId());
+        }
+        if (namedIds != null) {
+            for (Integer konamiId : namedIds) {
+                if (konamiId != null && konamiId > 0 && !all.contains(konamiId)) {
+                    all.add(konamiId);
+                }
+            }
+        }
+        return all;
     }
 
     /**
@@ -179,6 +225,14 @@ public class CardDatabaseManager {
      * @param konamiId the Konami ID that needs its passcode mapping completed
      */
     public static void completeKonamiIdToPassCode(Integer konamiId) {
+        completeKonamiIdToPassCode(konamiId, konamiIdToPassCode);
+    }
+
+    /**
+     * Same as {@link #completeKonamiIdToPassCode(Integer)}, writing the answer into {@code target} (the map being
+     * built, which is not yet the published one).
+     */
+    private static void completeKonamiIdToPassCode(Integer konamiId, Map<Integer, Integer> target) {
         // Skip IDs that are known to be absent from the database until their
         // retry window expires.
         if (NotFoundCache.isKnownNotFound(konamiId)) {
@@ -194,7 +248,7 @@ public class CardDatabaseManager {
                 if (dataArray.length() > 0) {
                     JSONObject cardData = dataArray.getJSONObject(0);
                     int passcode = cardData.getInt("id");
-                    konamiIdToPassCode.put(konamiId, passcode);
+                    target.put(konamiId, passcode);
                 } else {
                     logger.warn("No card data found for Konami ID {}", konamiId);
                     // Empty data array = the server knows of no such card.
@@ -222,6 +276,46 @@ public class CardDatabaseManager {
         }
     }
 
+    /**
+     * Parses the cardinfo JSON file and returns a list of CardInfo objects.
+     *
+     * @param cardinfoJsonObject the cardinfo JSON file as a JSONObject
+     * @return a list of CardInfo objects
+     */
+    private static List<CardInfo> parseCardInfoJson(JSONObject cardinfoJsonObject) {
+        List<CardInfo> cardinfoJson = new ArrayList<>();
+        JSONArray dataArray = cardinfoJsonObject.getJSONArray("data");
+        for (int i = 0; i < dataArray.length(); i++) {
+            JSONObject dataObject = dataArray.getJSONObject(i);
+            CardInfo cardInfo = new CardInfo();
+            cardInfo.setPassCode(dataObject.getInt("id"));
+            cardInfo.setName(dataObject.getString("name"));
+            cardInfo.setArchetype(dataObject.optString("archetype", ""));
+            JSONArray miscInfo = dataObject.optJSONArray("misc_info");
+            if (miscInfo != null && miscInfo.length() > 0 && miscInfo.getJSONObject(0).has("konami_id")) {
+                cardInfo.setKonamiId(miscInfo.getJSONObject(0).getInt("konami_id"));
+            }
+            JSONArray cardImagesArray = dataObject.getJSONArray("card_images");
+            List<CardImage> cardImages = new ArrayList<>();
+            for (int j = 0; j < cardImagesArray.length(); j++) {
+                JSONObject cardImageObject = cardImagesArray.getJSONObject(j);
+                CardImage cardImage = new CardImage();
+                cardImage.setId(cardImageObject.getInt("id"));
+                cardImages.add(cardImage);
+            }
+            cardInfo.setCardImages(cardImages);
+            cardinfoJson.add(cardInfo);
+        }
+        return cardinfoJson;
+    }
+
+    /**
+     * Asks the network for the pass code of one Konami ID and puts the answer in the given map.
+     */
+    interface KonamiIdResolver {
+        void resolve(Integer konamiId, Map<Integer, Integer> target);
+    }
+
     // Dummy method for createPassCodeToIdMap; assume it's implemented elsewhere.
     public static void createPassCodeToIdMap() {
         // Implementation here
@@ -247,32 +341,15 @@ public class CardDatabaseManager {
     }
 
     /**
-     * Parses the cardinfo JSON file and returns a list of CardInfo objects.
-     *
-     * @param cardinfoJsonObject the cardinfo JSON file as a JSONObject
-     * @return a list of CardInfo objects
+     * The maps built from one reading of the name index and of the card file. They are built apart and published
+     * together by {@link #publish(Maps)}, so a reader never sees a mixture of two readings.
      */
-    private static List<CardInfo> parseCardInfoJson(JSONObject cardinfoJsonObject) {
-        List<CardInfo> cardinfoJson = new ArrayList<>();
-        JSONArray dataArray = cardinfoJsonObject.getJSONArray("data");
-        for (int i = 0; i < dataArray.length(); i++) {
-            JSONObject dataObject = dataArray.getJSONObject(i);
-            CardInfo cardInfo = new CardInfo();
-            cardInfo.setPassCode(dataObject.getInt("id"));
-            cardInfo.setName(dataObject.getString("name"));
-            cardInfo.setArchetype(dataObject.optString("archetype", ""));
-            JSONArray cardImagesArray = dataObject.getJSONArray("card_images");
-            List<CardImage> cardImages = new ArrayList<>();
-            for (int j = 0; j < cardImagesArray.length(); j++) {
-                JSONObject cardImageObject = cardImagesArray.getJSONObject(j);
-                CardImage cardImage = new CardImage();
-                cardImage.setId(cardImageObject.getInt("id"));
-                cardImages.add(cardImage);
-            }
-            cardInfo.setCardImages(cardImages);
-            cardinfoJson.add(cardInfo);
-        }
-        return cardinfoJson;
+    record Maps(Map<Integer, Integer> passCodeToKonamiId,
+                Map<Integer, Integer> konamiIdToPassCode,
+                Map<Integer, List<Integer>> passCodeToOtherPassCodes,
+                Map<Integer, List<Integer>> konamiIdToOtherKonamiIds,
+                Map<Integer, String> konamiIdToArchetype,
+                List<Integer> cardPasscodesList) {
     }
 
     // Other methods (such as passCodeToId, passCodeToArtNumber, artPassCodeToPassCode, etc.) would be here.

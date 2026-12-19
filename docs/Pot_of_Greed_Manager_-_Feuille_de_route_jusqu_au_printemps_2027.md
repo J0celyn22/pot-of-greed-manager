@@ -228,15 +228,31 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
   (`DecksAndCollectionsReloadTest`) ; reste : le Load de My Collection est toujours à usage unique, et l'échec d'un
   Load n'affiche toujours aucun message.
 - [ ] **Mise à jour de la base de cartes Desktop (`[S4-93]`, décidée le 16/12)** : portage en Java de la logique écrite
-  et
-  testée pour le mobile (Kotlin pur), magasin SQLite, correctifs de la mise à jour. Spec :
-  `docs/spec/card-database.md` ;
-  liste détaillée et ordre : `docs/desktop_database_changes.md` (A1 à A7, B1 à B9, C, D1 à D5, plan de portage H). Ordre
-  conseillé : A1 à A3 (appeler la mise à jour, étapes indépendantes, nouveau `cardinfo` utilisé aussitôt), puis A4, A6,
-  A7 (`checkDBVer.php`, fichiers gardés), puis B (jointure par `konami_id`, tous les Konami ID d'un nom, table des
-  PrintCodes),
-  puis le magasin SQLite, enfin D. Critère d'acceptation : les chiffres des données réelles de la section E de la liste
-  (14 734 cartes, 14 448 jointures par `konami_id`, 77 par nom, 209 sans identifiant, 31 identifiants non atteints).
+  et testée pour le mobile (Kotlin pur), magasin SQLite, correctifs de la mise à jour. Spec :
+  `docs/spec/card-database.md` ; liste détaillée et ordre : `docs/desktop_database_changes.md` (A1 à A7, B1 à B9, C,
+  D1 à D5, plan de portage H, tâches ultérieures F2). Critère d'acceptation : les chiffres des données réelles de la
+  section E de la liste (14 734 cartes, 14 448 jointures par `konami_id`, 77 par nom, 209 sans identifiant, 31
+  identifiants non atteints).
+    - Fait : champ édition dans l'OuicheList compacte (`[S4-91]`) ; export mobile JSON supprimé (`[S4-92]`).
+    - Fait (A1 à A3, livraisons 2 à 2g) : mise à jour au démarrage hors du thread JavaFX avec progression « i/n » dans
+      le titre ; étapes indépendantes ; nouveau `cardinfo.json` utilisé tout de suite ; `cards_Lite.json` abandonné
+      (`[S4-98]`) ; révision avancée dès que le manifeste est lu et la liste des fichiers périmés enregistrée ; un seul
+      manifeste lu (il contient tout depuis sa révision, `[S4-101]`) ; écritures de fichiers atomiques ; `misc=yes` et
+      jointure par `konami_id` : plus de petits fichiers par identifiant Konami (`[S4-100]`) ; B1, B2 et la jointure de
+      B3.
+    - Fait et vérifié à la main le 19/12 (livraison 3) : A4 (version ygoprodeck via `checkDBVer.php` à la place de la
+      règle quotidienne), A5 (limiteur 10 requêtes/s partagé, délais d'attente, nouvel essai plus tard sur
+      403/408/429/5xx/réseau, arrêt après 5 échecs de suite), A6 (réponses « non trouvé » liées à la version, sans
+      minuterie, effacées par un manifeste), A7 (fichier présent et non périmé jamais redemandé), D1 (ligne
+      `#card data <date>` dans l'OuicheList compacte). Tests : 1 227 (16 rouges connus hors réseau, 12 ignorés).
+    - À venir, dans l'ordre : B4 à B9 (normalisation des noms, jointure par PrintCode, rapport des non jointes, Genesys,
+      faits, lecture en flux sans Jackson), puis C (magasin SQLite, dépendance `sqlite-jdbc` à ajouter au dépôt Maven
+      local d'abord), D3 (`20xnull`, `[S4-63]`), D5 (rien à faire) ; puis, **après** l'implémentation et les tests :
+      suite
+      de tests sur la vraie base (jointures, 209 non jointes, 31 non atteints, aucune carte à passcode réel perdue dans
+      la
+      clé compacte) et rattrapage des impressions absentes de db.ygoresources (centaines d'avertissements
+      `print code not in database`, p. ex. `CORI-FR095`) avec la base officielle de Konami.
 - [ ] **Champ édition du fichier compact (`[S4-91]`, décidé le 16/12)** : quatrième champ optionnel
   `[Nx]code[,*N][|condition|rareté|printcode]`, écrit seulement quand une édition précise est exigée ; changer
   `CardElement.toShoppingLine()` ; mettre à jour la grammaire de `ouichelist.md` ; le mobile le lit déjà.
@@ -487,18 +503,24 @@ est maintenant en point.
 Beaucoup de travail a été fait selon cette feuille de route, mais presque rien n'a été reporté sur le Kanban : nombre
 d'éléments réalisés n'ont **aucune carte**. À faire dans une conversation dédiée (invite préparée) :
 
-1. **Rattraper le retard** : créer des cartes **Done** pour ce qui a été fait (pertes de données `[S4-64]` à `[S4-76]`,
-   drapeau `+`, unicité des noms, format OuicheList 2, fichier compact, chargement de la liste sauvegardée, bouton
+1. **Rattraper le retard** : créer des cartes **Done** pour ce qui a été fait (pertes de données `[S4-64]` à `[S4-73]`,
+   drapeau `+` (`[S4-75]`), unicité des noms (`[S4-76]` ; `[S4-74]` n'est utilisé dans aucun fichier du dépôt), format
+   OuicheList 2, fichier compact, chargement de la liste sauvegardée, bouton
    export mobile puis sa disparition, pack abandonné, etc. : voir le journal ci-dessus et les specs) et, au besoin, des
    cartes dans le backlog ou les autres colonnes (renommage Global, bascule Global dans l'interface, Collections
    imbriquées, retrait du bouton mobile, vérifications à la main restantes).
-2. **Distinguer cartes mobile et Desktop.** Proposition de l'auteur `[CONFIRM]` : **deux étiquettes (labels) Trello,
+2. **Distinguer cartes mobile et Desktop.** **Fait (17–19/12/2026)** : les étiquettes `Desktop` et `Mobile` portent
+   toutes les cartes hors colonne Terminé (les deux si la carte concerne les deux) ; l'étiquette `Transverse` a été
+   retirée des cartes (19/12) ; l'historique
+   de Terminé reste sans étiquette (décision du propriétaire).
+   Proposition initiale `[CONFIRM]` : **deux étiquettes (labels) Trello,
    `Desktop` et `Mobile`** ; une carte qui concerne les deux porte les deux, une carte transverse (specs, roadmap,
    Kanban) n'en porte aucune. Raisons : un filtre Trello par étiquette suffit (aucun renommage de cartes, les titres
    restent lisibles), le cas « les deux » est naturel, et le cas « aucune » reste visible. Alternatives écartées :
    préfixe dans le nom (`[M]`, `[D]`) : pollue les titres et se filtre mal ; un tableau ou une liste par version :
-   sépare ce qui est commun ; un champ personnalisé : moins visible sur le tableau. À confirmer avec le propriétaire
-   avant d'étiqueter en masse.
+   sépare ce qui est commun ; un champ personnalisé : moins visible sur le tableau. Étiquetage en masse de
+   l'historique : refusé
+   par le propriétaire (17/12).
 3. **Trier les cartes existantes** selon les quatre catégories des « Principes de travail » (perte de données ; rendu
    obsolète par un changement prévu ; cause racine commune ; le reste), tâche déjà inscrite dans la colonne Desktop
    ci-dessus ; plusieurs cartes sont devenues obsolètes (boutons Generate, menus contextuels, bouton « OuicheList
@@ -644,3 +666,4 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 | 15/12/2026 | Formats OuicheList confirmés (`[S4-90]`) : `OuicheListDetailed.txt`, `#Available`, `#Missing` / `#Upgrade`, marqueurs `format 3` ; `OuicheListIO`, `SavedOuicheListLoader`, `OuicheListGenerationService` et 8 classes de test mis à jour ; section « Persistence » et « Saved files » de `ouichelist.md` réécrites.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 16/12/2026 | Conversation « Mobile » : le téléphone **construit sa propre base de cartes** (sources `cardinfo.php?misc=yes`, index de noms en 8 langues, table des PrintCodes, images à la demande), stockée dans **SQLite** ; mise à jour pilotée par `checkDBVer.php` et les manifestes ygoresources, reprise après interruption, règle réseau (pas de données mobiles par défaut, question avant le premier téléchargement) ; lecteur du fichier compact (formats 2 et 3, champ édition) ; JSON mobile retiré ; premier essai sur le Redmi concluant (fenêtre de question, téléchargement environ 5 minutes écran éteint, noms et images). Specs `mobile-card-database.md` et `mobile-display.md` à jour ; liste des changements pour la base Desktop (`docs/spec/card-database.md`) ; décisions `[S4-91]` à `[S4-95]`.                                                                                                                                                                                                                                                                                                                                             |
 | 16/12/2026 | Décisions du propriétaire (`[S4-91]` à `[S4-95]`) : (91) le fichier compact porte l'**édition** (quatrième champ, seulement quand une édition précise est exigée) ; (92) l'**export mobile JSON disparaît** (le mobile lit le fichier compact, validé sur le téléphone) ; (93) **refonte de la base de cartes Desktop** : portage en Java de la logique du mobile, magasin SQLite, correctifs de la mise à jour ; (94) règle de téléchargement du mobile : fichier présent et non invalidé = jamais redemandé, réponses « introuvable » gardées sans durée, pas de données mobiles par défaut, avertissement avant le premier téléchargement ; (95) V1 mobile **sans origine ni exemplaires possédés** (fichier compact) ; la version complète lira le fichier détaillé.                                                                                                                                                                                                                                                                                                                                                                                  |
+| 19/12/2026 | Conversation « Desktop » : base de cartes, livraisons 1 à 3 faites et vérifiées à la main (champ édition, export mobile retiré, mise à jour hors du thread JavaFX avec progression, un seul manifeste, version par `checkDBVer.php`, limiteur de requêtes, `#card data`). Reste B4 à B9, C (SQLite), D3, D5 et les tâches F2 ; décisions `[S4-96]` à `[S4-101]` (`[S4-96]`, `[S4-99]` encore `[CONFIRM]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

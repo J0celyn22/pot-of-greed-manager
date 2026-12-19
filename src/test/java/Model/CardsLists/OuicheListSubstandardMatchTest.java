@@ -12,12 +12,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * An {@link OwnershipStatus#OWNED_SUBSTANDARD} slot must keep the condition and rarity the
  * deck or collection WANTS and must remember the owned copy that was matched to it, so that
- * the mobile export can write both sets of values.
+ * the saved detailed OuicheList can write both sets of values (the {@code S} flag and the
+ * owned condition and rarity, {@code ouichelist.md}, "Saved files: grammar").
  *
- * <p>Spec basis: {@code mobile-export.md} section 3 (field {@code owned}) and section 4
- * rule 3 (Desktop change needed). Today's loss: a non-Global slot keeps only the wanted
- * values and forgets the owned copy; a Global Collection slot is replaced by the owned copy
- * and forgets the wanted values.
+ * <p>Spec basis: {@code ouichelist.md}, "Statuses (per wanted slot)" and "Computation" (status OWNED_SUBSTANDARD).
+ * The loss that was fixed: a non-Global slot kept only the wanted values and forgot the owned
+ * copy; a Global Collection slot was replaced by the owned copy and forgot the wanted values.
  */
 public class OuicheListSubstandardMatchTest {
 

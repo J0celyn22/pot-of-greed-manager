@@ -12,6 +12,10 @@ are the acceptance tests (see section H for the file map).
 
 ## A. Bugs in the update (small, independent, do first)
 
+**A4, A5, A6, A7, D1: done 19/12/2026** (`card-database.md` section 9). **B1, B2, B3 (join part): done 19/12/2026**
+(`[S4-100]`; `konami_answer` table waits for the SQLite store). **A1, A2, A3: done 18/12/2026** (see `card-database.md`
+section 8 for the code state and the known limits).
+
 | #  | Problem (where)                                                                                                                                                                                       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |----|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | A1 | `DataBaseUpdate.updateCache()` is **never called** by the application: its only caller is `IntegrationTest`. Nothing marks `cardinfo.json` stale, so it is never refreshed unless deleted by hand.    | Call it at start-up, off the JavaFX thread, with a progress notice.                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -58,7 +62,8 @@ caches, maps rebuilt at each start). The phone's replacement:
 
 - D1. Compact file: add a comment line after the format line, `#card data <date>` (the ygoprodeck `last_update` used).
   Readers ignore unknown `#` lines. The phone can then warn when its artwork numbers may differ.
-- D2. **Decided (`[S4-91]`): the compact file carries the edition**, only when a specific one was asked for (same rule
+- D2. **Done 17/12/2026.** **Decided (`[S4-91]`): the compact file carries the edition**, only when a specific one was
+  asked for (same rule
   as the `print_code` of the old mobile export: a deck or collection line written with a print code). Format: an
   optional **fourth field**,
   `[Nx]code[,*N][|condition|rarity|printcode]`; empty fields before a present one are written empty, trailing empty
@@ -71,7 +76,8 @@ caches, maps rebuilt at each start). The phone's replacement:
   phone already reads this field (`CompactListParser`, tested) and shows it as the edition.
 - D3. The real compact file contains `20xnull`: 20 copies of a card whose code was the text `null`. The save defect
   `[S4-63]` is still open; the phone reports such lines and counts them.
-- D4. **Decided (`[S4-92]`): retire the mobile JSON export** (`[S4-81]`): the owner confirmed the phone reads
+- D4. **Done 17/12/2026.** **Decided (`[S4-92]`): retire the mobile JSON export** (`[S4-81]`): the owner confirmed the
+  phone reads
   `OuicheListCompact.txt`, and the phone no longer reads the JSON (removed 13/12). Remove
   `Model.CardsLists.OuicheListMobileExporter`,
   `Controller.OuicheListMobileExportService`, the "OuicheList mobile" button
@@ -97,6 +103,20 @@ Run `tools/carddata_test` on the same files to compare any Desktop implementatio
 
 1. A1, A2, A3 (the update works and a new file is used at once). 2. A4, A6, A7 (no needless download). 3. B1 to B6
    (better joins, fewer requests). 4. A5. 5. B7, B8. 6. C (the store), then B9. 7. D items as decided.
+
+## F2. After the implementation and its tests (added 19/12/2026, not started)
+
+1. **Real-database test suite** (owner's request, 17/12 and 19/12): with the real database, check that about 14,448
+   cards are
+   joined by `konami_id` and the 209 unjoined and 31 unreached IDs match section E, and that no card with a real pass
+   code is
+   dropped from the compact OuicheList (the compact-key `null` finding).
+2. **Missing print codes.** Hundreds of `createCardFromPrintCode: print code not in database` warnings appear (for
+   example
+   `CORI-FR095`); the owner checked that these cards should be in ygoresources and are not. Investigate first (is it the
+   sets and print code files, or a concurrent read, see `card-database.md`), then, if ygoresources is really incomplete,
+   build the missing entries from the official Konami database, as ygoresources does itself. **Do not start before the
+   database work is implemented and tested.**
 
 ## G. Decisions taken (owner, 13/12/2026)
 

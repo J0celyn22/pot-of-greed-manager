@@ -57,6 +57,7 @@ public final class OuicheListIO {
      */
     private static final Pattern COPIES_PREFIX = Pattern.compile("^([0-9]+)x(.+)$");
     private static final String COMPACT_FORMAT_MARKER = "#OuicheList compact format 3";
+    private static final String CARD_DATA_PREFIX = "#card data ";
     private static final String MISSING_SECTION_MARKER = "#Missing";
     private static final String UPGRADE_SECTION_MARKER = "#Upgrade";
 
@@ -336,7 +337,9 @@ public final class OuicheListIO {
      * empty lines, are ignored.  All other lines are parsed as
      * {@link CardElement}s and stored in {@link OuicheList#getThirdPartyList()}.
      * A line starting with a number and a lowercase {@code x} ({@code 3x12345678,*2|NM|R}, as written by
-     * {@link #ouicheListCompactSave}) stands for that many copies.
+     * {@link #ouicheListCompactSave}) stands for that many copies. In a file that starts with the compact format
+     * line, the fourth field of a card line is the print code ({@code [S4-91]}); in any other file that position
+     * holds the tags.
      *
      * @param filePath the path to the file to import
      * @throws Exception if the file cannot be read
@@ -345,6 +348,13 @@ public final class OuicheListIO {
         List<String> lines = CardsListFile.readFile(filePath);
 
         List<CardElement> thirdPartyList = new ArrayList<>();
+        boolean compactFile = false;
+        for (String line : lines) {
+            if (!line.trim().isEmpty()) {
+                compactFile = CompactLineReader.isFormatLine(line);
+                break;
+            }
+        }
         for (String line : lines) {
             if (!line.startsWith("=")
                     && !line.startsWith("-")
@@ -358,7 +368,7 @@ public final class OuicheListIO {
                     card = multiplier.group(2);
                 }
                 for (int i = 0; i < copies; i++) {
-                    thirdPartyList.add(new CardElement(card));
+                    thirdPartyList.add(compactFile ? CompactLineReader.readCard(card) : new CardElement(card));
                 }
             }
         }
@@ -435,6 +445,15 @@ public final class OuicheListIO {
      * @throws IllegalStateException if there is no detailed OuicheList
      */
     public static void ouicheListCompactSave(String filePath) throws IOException {
+        ouicheListCompactSave(filePath, Model.Database.YgoprodeckVersions.cardDataDate());
+    }
+
+    /**
+     * Same as {@link #ouicheListCompactSave(String)} with the card data date given: when it is not {@code null} the line
+     * {@code #card data <date>} (the ygoprodeck {@code last_update} of the card file in use) follows the format line, so
+     * the phone can warn when its artwork numbers may differ. Readers ignore unknown {@code #} lines.
+     */
+    static void ouicheListCompactSave(String filePath, String cardDataDate) throws IOException {
         if (OuicheList.getDetailedOuicheList() == null) {
             throw new IllegalStateException("The OuicheList must be generated or loaded before it is saved.");
         }
@@ -450,6 +469,10 @@ public final class OuicheListIO {
             try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
                 writer.write(COMPACT_FORMAT_MARKER);
                 writer.newLine();
+                if (cardDataDate != null) {
+                    writer.write(CARD_DATA_PREFIX + cardDataDate);
+                    writer.newLine();
+                }
                 writer.write(MISSING_SECTION_MARKER);
                 writer.newLine();
                 writeCompactSection(writer, missingMap, missingCounts);

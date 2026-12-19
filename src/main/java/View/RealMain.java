@@ -1,5 +1,6 @@
 package View;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -9,6 +10,7 @@ import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +21,9 @@ import java.net.URL;
 public class RealMain extends Application {
 
     private static final Logger logger = LoggerFactory.getLogger(RealMain.class);
+
+    private static final String WINDOW_TITLE = "Pot of Greed Manager";
+    private static final double NOTICE_DURATION_SECONDS = 15.0;
 
     public static void main(String[] args) {
         launch(args);
@@ -45,7 +50,7 @@ public class RealMain extends Application {
 
     @Override
     public void start(Stage primaryStage) throws IOException {
-        primaryStage.setTitle("Pot of Greed Manager");
+        primaryStage.setTitle(WINDOW_TITLE);
 
         // Load icon
         URL iconUrl = resolveResource("/WokOfGreedSpirit.jpg", "src/main/resources/WokOfGreedSpirit.jpg");
@@ -91,11 +96,40 @@ public class RealMain extends Application {
 
         primaryStage.show();
 
+        startCardDatabaseUpdate(primaryStage);
+
         Platform.runLater(() -> {
             try {
                 scene.getRoot().applyCss();
                 scene.getRoot().layout();
             } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /**
+     * Starts the card database update on a background thread (the database was loaded by the controller's
+     * initialisation, which {@code loader.load()} has just run) and shows its progress in the window title.
+     */
+    private void startCardDatabaseUpdate(Stage primaryStage) {
+        Model.Database.DataBaseUpdate.startInBackground(new Model.Database.DataBaseUpdate.UpdateNotice() {
+            @Override
+            public void progress(String text) {
+                Platform.runLater(() -> primaryStage.setTitle(WINDOW_TITLE + " - " + text));
+            }
+
+            @Override
+            public void finished(String text) {
+                Platform.runLater(() -> {
+                    if (text.isEmpty()) {
+                        primaryStage.setTitle(WINDOW_TITLE);
+                        return;
+                    }
+                    primaryStage.setTitle(WINDOW_TITLE + " - " + text);
+                    PauseTransition pause = new PauseTransition(Duration.seconds(NOTICE_DURATION_SECONDS));
+                    pause.setOnFinished(event -> primaryStage.setTitle(WINDOW_TITLE));
+                    pause.play();
+                });
             }
         });
     }

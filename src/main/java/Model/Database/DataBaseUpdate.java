@@ -33,48 +33,36 @@ public class DataBaseUpdate {
      * The actual heap usage of this application at steady state is well under 1 GB.
      */
 
+    private static final String CARD_FILE_NAME = "cardinfo.json";
+    private static final int NETWORK_CONNECT_TIMEOUT_MILLISECONDS = 15_000;
+    private static final int NETWORK_READ_TIMEOUT_MILLISECONDS = 30_000;
+    private static final java.util.concurrent.atomic.AtomicBoolean backgroundRunInProgress =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.List<String> VERSIONED_FILES = java.util.List.of(CARD_FILE_NAME, "archetypes.json");
+    private static final String VERSION_CHECK_URL = "https://db.ygoprodeck.com/api/v7/checkDBVer.php";
+    private static final int MISC_INFO_PROBE_BYTES = 65536;
+    private static volatile YgoprodeckVersion versionSeenThisRun;
+
     /**
-     * Updates the local cache to the latest revision available online.
-     *
-     * Compares the local revision with the remote one and fetches every
-     * manifest in between. Each manifest lists the files that changed; those
-     * files are marked stale via {@link FileFetcher#addInvalidatedPath(String)}
-     * so that they survive a restart (the old copy stays on disk and keeps the
-     * application working offline).
-     *
-     * After invalidation, {@link FileFetcher#refetchInvalidatedFiles()} is
-     * called eagerly so that, when online, fresh data is available immediately
-     * without waiting for the next lazy access.
+     * Updates the local cache to the latest revision available online, in independent steps
+     * ({@link DatabaseUpdateRun}): the ygoresources manifests between the held revision and the current one mark
+     * the files they name as stale, the daily rule marks the ygoprodeck files, every stale file is fetched (the
+     * card file last, through {@link CardInfoRefresher}, so that it is in use at once), and the revision is
+     * recorded only when everything the manifests named was fetched. The old copy of a file stays on disk until
+     * its replacement is complete, so the application keeps working offline.
      */
     public static void updateCache() {
-        try {
-            int localRevision = readLocalRevision();
-            int remoteRevision = getRemoteRevision();
+        updateCache(text -> {
+        });
+    }
 
-            if (localRevision != 0) {
-                for (int revision = localRevision; revision < remoteRevision; revision++) {
-                    String manifestContent = fetchManifest(revision);
-                    JSONObject manifestJson = new JSONObject(manifestContent);
-                    invalidatePaths(manifestJson);
-                }
-            }
-
-            updateLocalRevision(remoteRevision);
-
-            // Mark ygoprodeck / mdpro3 files stale if they are at least one day
-            // old.  These databases have no revision system of their own, so they
-            // must be refreshed on a time basis rather than being tied to the
-            // ygoresources manifest.
-            checkTimeBasedUpdates();
-
-            // Eagerly attempt to re-fetch every stale file.
-            // If the app is offline the old files remain usable and the stale
-            // set is persisted so the next startup retries automatically.
-            FileFetcher.refetchInvalidatedFiles();
-
-        } catch (Exception e) {
-            logger.warn("Error during updateCache", e);
-        }
+    /**
+     * Same as {@link #updateCache()}, reporting each step to {@code notice}.
+     *
+     * @return what the run did; never throws
+     */
+    public static DatabaseUpdateRun.Report updateCache(java.util.function.Consumer<String> notice) {
+        return new DatabaseUpdateRun(new ProductionEnvironment(), notice).run();
     }
 
     /**
@@ -94,6 +82,42 @@ public class DataBaseUpdate {
     }
 
     /**
+     * Runs {@link #updateCache(java.util.function.Consumer)} once, on a background thread, so the JavaFX thread is
+     * never blocked. Call it after the card database has been loaded for the first time. A second call while a
+     * run is in progress does nothing.
+     *
+     * @param notice receives the progress lines and the final line; called on the background thread
+     * @return the thread, or {@code null} when a run was already in progress
+     */
+    public static Thread startInBackground(UpdateNotice notice) {
+        return startInBackground(notice, () -> updateCache(notice::progress));
+    }
+
+    static Thread startInBackground(UpdateNotice notice, java.util.function.Supplier<DatabaseUpdateRun.Report> work) {
+        if (!backgroundRunInProgress.compareAndSet(false, true)) {
+            return null;
+        }
+        Thread thread = new Thread(() -> {
+            String finalText = "";
+            try {
+                DatabaseUpdateRun.Report report = work.get();
+                if (!report.problems().isEmpty()) {
+                    finalText = "Card database update incomplete (see the log)";
+                }
+            } catch (Throwable throwable) {
+                logger.warn("Card database update failed", throwable);
+                finalText = "Card database update incomplete (see the log)";
+            } finally {
+                backgroundRunInProgress.set(false);
+            }
+            notice.finished(finalText);
+        }, "card-database-update");
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    /**
      * Reads the current revision from
      * {@code https://db.ygoresources.com/manifest/0} via the
      * {@code X-Cache-Revision} response header.
@@ -102,7 +126,17 @@ public class DataBaseUpdate {
         URL url = new URL("https://db.ygoresources.com/manifest/0");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("GET");
-        return Integer.parseInt(connection.getHeaderField("X-Cache-Revision"));
+        connection.setConnectTimeout(NETWORK_CONNECT_TIMEOUT_MILLISECONDS);
+        connection.setReadTimeout(NETWORK_READ_TIMEOUT_MILLISECONDS);
+        String header = connection.getHeaderField("X-Cache-Revision");
+        if (header == null) {
+            throw new IOException("No X-Cache-Revision header in the answer of " + url);
+        }
+        try {
+            return Integer.parseInt(header.trim());
+        } catch (NumberFormatException exception) {
+            throw new IOException("Unreadable X-Cache-Revision header: " + header, exception);
+        }
     }
 
     /**
@@ -112,49 +146,11 @@ public class DataBaseUpdate {
         URL url = new URL("https://db.ygoresources.com/manifest/" + revision);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("GET");
+        connection.setConnectTimeout(NETWORK_CONNECT_TIMEOUT_MILLISECONDS);
+        connection.setReadTimeout(NETWORK_READ_TIMEOUT_MILLISECONDS);
         try (InputStream inputStream = connection.getInputStream()) {
             return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    /**
-     * Marks local paths as stale based on the provided manifest JSON.
-     *
-     * <p><b>Bug fixed:</b> The ygoresources manifest uses bare identifiers
-     * without file-extensions (e.g. {@code "en"}, {@code "fr"}, {@code "ja"},
-     * {@code "_sets"}).  Previously these were passed as-is to
-     * {@link #getAddresses(String)}, which looks keys up in {@code addresses.json}
-     * under names like {@code "en.json"} — so the lookup always failed and
-     * those files were never invalidated.
-     *
-     * <p>The fix is {@link #normalizeManifestKey(String)}, which maps bare
-     * manifest keys to the corresponding filenames used in
-     * {@code addresses.json} before the lookup is performed.
-     *
-     * <p>Invalidation is now done via
-     * {@link FileFetcher#addInvalidatedPath(String)}, which persists the stale
-     * set to disk so that files are still retried after a restart even when the
-     * download failed because the app was offline.
-     *
-     * @param manifestJson the manifest JSON object returned by the remote server
-     */
-    private static void invalidatePaths(JSONObject manifestJson) {
-        for (String key : manifestJson.keySet()) {
-            Object value = manifestJson.get(key);
-            if (!(value instanceof JSONObject)) continue;
-            JSONObject subJson = (JSONObject) value;
-
-            for (String subKey : subJson.keySet()) {
-                Object subValue = subJson.get(subKey);
-                if (!(subValue instanceof JSONObject)) continue;
-                JSONObject subSubJson = (JSONObject) subValue;
-
-                for (String subSubKey : subSubJson.keySet()) {
-                    markStale(subSubKey);
-                }
-            }
-        }
-
     }
 
     /**
@@ -194,17 +190,82 @@ public class DataBaseUpdate {
      *
      * @param rawKey the key exactly as it appears in the manifest (or a fixed
      *               filename such as {@code "cardinfo.json"})
+     * @return the local path marked stale, or {@code null} when the key is not a known file
      */
-    private static void markStale(String rawKey) {
-        String filename = normalizeManifestKey(rawKey);
-        String[] addresses = getAddresses(filename);
-        if (addresses.length > 0) {
-            String localPath = addresses[0];
-            FileFetcher.addInvalidatedPath(localPath);
-            logger.debug("Invalidated local path: {}", localPath);
-        } else {
-            logger.warn("Could not resolve address for manifest key: {} (normalized: {})", rawKey, filename);
+
+    /**
+     * Lists the files of the Desktop's database that a ygoresources manifest says changed.
+     *
+     * <p>A manifest ({@code /manifest/<revision>}) holds every path changed since that revision. Under {@code data.idx},
+     * {@code card.name.<language>} is a name index ({@code en.json}) and {@code printcode.<code>} a print code file
+     * ({@code LOB-EN.json}; {@code _sets} is the set list, {@code _sets.txt}); a value of 0 means the path no longer
+     * exists and is not requested. The other sections ({@code data.card}, {@code data.qa}, {@code meta}, the other
+     * indexes) are not files of the Desktop.</p>
+     *
+     * @param manifestJson the manifest JSON object returned by the remote server
+     * @return the file names with their extension, in manifest order
+     */
+    static java.util.Set<String> manifestKeys(JSONObject manifestJson) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        JSONObject index = manifestJson.optJSONObject("data") == null ? null
+                : manifestJson.getJSONObject("data").optJSONObject("idx");
+        if (index == null) {
+            return names;
         }
+        JSONObject card = index.optJSONObject("card");
+        JSONObject nameIndexes = card == null ? null : card.optJSONObject("name");
+        if (nameIndexes != null) {
+            for (String language : nameIndexes.keySet()) {
+                if (nameIndexes.optInt(language, 1) != 0) {
+                    names.add(language + ".json");
+                }
+            }
+        }
+        JSONObject printCodes = index.optJSONObject("printcode");
+        if (printCodes != null) {
+            for (String code : printCodes.keySet()) {
+                if (printCodes.optInt(code, 1) != 0) {
+                    names.add(code.equals("_sets") ? "_sets.txt" : code + ".json");
+                }
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Lists the Konami IDs a manifest names ({@code data.card}, the ygoresources card ids), whatever their value.
+     */
+    static java.util.Set<Integer> manifestKonamiIds(JSONObject manifestJson) {
+        java.util.Set<Integer> ids = new java.util.LinkedHashSet<>();
+        JSONObject data = manifestJson.optJSONObject("data");
+        JSONObject cards = data == null ? null : data.optJSONObject("card");
+        if (cards != null) {
+            for (String key : cards.keySet()) {
+                try {
+                    ids.add(Integer.parseInt(key));
+                } catch (NumberFormatException exception) {
+                    logger.debug("Manifest card id is not a number: {}", key);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * Tells whether a stale entry is worth a download: the file is held, or it is the card file (which must be
+     * downloaded); a Konami ID file (digits only) is never kept, as the Desktop no longer reads those.
+     */
+    static boolean keepStale(String localPath, java.util.function.Predicate<String> isHeld) {
+        String filename = Paths.get(localPath).getFileName().toString();
+        if (filename.equals(CARD_FILE_NAME)) {
+            return true;
+        }
+        int dot = filename.lastIndexOf('.');
+        String stem = dot < 0 ? filename : filename.substring(0, dot);
+        if (!stem.isEmpty() && stem.chars().allMatch(Character::isDigit) && filename.endsWith(".json")) {
+            return false;
+        }
+        return isHeld.test(localPath);
     }
 
     /**
@@ -220,22 +281,233 @@ public class DataBaseUpdate {
         Files.write(revisionFilePath, String.valueOf(newRevision).getBytes());
     }
 
+    private static String markStale(String rawKey) {
+        return markStaleIfHeld(rawKey, DataBaseUpdate::getAddresses, path -> Files.isRegularFile(Paths.get(path)),
+                FileFetcher::addInvalidatedPathWithoutSaving);
+    }
+
     /**
-     * Marks ygoprodeck and mdpro3 files as stale when they are at least one day
-     * old (or absent).  These databases expose no revision mechanism, so they
-     * are refreshed purely on a time basis, independently of the ygoresources
-     * manifest.
+     * Marks the file a manifest name stands for as stale, only when that file is held: a file that is not held is
+     * downloaded when it is first needed. A name made only of digits is a Konami ID file, which the Desktop no longer
+     * reads except for the few IDs that no card reaches ({@code [S4-100]}): it is not marked. The marks are saved once
+     * by the caller, not one by one.
      *
-     * <p>Adding them to the invalidated-paths set here feeds them into the same
-     * {@link FileFetcher#refetchInvalidatedFiles()} call that handles all other
-     * stale files, so offline behaviour is consistent: the old file remains
-     * usable and the path is persisted for the next retry.
+     * @return the local path marked, or {@code null} when the name is unknown or the file is not held
      */
-    private static void checkTimeBasedUpdates() {
-        final int MAX_AGE_DAYS = 1;
-        FileFetcher.markStaleIfOlderThan("cardinfo.json", MAX_AGE_DAYS);
-        FileFetcher.markStaleIfOlderThan("archetypes.json", MAX_AGE_DAYS);
-        FileFetcher.markStaleIfOlderThan("cards_Lite.json", MAX_AGE_DAYS);
+    static String markStaleIfHeld(String rawKey, java.util.function.Function<String, String[]> addressesOf,
+                                  java.util.function.Predicate<String> isHeld, java.util.function.Consumer<String> mark) {
+        if (rawKey.chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        String filename = normalizeManifestKey(rawKey);
+        String[] addresses = addressesOf.apply(filename);
+        if (addresses.length == 0) {
+            logger.debug("Manifest name is not a file of the card database: {}", rawKey);
+            return null;
+        }
+        String localPath = addresses[0];
+        if (!isHeld.test(localPath)) {
+            return null;
+        }
+        mark.accept(localPath);
+        return localPath;
+    }
+
+    /**
+     * Picks the ygoprodeck files to mark stale: a file that is not held, or whose stored version pair differs from the
+     * remote one. When the check failed ({@code remote} is {@code null}) a held file is kept.
+     */
+    static java.util.List<String> versionedFilesToMarkStale(java.util.List<String> fileNames,
+                                                            java.util.function.Predicate<String> isHeld,
+                                                            YgoprodeckVersion remote,
+                                                            java.util.function.Function<String, YgoprodeckVersion> recorded) {
+        java.util.List<String> stale = new java.util.ArrayList<>();
+        for (String fileName : fileNames) {
+            if (!isHeld.test(fileName) || (remote != null && remote.isNewerThan(recorded.apply(fileName)))) {
+                stale.add(fileName);
+            }
+        }
+        return stale;
+    }
+
+    /**
+     * Marks the ygoprodeck files stale from the version check ({@code checkDBVer.php}), replacing the daily time rule, and
+     * the card file when it was downloaded without {@code misc=yes}.
+     *
+     * @throws IOException when the version check failed (the files that are not held are marked all the same)
+     */
+    private static void markYgoprodeckFilesStale() throws IOException {
+        versionSeenThisRun = null;
+        YgoprodeckVersion remote = null;
+        IOException checkFailure = null;
+        try {
+            remote = readRemoteVersion();
+            versionSeenThisRun = remote;
+            YgoprodeckVersions.store().recordLastSeen(remote);
+        } catch (IOException exception) {
+            checkFailure = exception;
+        }
+        java.util.function.Predicate<String> isHeld = fileName -> {
+            String[] addresses = getAddresses(fileName);
+            return addresses.length > 0 && Files.isRegularFile(Paths.get(addresses[0]));
+        };
+        for (String fileName : versionedFilesToMarkStale(VERSIONED_FILES, isHeld, remote,
+                YgoprodeckVersions.store()::recorded)) {
+            FileFetcher.addInvalidatedPath(getAddresses(fileName)[0]);
+        }
+        String[] cardFileAddresses = getAddresses(CARD_FILE_NAME);
+        if (cardFileAddresses.length > 0 && Files.isRegularFile(Paths.get(cardFileAddresses[0]))
+                && !cardFileHasMiscInfo(Paths.get(cardFileAddresses[0]))) {
+            FileFetcher.addInvalidatedPath(cardFileAddresses[0]);
+        }
+        if (checkFailure != null) {
+            throw checkFailure;
+        }
+    }
+
+    private static YgoprodeckVersion readRemoteVersion() throws IOException {
+        FileFetcher.awaitRequestSlot();
+        HttpURLConnection connection = (HttpURLConnection) new URL(VERSION_CHECK_URL).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(NETWORK_CONNECT_TIMEOUT_MILLISECONDS);
+        connection.setReadTimeout(NETWORK_READ_TIMEOUT_MILLISECONDS);
+        int status = connection.getResponseCode();
+        if (HttpStatusPolicy.classify(status) != HttpStatusPolicy.Kind.OK) {
+            throw new IOException("The version check answered HTTP " + status);
+        }
+        try (InputStream inputStream = connection.getInputStream()) {
+            String answer = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+            return YgoprodeckVersion.parse(answer)
+                    .orElseThrow(() -> new IOException("The version check gave an unreadable answer"));
+        }
+    }
+
+    /**
+     * Stores the version pair seen at this run's check for a file that has just been downloaded.
+     */
+    private static void recordVersionDownloaded(String fileName) {
+        YgoprodeckVersion seen = versionSeenThisRun;
+        if (seen != null && VERSIONED_FILES.contains(fileName)) {
+            YgoprodeckVersions.store().record(fileName, seen);
+        }
+    }
+
+    /**
+     * Tells whether a held card file was downloaded with {@code misc=yes}: its first cards carry {@code misc_info}.
+     * Only the start of the file is read.
+     */
+    static boolean cardFileHasMiscInfo(Path file) {
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] start = input.readNBytes(MISC_INFO_PROBE_BYTES);
+            return new String(start, StandardCharsets.UTF_8).contains("\"misc_info\"");
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    /**
+     * Receives what the background update wants the person to see.
+     */
+    public interface UpdateNotice {
+        /**
+         * A step of the run is starting; the text is one short line.
+         */
+        void progress(String text);
+
+        /**
+         * The run is over; the text is empty when everything worked, otherwise one line saying that something
+         * did not (the details are in the log).
+         */
+        void finished(String text);
+    }
+
+    /**
+     * The real network and files behind {@link DatabaseUpdateRun}.
+     */
+    private static final class ProductionEnvironment implements DatabaseUpdateRun.Environment {
+        @Override
+        public int localRevision() throws Exception {
+            return readLocalRevision();
+        }
+
+        @Override
+        public int remoteRevision() throws Exception {
+            return getRemoteRevision();
+        }
+
+        @Override
+        public DatabaseUpdateRun.ManifestChanges manifestChanges(int revision) throws Exception {
+            JSONObject manifest = new JSONObject(fetchManifest(revision));
+            return new DatabaseUpdateRun.ManifestChanges(manifestKeys(manifest), manifestKonamiIds(manifest));
+        }
+
+        @Override
+        public void clearNotFound(java.util.Set<Integer> konamiIds) {
+            NotFoundCache.clear(konamiIds);
+        }
+
+        @Override
+        public String markStale(String manifestName) {
+            return DataBaseUpdate.markStale(manifestName);
+        }
+
+        @Override
+        public void markVersionedFilesStale() throws Exception {
+            markYgoprodeckFilesStale();
+        }
+
+        @Override
+        public java.util.List<String> staleLocalPaths() {
+            return new java.util.ArrayList<>(FileFetcher.getInvalidatedPaths());
+        }
+
+        @Override
+        public boolean isStale(String localPath) {
+            return FileFetcher.getInvalidatedPaths().contains(localPath);
+        }
+
+        @Override
+        public void pruneStale() {
+            int removed = FileFetcher.retainInvalidatedPaths(
+                    path -> keepStale(path, held -> Files.isRegularFile(Paths.get(held))));
+            if (removed > 0) {
+                logger.info("Database update: {} stale entr(ies) dropped (file not held, or Konami ID file)", removed);
+            }
+        }
+
+        @Override
+        public boolean staleSetSaved() {
+            return FileFetcher.persistStalePaths();
+        }
+
+        @Override
+        public boolean refetch(String localPath) {
+            String element = Paths.get(localPath).getFileName().toString();
+            if (element.equals(CARD_FILE_NAME)) {
+                String[] addresses = getAddresses(CARD_FILE_NAME);
+                if (addresses.length == 0) {
+                    return false;
+                }
+                CardInfoRefresher refresher = new CardInfoRefresher(addresses[1], Paths.get(addresses[0]), Database::prepareRefresh);
+                if (refresher.refresh() == CardInfoRefresher.Outcome.REFRESHED) {
+                    FileFetcher.removeInvalidatedPath(localPath);
+                    recordVersionDownloaded(element);
+                    return true;
+                }
+                return false;
+            }
+            FileFetcher.fetchFile(element);
+            boolean current = !FileFetcher.getInvalidatedPaths().contains(localPath);
+            if (current) {
+                recordVersionDownloaded(element);
+            }
+            return current;
+        }
+
+        @Override
+        public void writeLocalRevision(int revision) throws Exception {
+            updateLocalRevision(revision);
+        }
     }
 
     /**

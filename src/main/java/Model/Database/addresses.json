@@ -1,6 +1,6 @@
 {
   "ygoprodeck": {
-    "cardinfo.json": "https://db.ygoprodeck.com/api/v7/cardinfo.php",
+    "cardinfo.json": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes",
     "images": {
       "<passcode>.jpg": "https://images.ygoprodeck.com/images/cards/<passcode>.jpg"
     },
@@ -19,8 +19,5 @@
       "_sets.txt": "https://db.ygoresources.com/data/idx/printcode/_sets",
       "<printcode>.json": "https://db.ygoresources.com/data/idx/printcode/<printcode>"
     }
-  },
-  "mdpro3": {
-    "cards_Lite.json": "https://code.moenext.com/sherry_chaos/MDPro3/-/blob/master/Data/cards_Lite.json"
   }
 }

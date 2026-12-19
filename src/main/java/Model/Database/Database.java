@@ -29,8 +29,9 @@ public class Database {
     private static final Logger logger = LoggerFactory.getLogger(Database.class);
     private static final Map<String, JSONObject> jsonContentMap = new HashMap<>();
     private static final List<String> setsList = new ArrayList<>();
-    private static final Map<Integer, Card> allCardsList = new HashMap<>();
-    private static final Map<String, Card> allPrintedCardsList = new HashMap<>();
+    private static final List<Runnable> refreshListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static volatile Map<Integer, Card> allCardsList = new HashMap<>();
+    private static volatile Map<String, Card> allPrintedCardsList = new HashMap<>();
 
     // Static block to initialize the Map
     static {
@@ -224,6 +225,22 @@ public class Database {
     private static void createAllCardsList() {
         JSONObject jsonObject = Database.jsonContentMap.get("cardinfo.json");
         try {
+            allCardsList = buildAllCardsList(jsonObject, getPassCodeToKonamiId());
+        } catch (Exception e) {
+            logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Builds one {@link Card} per image id from a parsed card file, without touching the published list.
+     *
+     * @param jsonObject         the parsed card file; {@code null} gives an empty map
+     * @param passCodeToKonamiId the image id to Konami ID map to use (the one built from the same card file)
+     * @return the cards keyed by image id
+     */
+    static Map<Integer, Card> buildAllCardsList(JSONObject jsonObject, Map<Integer, Integer> passCodeToKonamiId) {
+        Map<Integer, Card> result = new HashMap<>();
+        try {
             if (jsonObject != null) {
                 JSONArray dataArray = jsonObject.getJSONArray("data");
                 for (int i = 0; i < dataArray.length(); i++) {
@@ -251,7 +268,7 @@ public class Database {
                             card.setImagePath(String.valueOf(dataObject.getJSONArray("card_images").getJSONObject(j).getInt("id")));
 
                             Integer imageId = dataObject.getJSONArray("card_images").getJSONObject(j).getInt("id");
-                            String cardId = String.valueOf(getPassCodeToKonamiId().get(imageId));
+                            String cardId = String.valueOf(passCodeToKonamiId.get(imageId));
                             if (cardId != null && !cardId.equals("null")) {
                                 card.setKonamiId(cardId);
                                 Integer cardIdInt = Integer.valueOf(cardId);
@@ -343,7 +360,7 @@ public class Database {
                                 card.setCardProperties(typeline);
                             }
 
-                            allCardsList.put(imageId, card);
+                            result.put(imageId, card);
                         } catch (Exception e) {
                             logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
                         }
@@ -354,10 +371,11 @@ public class Database {
         } catch (Exception e) {
             logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
         }
+        return result;
     }
 
     private static void createAllPrintedCardsList() throws URISyntaxException {
-        allPrintedCardsList.clear();
+        Map<String, Card> built = new HashMap<>();
         HashMap<String, String> printCodeToKonamiId = getPrintCodeToKonamiId();
         Map<Integer, Card> allCards = getAllCardsList();
 
@@ -377,12 +395,13 @@ public class Database {
                     // Create a deep copy of the card
                     Card cardCopy = new Card(originalCard.getPassCode());
                     cardCopy.setPrintCode(printCode);
-                    allPrintedCardsList.put(printCode, cardCopy);
+                    built.put(printCode, cardCopy);
                 } catch (Exception e) {
                     System.err.println("Error creating card copy for print code " + printCode + ": " + e.getMessage());
                 }
             }
         }
+        allPrintedCardsList = built;
     }
 
     /**
@@ -403,6 +422,49 @@ public class Database {
             jsonContentMap.clear();
         }
         return allCardsList;
+    }
+
+    /**
+     * Registers an action to run, on the thread that publishes it, each time a new card file has been put in use
+     * by {@link #prepareRefresh(JSONObject)}.
+     */
+    public static void addRefreshListener(Runnable listener) {
+        refreshListeners.add(listener);
+    }
+
+    /**
+     * Builds, without publishing it, the whole in-memory state for a new card file: the maps of
+     * {@link CardDatabaseManager} and the card list. A file that gives no card, or far fewer cards than the
+     * current one (less than half), is refused with an exception.
+     *
+     * @param cardInfo the fully parsed new card file
+     * @return the action that publishes the new state in one step and then tells the refresh listeners
+     * @throws Exception if the state cannot be built or the file is refused
+     */
+    public static Runnable prepareRefresh(JSONObject cardInfo) throws Exception {
+        JSONObject enJson = openJson("en.json");
+        if (enJson == null) {
+            throw new IllegalStateException("The English name index is not available");
+        }
+        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(enJson, cardInfo);
+        Map<Integer, Card> cards = buildAllCardsList(cardInfo, maps.passCodeToKonamiId());
+        int current = allCardsList.size();
+        if (cards.isEmpty() || (current > 0 && cards.size() < current / 2)) {
+            throw new IllegalStateException("The new card file gives " + cards.size()
+                    + " card(s) against " + current + " in use");
+        }
+        return () -> {
+            CardDatabaseManager.publish(maps);
+            allCardsList = cards;
+            allPrintedCardsList = new HashMap<>();
+            for (Runnable listener : refreshListeners) {
+                try {
+                    listener.run();
+                } catch (RuntimeException exception) {
+                    logger.warn("A refresh listener failed", exception);
+                }
+            }
+        };
     }
 
     public static Map<String, Card> getAllPrintedCardsList() throws URISyntaxException {
