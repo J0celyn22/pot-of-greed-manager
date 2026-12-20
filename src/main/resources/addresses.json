@@ -1,6 +1,8 @@
 {
   "ygoprodeck": {
     "cardinfo.json": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes",
+    "cardinfo_genesys.json": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes&format=genesys",
+    "cardinfo_genesys_ocg.json": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes&format=genesys%20ocg",
     "images": {
       "<passcode>.jpg": "https://images.ygoprodeck.com/images/cards/<passcode>.jpg"
     },

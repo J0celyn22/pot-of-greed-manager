@@ -1,10 +1,15 @@
 package Model.Database;
 
+import Model.Database.Source.CardInfoReader;
+import Model.Database.Source.CardInfoResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,15 +40,23 @@ class CardDatabaseManagerBuildMapsTest {
         return card;
     }
 
-    private static JSONObject cardFile(JSONObject... cards) {
+    private static CardInfoResult cardFile(JSONObject... cards) {
         JSONArray data = new JSONArray();
         for (JSONObject card : cards) {
             data.put(card);
         }
-        return new JSONObject().put("data", data);
+        try {
+            return CardInfoReader.read(new StringReader(new JSONObject().put("data", data).toString()), true);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
-    private static JSONObject names(Object... pairs) {
+    private static Map<String, List<Integer>> names(Object... pairs) {
+        return CardDatabaseManager.englishNamesOf(nameIndex(pairs));
+    }
+
+    private static JSONObject nameIndex(Object... pairs) {
         JSONObject names = new JSONObject();
         for (int i = 0; i < pairs.length; i += 2) {
             JSONArray ids = new JSONArray();

@@ -1,6 +1,7 @@
 # Pot of Greed Manager — Card database (Desktop)
 
-Status: DRAFT 4, 19/12/2026 (A4 to A7, `#card data` line). DRAFT 3, 19/12/2026 (revision rule, progress count, join by
+Status: DRAFT 5, 20/12/2026 (B4 to B9, section 10, decision `[S4-120]`). DRAFT 4, 19/12/2026 (A4 to A7, `#card data`
+line). DRAFT 3, 19/12/2026 (revision rule, progress count, join by
 `konami_id` in code, `[S4-100]`). DRAFT 2, 18/12/2026 (A1 to A3 implemented, section 3 and "Code state"; decisions
 `[S4-97]` to `[S4-99]`). DRAFT 1, 16/12/2026. Decision `[S4-93]` (owner, 13-16/12/2026): the Desktop card database is
 reworked with the
@@ -168,7 +169,7 @@ of
 its cards (downloaded before `misc=yes`) makes no network request at all, and a held file without `misc_info` is marked
 stale once so that it is downloaded again. The answer table `konami_answer` of B3 comes with the SQLite store (task 5);
 until
-then `NotFoundCache` keeps the "not found" answers. B4 to B9 are not done.
+then `NotFoundCache` keeps the "not found" answers. B4 to B9: done 20/12/2026 (section 10).
 
 The real-database test `CardFileRefreshRealDatabaseTest` runs only with `-Dpogm.realDatabaseTests=true`.
 
@@ -253,4 +254,55 @@ ygoprodeck files only by A4.
 **D1.** The compact OuicheList carries `#card data <date>` (`ouichelist.md`). The date is the `last_update` stored for
 `cardinfo.json`; no line is written when it is not known.
 
-Not done here: B4 to B9, C (SQLite), D3, D5.
+## 10. Joins, facts, overlays and streaming (B4 to B9, implemented 20/12/2026)
+
+Code: package `Model.Database.Source` (ported from the phone's `carddata/source/`), `StreamedCardFiles`, and the callers
+`CardDatabaseManager`, `Database`, `CardInfoRefresher`, `DataBaseUpdate`.
+
+**Decision of 20/12/2026 (confirmed by you).** `[S4-120]` Both `addresses.json` copies are identical and list the 8
+languages (en, fr, ja, es, de, it, pt, ko) plus the two overlay files. The overlays (B7) are downloaded, validated,
+merged
+and tested, but no fact is kept in memory until the SQLite store writes `card_fact` (task C).
+
+**B9, streaming.** `cardinfo.json` and the overlays are read with `JsonPullReader` (strict: a truncated file, a trailing
+comma or text after the document is refused) and never built as a `JSONObject` tree. `FileFetcher` validates any
+downloaded `.json` the same way (stricter on malformed JSON than before `[CONFIRM]`). A held card file that cannot be
+read
+is marked stale. A card file with no usable card is refused.
+
+**B4 to B6, join (`CardIndexBuilder`).** Three phases, a Konami ID claimed twice stays with the first claimant:
+
+1. `misc_info.konami_id` always wins (`KONAMI_FIELD`).
+2. English name: exact, then normalised (`CardNameNormaliser`: HTML entities decoded, accents of Latin letters removed,
+   case, punctuation and spaces dropped), the normalised form accepted only when exactly one English name has it
+   (`EXACT_NAME`, `NORMALIZED_NAME`). Every Konami ID of the name goes to the card (B2).
+3. For a card still unjoined, `card_sets[].set_code` through the print code table (`PRINT_CODE`; the table is read only
+   when such a card exists). Which of a card's print codes identifies the card is `[S4-96]` `[CONFIRM]`.
+   IDs `<= 0` are placeholders and are never claimed (the phone's Kotlin claimed negative name IDs: a deliberate
+   difference
+   `[CONFIRM]`). `BuildReport` counts each kind, lists the unjoined pass codes, the Konami IDs no card reaches, the
+   conflicts, the cards where the field and the name disagree, the placeholders and the source cards skipped (no id,
+   name or
+   image); `CardDatabaseManager.logReport` writes it to the log at INFO. The network is asked only for the unreached IDs
+   (B3); its answers still fill `konamiIdToPassCode` only, the `konami_answer` join waits for task C.
+
+**B8, facts.** `CardInfoReader` keeps, per card, every scalar field, the arrays joined with `|`, `banlist_info.*`, the
+first
+`misc_info` object as `misc_info.*`, `rarity_codes` and `price_cardmarket` (`[S4-99]`); the daily counters (`views`,
+`viewsweek`, `upvotes`, `downvotes`) are dropped. `Database.applyFacts` fills a `Card` from them (same values as the
+tree
+version gave; `?` as attack gives 0; a card without `type` is skipped with a warning). The phone's `SourceReaders` must
+read `rarity_codes` and `price_cardmarket` too.
+
+**B7, overlays.** `cardinfo_genesys.json` (`format=genesys`) and `cardinfo_genesys_ocg.json` (`format=genesys%20ocg`)
+are
+two requests. `CardInfoOverlay.merge` never replaces a base value: a different value is kept as `<format>.<key>` and the
+card gets `overlay.<format>=true`; `price_cardmarket` and `rarity_codes` of an overlay are ignored. The overlays are in
+`DataBaseUpdate.VERSIONED_FILES` (one pair each in `versions.json`), are kept in the stale list like the card file, and
+are fetched by `refetchOverlay`, which publishes nothing.
+
+Known limits: `KonamiIdToNames`, `PrintCodeToKonamiId` and the archetype lists are not rebuilt until restart; the first
+load can still download a stale file on the JavaFX thread (`Database` static initialisation); the print code table (4 to
+21 s) may load on the building thread; the copy of this spec in the Android repository is out of date.
+
+Not done here: C (SQLite), D3, D5.

@@ -1,7 +1,6 @@
 package Model.Database;
 
-import org.json.JSONArray;
-import org.json.JSONException;
+import Model.Database.Source.JsonPullReader;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -412,12 +411,10 @@ public class FileFetcher {
                 return false;
             }
             try {
-                if (text.startsWith("[")) {
-                    new JSONArray(text);
-                } else {
-                    new JSONObject(text);
-                }
-            } catch (JSONException e) {
+                JsonPullReader reader = new JsonPullReader(new java.io.StringReader(text));
+                reader.skipValue();
+                reader.requireEndOfDocument();
+            } catch (IOException e) {
                 return false;
             }
         }

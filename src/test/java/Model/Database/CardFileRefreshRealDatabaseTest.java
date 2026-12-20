@@ -1,7 +1,8 @@
 package Model.Database;
 
 import Model.CardsLists.Card;
-import org.json.JSONObject;
+import Model.Database.Source.CardInfoReader;
+import Model.Database.Source.CardInfoResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,20 +31,22 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class CardFileRefreshRealDatabaseTest {
 
-    private static JSONObject heldCardFile() throws Exception {
+    private static CardInfoResult heldCardFile() throws Exception {
         assumeTrue(Boolean.getBoolean("pogm.realDatabaseTests"),
                 "opt-in: run with -Dpogm.realDatabaseTests=true (it may download from the network)");
         String[] addresses = DataBaseUpdate.getAddresses("cardinfo.json");
         assumeTrue(addresses.length > 0, "no address for cardinfo.json");
         Path file = Paths.get(addresses[0]);
         assumeTrue(Files.exists(file), "no card file held: " + file);
-        return new JSONObject(Files.readString(file, StandardCharsets.UTF_8));
+        try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            return CardInfoReader.read(reader, true);
+        }
     }
 
     @Test
     @DisplayName("Putting the held card file in use again keeps every image id and tells the listeners once")
     void sameFile_keepsEveryCard() throws Exception {
-        JSONObject cardFile = heldCardFile();
+        CardInfoResult cardFile = heldCardFile();
         Map<Integer, Card> before = Database.getAllCardsList();
         assumeTrue(!before.isEmpty(), "the card database is not loaded");
         Set<Integer> idsBefore = new HashSet<>(before.keySet());
@@ -65,11 +68,10 @@ class CardFileRefreshRealDatabaseTest {
     @Test
     @DisplayName("A card file that gives far fewer cards than the one in use is refused and nothing changes")
     void muchSmallerFile_isRefused() throws Exception {
-        JSONObject cardFile = heldCardFile();
+        CardInfoResult cardFile = heldCardFile();
         Map<Integer, Card> before = Database.getAllCardsList();
         assumeTrue(before.size() > 10, "the card database is not loaded");
-        JSONObject tiny = new JSONObject();
-        tiny.put("data", new org.json.JSONArray().put(cardFile.getJSONArray("data").getJSONObject(0)));
+        CardInfoResult tiny = new CardInfoResult(java.util.List.of(cardFile.cards().get(0)), java.util.List.of());
 
         assertThrows(IllegalStateException.class, () -> Database.prepareRefresh(tiny));
 

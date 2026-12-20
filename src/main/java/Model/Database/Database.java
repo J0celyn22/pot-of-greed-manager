@@ -2,12 +2,17 @@ package Model.Database;
 
 import Model.CardsLists.Card;
 import Model.CardsLists.CardRarity;
+import Model.Database.Source.CardInfoReader;
+import Model.Database.Source.CardInfoResult;
+import Model.Database.Source.JsonFormatException;
+import Model.Database.Source.SourceCard;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.Reader;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +32,7 @@ import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 // and make it easier to swap storage backends, but requires a larger refactor.
 public class Database {
     private static final Logger logger = LoggerFactory.getLogger(Database.class);
+    private static final String CARD_FILE_NAME = StreamedCardFiles.CARD_FILE;
     private static final Map<String, JSONObject> jsonContentMap = new HashMap<>();
     private static final List<String> setsList = new ArrayList<>();
     private static final List<Runnable> refreshListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -179,7 +185,11 @@ public class Database {
                 String element = path + key;
                 // Remove the part of the string before "/" and the "/" if there is one or more
                 String modifiedElement = element.contains("/") ? element.substring(element.lastIndexOf("/") + 1) : element;
-                if (modifiedElement.endsWith(".json")) {
+                if (StreamedCardFiles.isStreamed(modifiedElement)) {
+                    if (modifiedElement.equals(CARD_FILE_NAME)) {
+                        fetchHeldCardFile();
+                    }
+                } else if (modifiedElement.endsWith(".json")) {
                     JSONObject jsonContent = openJson(modifiedElement);
                     if (jsonContent != null) {
                         jsonContentMap.put(modifiedElement, jsonContent);
@@ -223,155 +233,232 @@ public class Database {
      * </p>
      */
     private static void createAllCardsList() {
-        JSONObject jsonObject = Database.jsonContentMap.get("cardinfo.json");
+        CardInfoResult cardInfo = readHeldCardInfo();
+        if (cardInfo == null) {
+            logger.warn("Error during the creation of allCardsList: the card file is not available");
+            return;
+        }
         try {
-            allCardsList = buildAllCardsList(jsonObject, getPassCodeToKonamiId());
+            if (!CardDatabaseManager.mapsAreBuilt()) {
+                CardDatabaseManager.createDatabaseMaps(cardInfo);
+            }
+            allCardsList = buildAllCardsList(cardInfo, getPassCodeToKonamiId());
         } catch (Exception e) {
             logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
         }
     }
 
     /**
-     * Builds one {@link Card} per image id from a parsed card file, without touching the published list.
+     * Downloads the card file when it is absent or stale, as {@link #openJson} does for the other files.
+     */
+    private static void fetchHeldCardFile() {
+        try {
+            FileFetcher.fetchFile(CARD_FILE_NAME);
+        } catch (RuntimeException e) {
+            logger.warn("Could not fetch '{}': {} -- continuing with whatever local copy (if any) is available.",
+                    CARD_FILE_NAME, e.getMessage());
+        }
+    }
+
+    /**
+     * Reads the held card file as a stream, downloading it first when it is absent or stale. A file that is not valid
+     * JSON is marked stale so that the next call downloads it again.
      *
-     * @param jsonObject         the parsed card file; {@code null} gives an empty map
+     * @return the cards of the file, or {@code null} when it is not available or not readable
+     */
+    static CardInfoResult readHeldCardInfo() {
+        fetchHeldCardFile();
+        String[] addresses = DataBaseUpdate.getAddresses(CARD_FILE_NAME);
+        if (addresses.length == 0) {
+            return null;
+        }
+        String localPath = addresses[0];
+        try (Reader reader = Files.newBufferedReader(Paths.get(localPath), StandardCharsets.UTF_8)) {
+            return CardInfoReader.read(reader, true);
+        } catch (JsonFormatException e) {
+            logger.warn("Corrupted local file for '{}' ({}): {} -- marking stale for re-fetch.",
+                    CARD_FILE_NAME, localPath, e.getMessage());
+            FileFetcher.addInvalidatedPath(localPath);
+            return null;
+        } catch (IOException e) {
+            logger.warn("Error reading file {}: {}", localPath, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Builds one {@link Card} per image id from the cards of a card file, without touching the published list.
+     *
+     * @param cardInfo           the cards of the card file; {@code null} gives an empty map
      * @param passCodeToKonamiId the image id to Konami ID map to use (the one built from the same card file)
      * @return the cards keyed by image id
      */
-    static Map<Integer, Card> buildAllCardsList(JSONObject jsonObject, Map<Integer, Integer> passCodeToKonamiId) {
+    static Map<Integer, Card> buildAllCardsList(CardInfoResult cardInfo, Map<Integer, Integer> passCodeToKonamiId) {
         Map<Integer, Card> result = new HashMap<>();
-        try {
-            if (jsonObject != null) {
-                JSONArray dataArray = jsonObject.getJSONArray("data");
-                for (int i = 0; i < dataArray.length(); i++) {
-                    JSONObject dataObject = dataArray.getJSONObject(i);
-
-                    // ── Parse available rarities once per card entry (shared by all artworks) ──
-                    List<CardRarity> availableRarities = new ArrayList<>();
-                    if (dataObject.has("card_sets")) {
-                        JSONArray cardSetsArray = dataObject.getJSONArray("card_sets");
-                        for (int s = 0; s < cardSetsArray.length(); s++) {
-                            JSONObject setObj = cardSetsArray.getJSONObject(s);
-                            String rarityCode = setObj.optString("set_rarity_code", "");
-                            CardRarity rarity = CardRarity.fromCode(rarityCode);
-                            if (rarity != null && !availableRarities.contains(rarity)) {
-                                availableRarities.add(rarity);
-                            }
-                        }
-                    }
-
-                    for (int j = 0; j < dataObject.getJSONArray("card_images").length(); j++) {
-                        try {
-                            Card card = new Card();
-                            card.setPassCode(String.valueOf(dataObject.getInt("id")));
-                            card.setDescription(dataObject.optString("desc", ""));
-                            card.setImagePath(String.valueOf(dataObject.getJSONArray("card_images").getJSONObject(j).getInt("id")));
-
-                            Integer imageId = dataObject.getJSONArray("card_images").getJSONObject(j).getInt("id");
-                            String cardId = String.valueOf(passCodeToKonamiId.get(imageId));
-                            if (cardId != null && !cardId.equals("null")) {
-                                card.setKonamiId(cardId);
-                                Integer cardIdInt = Integer.valueOf(cardId);
-                                if (getKonamiIdToEnNames().get(cardIdInt) != null) {
-                                    card.setName_EN(getKonamiIdToEnNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToFrNames().get(cardIdInt) != null) {
-                                    card.setName_FR(getKonamiIdToFrNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToJaNames().get(cardIdInt) != null) {
-                                    card.setName_JA(getKonamiIdToJaNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToEsNames().get(cardIdInt) != null) {
-                                    card.setName_ES(getKonamiIdToEsNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToDeNames().get(cardIdInt) != null) {
-                                    card.setName_DE(getKonamiIdToDeNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToItNames().get(cardIdInt) != null) {
-                                    card.setName_IT(getKonamiIdToItNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToPtNames().get(cardIdInt) != null) {
-                                    card.setName_PT(getKonamiIdToPtNames().get(cardIdInt));
-                                }
-                                if (getKonamiIdToKrNames().get(cardIdInt) != null) {
-                                    card.setName_KR(getKonamiIdToKrNames().get(cardIdInt));
-                                }
-                            } else {
-                                String name = dataObject.optString("name", null);
-                                if (name != null) {
-                                    card.setName_EN(name);
-                                    String enCardId = String.valueOf(getEnNamesToKonamiId().get(name));
-                                    if (enCardId != null && !enCardId.equals("null")) {
-                                        card.setKonamiId(enCardId);
-                                    }
-                                }
-                            }
-
-                            fetchFile(imageId + ".jpg", dataObject.getJSONArray("card_images").getJSONObject(j).getString("image_url"));
-                            card.setArtNumber(String.valueOf(j + 1));
-                            if (!availableRarities.isEmpty())
-                                card.setAvailableRarities(new ArrayList<>(availableRarities));
-                            if (dataObject.has("archetype")) {
-                                card.setArchetypes(new ArrayList<>(List.of(dataObject.getString("archetype"))));
-                            }
-                            card.setCardType(dataObject.getString("type"));
-
-                            // Set additional attributes for Monster cards
-                            if (dataObject.getString("type").contains("Monster")) {
-                                card.setMonsterType(dataObject.optString("race", ""));
-                                card.setAtk(dataObject.optInt("atk", 0));
-                                card.setDef(dataObject.optInt("def", 0));
-                                card.setLevel(dataObject.optInt("level", 0));
-                                card.setRank(dataObject.optInt("rank", 0));
-                                card.setAttribute(dataObject.optString("attribute", ""));
-                                card.setLinkVal(dataObject.optInt("linkval", 0));
-                                if (dataObject.has("linkmarkers")) {
-                                    JSONArray linkMarkersArray = dataObject.getJSONArray("linkmarkers");
-                                    List<String> linkMarkers = new ArrayList<>();
-                                    for (int k = 0; k < linkMarkersArray.length(); k++) {
-                                        linkMarkers.add(linkMarkersArray.getString(k));
-                                    }
-                                    card.setLinkMarker(linkMarkers);
-                                }
-                                card.setScale(dataObject.optInt("scale", 0));
-                            }
-
-                            // Set the price of the card
-                            if (dataObject.has("card_prices")) {
-                                JSONArray cardPricesArray = dataObject.getJSONArray("card_prices");
-                                if (!cardPricesArray.isEmpty()) {
-                                    JSONObject cardPriceObject = cardPricesArray.getJSONObject(0);
-                                    card.setPrice(cardPriceObject.optString("cardmarket_price", "0.0"));
-                                }
-                            }
-
-                            // Add properties using typeline
-                            if (dataObject.has("typeline")) {
-                                JSONArray typelineArray = dataObject.getJSONArray("typeline");
-                                List<String> typeline = new ArrayList<>();
-                                for (int k = 0; k < typelineArray.length(); k++) {
-                                    typeline.add(typelineArray.getString(k));
-                                }
-                                card.setCardProperties(typeline);
-                            } else if (dataObject.has("race")) {
-                                String race = dataObject.getString("race");
-                                List<String> typeline = new ArrayList<>();
-                                typeline.add(race);
-                                card.setCardProperties(typeline);
-                            }
-
-                            result.put(imageId, card);
-                        } catch (Exception e) {
-                            logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
-                        }
-                    }
-                }
-                logger.debug("allCardsList created");
-            }
-        } catch (Exception e) {
-            logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
+        if (cardInfo == null) {
+            return result;
         }
+        for (SourceCard sourceCard : cardInfo.cards()) {
+            List<CardRarity> availableRarities = availableRaritiesOf(sourceCard);
+            for (int imagePosition = 0; imagePosition < sourceCard.imageIds().size(); imagePosition++) {
+                try {
+                    Integer imageId = Integer.valueOf(sourceCard.imageIds().get(imagePosition));
+                    Card card = buildCard(sourceCard, imagePosition, imageId, availableRarities, passCodeToKonamiId);
+                    result.put(imageId, card);
+                } catch (Exception e) {
+                    logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
+                }
+            }
+        }
+        logger.debug("allCardsList created");
         return result;
+    }
+
+    /**
+     * The rarities a card exists in, parsed once for all its artworks.
+     */
+    static List<CardRarity> availableRaritiesOf(SourceCard sourceCard) {
+        List<CardRarity> availableRarities = new ArrayList<>();
+        for (String rarityCode : sourceCard.rarityCodes()) {
+            CardRarity rarity = CardRarity.fromCode(rarityCode);
+            if (rarity != null && !availableRarities.contains(rarity)) {
+                availableRarities.add(rarity);
+            }
+        }
+        return availableRarities;
+    }
+
+    private static Card buildCard(SourceCard sourceCard, int imagePosition, Integer imageId,
+                                  List<CardRarity> availableRarities, Map<Integer, Integer> passCodeToKonamiId) {
+        Card card = new Card();
+        card.setImagePath(String.valueOf(imageId));
+        setNames(card, sourceCard, imageId, passCodeToKonamiId);
+
+        String imageUrl = sourceCard.imageUrls().get(imagePosition);
+        if (!imageUrl.isEmpty()) {
+            fetchFile(imageId + ".jpg", imageUrl);
+        }
+        applyFacts(card, sourceCard, imagePosition, availableRarities);
+        return card;
+    }
+
+    /**
+     * Sets on the card everything that comes from the facts of the card file: pass code, description, artwork number,
+     * rarities, archetype, type, the monster facts, the Cardmarket price and the type line.
+     *
+     * @throws IllegalStateException when the card has no {@code type}
+     */
+    static void applyFacts(Card card, SourceCard sourceCard, int imagePosition, List<CardRarity> availableRarities) {
+        Map<String, String> facts = sourceCard.facts();
+        card.setPassCode(sourceCard.passcode());
+        card.setDescription(facts.getOrDefault("desc", ""));
+        card.setArtNumber(String.valueOf(imagePosition + 1));
+        if (!availableRarities.isEmpty()) {
+            card.setAvailableRarities(new ArrayList<>(availableRarities));
+        }
+        if (facts.containsKey("archetype")) {
+            card.setArchetypes(new ArrayList<>(List.of(facts.get("archetype"))));
+        }
+        String type = facts.get("type");
+        if (type == null) {
+            throw new IllegalStateException("card " + sourceCard.passcode() + " has no type");
+        }
+        card.setCardType(type);
+        if (type.contains("Monster")) {
+            setMonsterFacts(card, facts);
+        }
+        if (facts.containsKey("price_cardmarket")) {
+            card.setPrice(facts.get("price_cardmarket"));
+        }
+        if (facts.containsKey("typeline")) {
+            card.setCardProperties(splitFact(facts.get("typeline")));
+        } else if (facts.containsKey("race")) {
+            List<String> typeline = new ArrayList<>();
+            typeline.add(facts.get("race"));
+            card.setCardProperties(typeline);
+        }
+    }
+
+    private static void setNames(Card card, SourceCard sourceCard, Integer imageId, Map<Integer, Integer> passCodeToKonamiId) {
+        String cardId = String.valueOf(passCodeToKonamiId.get(imageId));
+        if (!cardId.equals("null")) {
+            card.setKonamiId(cardId);
+            Integer cardIdInt = Integer.valueOf(cardId);
+            if (getKonamiIdToEnNames().get(cardIdInt) != null) {
+                card.setName_EN(getKonamiIdToEnNames().get(cardIdInt));
+            }
+            if (getKonamiIdToFrNames().get(cardIdInt) != null) {
+                card.setName_FR(getKonamiIdToFrNames().get(cardIdInt));
+            }
+            if (getKonamiIdToJaNames().get(cardIdInt) != null) {
+                card.setName_JA(getKonamiIdToJaNames().get(cardIdInt));
+            }
+            if (getKonamiIdToEsNames().get(cardIdInt) != null) {
+                card.setName_ES(getKonamiIdToEsNames().get(cardIdInt));
+            }
+            if (getKonamiIdToDeNames().get(cardIdInt) != null) {
+                card.setName_DE(getKonamiIdToDeNames().get(cardIdInt));
+            }
+            if (getKonamiIdToItNames().get(cardIdInt) != null) {
+                card.setName_IT(getKonamiIdToItNames().get(cardIdInt));
+            }
+            if (getKonamiIdToPtNames().get(cardIdInt) != null) {
+                card.setName_PT(getKonamiIdToPtNames().get(cardIdInt));
+            }
+            if (getKonamiIdToKrNames().get(cardIdInt) != null) {
+                card.setName_KR(getKonamiIdToKrNames().get(cardIdInt));
+            }
+            return;
+        }
+        String name = sourceCard.name();
+        card.setName_EN(name);
+        String englishCardId = String.valueOf(getEnNamesToKonamiId().get(name));
+        if (!englishCardId.equals("null")) {
+            card.setKonamiId(englishCardId);
+        }
+    }
+
+    private static void setMonsterFacts(Card card, Map<String, String> facts) {
+        card.setMonsterType(facts.getOrDefault("race", ""));
+        card.setAtk(integerFact(facts, "atk"));
+        card.setDef(integerFact(facts, "def"));
+        card.setLevel(integerFact(facts, "level"));
+        card.setRank(integerFact(facts, "rank"));
+        card.setAttribute(facts.getOrDefault("attribute", ""));
+        card.setLinkVal(integerFact(facts, "linkval"));
+        if (facts.containsKey("linkmarkers")) {
+            card.setLinkMarker(splitFact(facts.get("linkmarkers")));
+        }
+        card.setScale(integerFact(facts, "scale"));
+    }
+
+    /**
+     * A numeric fact, or 0 when it is absent or not a number (a question mark on a card).
+     */
+    private static int integerFact(Map<String, String> facts, String key) {
+        String text = facts.get(key);
+        if (text == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The parts of a fact that was an array (joined by a bar when the card file was read).
+     */
+    private static List<String> splitFact(String text) {
+        List<String> parts = new ArrayList<>();
+        if (text.isEmpty()) {
+            return parts;
+        }
+        for (String part : text.split("\\|")) {
+            parts.add(part);
+        }
+        return parts;
     }
 
     private static void createAllPrintedCardsList() throws URISyntaxException {
@@ -437,16 +524,16 @@ public class Database {
      * {@link CardDatabaseManager} and the card list. A file that gives no card, or far fewer cards than the
      * current one (less than half), is refused with an exception.
      *
-     * @param cardInfo the fully parsed new card file
+     * @param cardInfo the cards of the new card file, read completely
      * @return the action that publishes the new state in one step and then tells the refresh listeners
      * @throws Exception if the state cannot be built or the file is refused
      */
-    public static Runnable prepareRefresh(JSONObject cardInfo) throws Exception {
+    public static Runnable prepareRefresh(CardInfoResult cardInfo) throws Exception {
         JSONObject enJson = openJson("en.json");
         if (enJson == null) {
             throw new IllegalStateException("The English name index is not available");
         }
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(enJson, cardInfo);
+        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(CardDatabaseManager.englishNamesOf(enJson), cardInfo);
         Map<Integer, Card> cards = buildAllCardsList(cardInfo, maps.passCodeToKonamiId());
         int current = allCardsList.size();
         if (cards.isEmpty() || (current > 0 && cards.size() < current / 2)) {

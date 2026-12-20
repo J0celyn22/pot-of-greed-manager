@@ -1,12 +1,13 @@
 package Model.Database;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import Model.Database.Source.CardInfoReader;
+import Model.Database.Source.CardInfoResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -16,11 +17,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
 /**
- * Replaces the held {@code cardinfo.json} by a new download and makes the application use it at once
+ * Replaces a held card file ({@code cardinfo.json}, or a format overlay such as {@code cardinfo_genesys.json}) by a new
+ * download and, for the card file, makes the application use it at once
  * ({@code card-database.md}, section 3, "A new cardinfo is used at once", {@code [S4-93]}).
  *
- * <p>The sequence is: download to a temporary file next to the held one; parse it completely (a damaged, empty,
- * truncated or HTML answer is refused); let the {@link Builder} build the new in-memory state without publishing it;
+ * <p>The sequence is: download to a temporary file next to the held one; read it completely as a stream (a damaged,
+ * empty, truncated or HTML answer is refused); let the {@link Builder} build the new in-memory state without publishing it;
  * replace the held file in one atomic move (the old file disappears with it); publish the new state in one step.
  * Anything that fails before the replace leaves the held file and the running state untouched, and the temporary
  * file is always deleted.</p>
@@ -34,24 +36,41 @@ public final class CardInfoRefresher {
     private final Path localFile;
     private final Builder builder;
     private final int readTimeoutMilliseconds;
+    private final boolean keepFacts;
+
     public CardInfoRefresher(String remoteUrl, Path localFile, Builder builder) {
-        this(remoteUrl, localFile, builder, DEFAULT_READ_TIMEOUT_MILLISECONDS);
+        this(remoteUrl, localFile, builder, true, DEFAULT_READ_TIMEOUT_MILLISECONDS);
     }
+
+    /**
+     * @param keepFacts whether the builder needs the facts of the cards ({@code false} for a file that is only checked)
+     */
+    public CardInfoRefresher(String remoteUrl, Path localFile, Builder builder, boolean keepFacts) {
+        this(remoteUrl, localFile, builder, keepFacts, DEFAULT_READ_TIMEOUT_MILLISECONDS);
+    }
+
     CardInfoRefresher(String remoteUrl, Path localFile, Builder builder, int readTimeoutMilliseconds) {
+        this(remoteUrl, localFile, builder, true, readTimeoutMilliseconds);
+    }
+
+    private CardInfoRefresher(String remoteUrl, Path localFile, Builder builder, boolean keepFacts,
+                              int readTimeoutMilliseconds) {
         this.remoteUrl = remoteUrl;
         this.localFile = localFile;
         this.builder = builder;
+        this.keepFacts = keepFacts;
         this.readTimeoutMilliseconds = readTimeoutMilliseconds;
     }
 
-    private static JSONObject parseCompletely(Path file) throws IOException {
-        String text = Files.readString(file, StandardCharsets.UTF_8);
-        JSONObject parsed = new JSONObject(text);
-        JSONArray data = parsed.optJSONArray("data");
-        if (data == null || data.isEmpty()) {
+    private CardInfoResult readCompletely(Path file) throws IOException {
+        CardInfoResult result;
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            result = CardInfoReader.read(reader, keepFacts);
+        }
+        if (result.cards().isEmpty()) {
             throw new IOException("The card file has no card");
         }
-        return parsed;
+        return result;
     }
 
     /**
@@ -62,8 +81,8 @@ public final class CardInfoRefresher {
         try {
             Files.createDirectories(localFile.toAbsolutePath().getParent());
             download(temporary);
-            JSONObject parsed = parseCompletely(temporary);
-            Runnable publisher = builder.prepare(parsed);
+            CardInfoResult cardInfo = readCompletely(temporary);
+            Runnable publisher = builder.prepare(cardInfo);
             replaceHeldFile(temporary);
             publisher.run();
             logger.info("Card data refreshed from {}", remoteUrl);
@@ -126,14 +145,14 @@ public final class CardInfoRefresher {
     }
 
     /**
-     * Builds the in-memory state from a fully parsed card file, without publishing it.
+     * Builds the in-memory state from a completely read card file, without publishing it.
      */
     public interface Builder {
         /**
-         * @param cardInfo the parsed content of the new file
+         * @param cardInfo the cards of the new file
          * @return the action that publishes the new state; it must not fail
          * @throws Exception if the state cannot be built; the new file is then refused
          */
-        Runnable prepare(JSONObject cardInfo) throws Exception;
+        Runnable prepare(CardInfoResult cardInfo) throws Exception;
     }
 }

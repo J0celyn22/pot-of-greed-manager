@@ -38,7 +38,8 @@ public class DataBaseUpdate {
     private static final int NETWORK_READ_TIMEOUT_MILLISECONDS = 30_000;
     private static final java.util.concurrent.atomic.AtomicBoolean backgroundRunInProgress =
             new java.util.concurrent.atomic.AtomicBoolean();
-    private static final java.util.List<String> VERSIONED_FILES = java.util.List.of(CARD_FILE_NAME, "archetypes.json");
+    private static final java.util.List<String> VERSIONED_FILES = java.util.List.of(CARD_FILE_NAME, "archetypes.json",
+            StreamedCardFiles.GENESYS_OVERLAY, StreamedCardFiles.GENESYS_OCG_OVERLAY);
     private static final String VERSION_CHECK_URL = "https://db.ygoprodeck.com/api/v7/checkDBVer.php";
     private static final int MISC_INFO_PROBE_BYTES = 65536;
     private static volatile YgoprodeckVersion versionSeenThisRun;
@@ -257,7 +258,7 @@ public class DataBaseUpdate {
      */
     static boolean keepStale(String localPath, java.util.function.Predicate<String> isHeld) {
         String filename = Paths.get(localPath).getFileName().toString();
-        if (filename.equals(CARD_FILE_NAME)) {
+        if (filename.equals(CARD_FILE_NAME) || StreamedCardFiles.isOverlay(filename)) {
             return true;
         }
         int dot = filename.lastIndexOf('.');
@@ -496,12 +497,35 @@ public class DataBaseUpdate {
                 }
                 return false;
             }
+            if (StreamedCardFiles.isOverlay(element)) {
+                return refetchOverlay(element, localPath);
+            }
             FileFetcher.fetchFile(element);
             boolean current = !FileFetcher.getInvalidatedPaths().contains(localPath);
             if (current) {
                 recordVersionDownloaded(element);
             }
             return current;
+        }
+
+        /**
+         * Downloads a format overlay to a temporary file, checks it completely as a stream and replaces the held file.
+         * Nothing reads the overlays until the card store keeps their facts, so nothing is published.
+         */
+        private boolean refetchOverlay(String element, String localPath) {
+            String[] addresses = getAddresses(element);
+            if (addresses.length == 0) {
+                return false;
+            }
+            CardInfoRefresher refresher = new CardInfoRefresher(addresses[1], Paths.get(addresses[0]),
+                    cardInfo -> () -> {
+                    }, false);
+            if (refresher.refresh() != CardInfoRefresher.Outcome.REFRESHED) {
+                return false;
+            }
+            FileFetcher.removeInvalidatedPath(localPath);
+            recordVersionDownloaded(element);
+            return true;
         }
 
         @Override

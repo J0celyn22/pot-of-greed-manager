@@ -1,7 +1,7 @@
 package Model.Database;
 
+import Model.Database.Source.CardInfoResult;
 import com.sun.net.httpserver.HttpServer;
-import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,8 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CardInfoRefresherTest {
 
-    private static final String HELD = "{\"data\":[{\"id\":1}]}";
-    private static final String VALID = "{\"data\":[{\"id\":1},{\"id\":2}]}";
+    private static final String HELD = "{\"data\":[" + cardText(1) + "]}";
+    private static final String VALID = "{\"data\":[" + cardText(1) + "," + cardText(2) + "]}";
     private final AtomicReference<byte[]> body = new AtomicReference<>();
     private final AtomicInteger status = new AtomicInteger(200);
     private final AtomicInteger announcedLength = new AtomicInteger(-1);
@@ -71,10 +71,14 @@ class CardInfoRefresherTest {
         status.set(200);
     }
 
+    private static String cardText(int passCode) {
+        return "{\"id\":" + passCode + ",\"name\":\"Card " + passCode + "\",\"card_images\":[{\"id\":" + passCode + "}]}";
+    }
+
     private CardInfoRefresher refresher(boolean builderThrows) {
         String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/cardinfo";
-        return new CardInfoRefresher(url, held, (JSONObject cardInfo) -> {
-            cardsSeenByBuilder.set(cardInfo.getJSONArray("data").length());
+        return new CardInfoRefresher(url, held, (CardInfoResult cardInfo) -> {
+            cardsSeenByBuilder.set(cardInfo.cards().size());
             if (builderThrows) {
                 throw new IllegalStateException("cannot build");
             }
@@ -112,7 +116,7 @@ class CardInfoRefresherTest {
     @Test
     @DisplayName("An HTML answer, an empty data array and truncated JSON are refused: held file kept, nothing published")
     void damagedAnswers_areRefused() throws Exception {
-        for (String damaged : new String[]{"<html>maintenance</html>", "{\"data\":[]}", "{\"error\":\"rate limit\"}", "{\"data\":[{\"id\":1},"}) {
+        for (String damaged : new String[]{"<html>maintenance</html>", "{\"data\":[]}", "{\"error\":\"rate limit\"}", "{\"data\":[" + cardText(1) + ","}) {
             Files.writeString(held, HELD);
             serve(damaged);
 
@@ -122,6 +126,36 @@ class CardInfoRefresherTest {
             assertEquals(0, published.get(), damaged);
             assertNoTemporaryFile();
         }
+    }
+
+    @Test
+    @DisplayName("B7: a format overlay is checked and replaced the same way, without keeping facts and without publishing")
+    void overlayFile_isCheckedAndReplaced() throws Exception {
+        Files.writeString(held, HELD);
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/cardinfo";
+        AtomicInteger cardsSeen = new AtomicInteger();
+
+        CardInfoRefresher overlayRefresher = new CardInfoRefresher(url, held, (CardInfoResult cardInfo) -> {
+            cardsSeen.set(cardInfo.cards().size());
+            return () -> {
+            };
+        }, false);
+
+        assertEquals(CardInfoRefresher.Outcome.REFRESHED, overlayRefresher.refresh());
+        assertEquals(VALID, Files.readString(held));
+        assertEquals(2, cardsSeen.get());
+    }
+
+    @Test
+    @DisplayName("A file whose cards are all unusable (no name, no image) is refused like an empty one")
+    void unusableCards_areRefused() throws Exception {
+        Files.writeString(held, HELD);
+        serve("{\"data\":[{\"id\":1}]}");
+
+        assertEquals(CardInfoRefresher.Outcome.KEPT, refresher(false).refresh());
+
+        assertEquals(HELD, Files.readString(held));
+        assertEquals(0, published.get());
     }
 
     @Test
