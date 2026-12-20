@@ -1,5 +1,6 @@
 package Model.Database;
 
+import Model.Database.Store.CardStore;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,19 +68,15 @@ public class DataBaseUpdate {
     }
 
     /**
-     * Reads the current revision from the local file at
-     * {@code <databaseDir>/ygoresources/revision.txt}.
+     * Reads the revision of the last run that read every manifest, from the card store ({@code meta}); 0 when none was
+     * recorded.
      */
     public static int readLocalRevision() throws IOException, URISyntaxException {
-        Path filePath = databaseDir.resolve(Paths.get("ygoresources", "revision.txt"));
-        if (!Files.exists(filePath)) {
-            Files.createDirectories(filePath.getParent());
-            Files.createFile(filePath);
-            Files.writeString(filePath, "0");
+        String text = CardStores.shared().meta(StateKeys.REVISION);
+        if (text == null || !text.trim().matches("\\d+")) {
+            return 0;
         }
-        byte[] encoded = Files.readAllBytes(Paths.get(filePath.toUri()));
-        String content = new String(encoded, StandardCharsets.UTF_8);
-        return Integer.parseInt(content.trim());
+        return Integer.parseInt(text.trim());
     }
 
     /**
@@ -270,16 +267,28 @@ public class DataBaseUpdate {
     }
 
     /**
-     * Writes the new revision number to
-     * {@code <databaseDir>/ygoresources/revision.txt}.
+     * Records the new revision number in the card store ({@code meta}).
      */
     public static void updateLocalRevision(int newRevision) throws IOException, URISyntaxException {
-        Path revisionFilePath = databaseDir.resolve(Paths.get("ygoresources", "revision.txt"));
-        if (!Files.exists(revisionFilePath)) {
-            Files.createDirectories(revisionFilePath.getParent());
-            Files.createFile(revisionFilePath);
+        CardStores.shared().setMeta(StateKeys.REVISION, String.valueOf(newRevision));
+    }
+
+    /**
+     * Forgets the pass codes that earlier requests gave for the Konami IDs a manifest names, so that they are asked
+     * again ({@code card-database.md} section 5, table {@code konami_answer}).
+     */
+    private static void forgetKonamiAnswers(java.util.Set<Integer> konamiIds) {
+        try {
+            CardStore store = CardStores.shared();
+            store.inTransaction(() -> {
+                for (Integer konamiId : konamiIds) {
+                    store.removeKonamiAnswer(konamiId);
+                }
+                return null;
+            });
+        } catch (RuntimeException exception) {
+            logger.warn("Could not forget the stored Konami answers: {}", exception.getMessage());
         }
-        Files.write(revisionFilePath, String.valueOf(newRevision).getBytes());
     }
 
     private static String markStale(String rawKey) {
@@ -445,6 +454,7 @@ public class DataBaseUpdate {
         @Override
         public void clearNotFound(java.util.Set<Integer> konamiIds) {
             NotFoundCache.clear(konamiIds);
+            forgetKonamiAnswers(konamiIds);
         }
 
         @Override

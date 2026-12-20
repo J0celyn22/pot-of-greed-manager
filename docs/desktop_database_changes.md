@@ -104,6 +104,9 @@ Run `tools/carddata_test` on the same files to compare any Desktop implementatio
 1. A1, A2, A3 (the update works and a new file is used at once). 2. A4, A6, A7 (no needless download). 3. B1 to B6
    (better joins, fewer requests). 4. A5. 5. B7, B8. 6. C (the store), then B9. 7. D items as decided.
 
+**Status 20/12/2026.** C is implemented on the Desktop (`card-database.md` section 11); D3 is deferred by the owner
+(`[S4-123]`), D5 needs nothing.
+
 ## F2. After the implementation and its tests (added 19/12/2026, not started)
 
 1. **Real-database test suite** (owner's request, 17/12 and 19/12): with the real database, check that about 14,448

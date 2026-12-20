@@ -155,10 +155,8 @@ differ (the packaged one lists `es`, `de`, `it`, `pt`, `ko` name indexes, the ot
 (see section 3). `[S4-98]` `cards_Lite.json` dropped. `[S4-99]` the rarity codes (`card_sets[].set_rarity_code`) and the
 Cardmarket price (`card_prices[0].cardmarket_price`) are stored as `card_fact` keys, schema version 1 unchanged, because
 the
-phone will show a reference price for a scanned card too; the key names (`rarity_codes`, `price_cardmarket`) are the
-author's proposal `[CONFIRM]`, and the phone's `SourceReaders` (which drops prices today) must read the same two keys so
-the
-two databases keep one layout.
+phone will show a reference price for a scanned card too; the key names are settled by `[S4-121]` (section 11): the
+phone's `SourceReaders` (which drops prices today) must read the same two keys so the two databases keep one layout.
 
 **Decision of 19/12/2026 (confirmed by you).** `[S4-100]` The small per-card files (`<konamiId>.json`) are no longer
 needed: the card file is asked with `misc=yes` and the cards are joined to their Konami IDs by `misc_info.konami_id`
@@ -284,20 +282,21 @@ is marked stale. A card file with no usable card is refused.
    conflicts, the cards where the field and the name disagree, the placeholders and the source cards skipped (no id,
    name or
    image); `CardDatabaseManager.logReport` writes it to the log at INFO. The network is asked only for the unreached IDs
-   (B3); its answers still fill `konamiIdToPassCode` only, the `konami_answer` join waits for task C.
+   (B3); its answers are now kept in `konami_answer` (section 11).
 
 **B8, facts.** `CardInfoReader` keeps, per card, every scalar field, the arrays joined with `|`, `banlist_info.*`, the
 first
-`misc_info` object as `misc_info.*`, `rarity_codes` and `price_cardmarket` (`[S4-99]`); the daily counters (`views`,
+`misc_info` object as `misc_info.*`, `rarity_codes` and `cardmarket_price` (`[S4-99]`, `[S4-121]`); the daily counters
+(`views`,
 `viewsweek`, `upvotes`, `downvotes`) are dropped. `Database.applyFacts` fills a `Card` from them (same values as the
 tree
 version gave; `?` as attack gives 0; a card without `type` is skipped with a warning). The phone's `SourceReaders` must
-read `rarity_codes` and `price_cardmarket` too.
+read `rarity_codes` and `cardmarket_price` too.
 
 **B7, overlays.** `cardinfo_genesys.json` (`format=genesys`) and `cardinfo_genesys_ocg.json` (`format=genesys%20ocg`)
 are
 two requests. `CardInfoOverlay.merge` never replaces a base value: a different value is kept as `<format>.<key>` and the
-card gets `overlay.<format>=true`; `price_cardmarket` and `rarity_codes` of an overlay are ignored. The overlays are in
+card gets `overlay.<format>=true`; `cardmarket_price` and `rarity_codes` of an overlay are ignored. The overlays are in
 `DataBaseUpdate.VERSIONED_FILES` (one pair each in `versions.json`), are kept in the stale list like the card file, and
 are fetched by `refetchOverlay`, which publishes nothing.
 
@@ -306,3 +305,42 @@ load can still download a stale file on the JavaFX thread (`Database` static ini
 21 s) may load on the building thread; the copy of this spec in the Android repository is out of date.
 
 Not done here: C (SQLite), D3, D5.
+
+## 11. The card store in the Desktop (task C, implemented 20/12/2026)
+
+Code: package `Model.Database.Store` (`SqlExecutor`, `JdbcSqlExecutor`, `CardStoreSql`, `CardStore`, `SqlCardStore`,
+`InMemoryCardStore`, `LanguageNames`, `PrintCodeTable`), and in `Model.Database`: `CardStores` (opens
+`<databaseDir>/cards.sqlite`; a damaged file is moved aside to `cards.sqlite.damaged-<millis>` and recreated; a newer
+schema is refused with a message that asks to update the program), `CardIndexSync`, `LegacyStateImport`, `StateKeys`,
+`PrintCodeImporter`. The schema text is the phone's `CardStoreSql` word for word; the test resource
+`src/test/resources/card-store-schema-v1.sql` is generated from the phone's Kotlin and a test fails when the Java text
+differs (`[S4-93]`). The dependency is `org.xerial:sqlite-jdbc:3.51.1.0`.
+
+**Decisions of 20/12/2026 (confirmed by you).**
+`[S4-121]` The `card_fact` keys of `[S4-99]` are `rarity_codes` (kept) and `cardmarket_price` (was proposed as
+`price_cardmarket`); the table names stay those of the phone. You left the choice of the name to the author; say so if
+you meant the table name `card_fact`. The phone's `SourceReaders` must read `cardmarket_price`.
+`[S4-122]` The four state files move into the store and are imported once, the old files stay on disk
+(`ygoprodeck/versions.json` -> `meta` keys `ygoprodeck.version.*`; `ygoresources/revision.txt` ->
+`ygoresources.revision`;
+`invalidated_paths.txt` -> `ygoresources.stale_paths`; `not_found_cache.json` -> `fetch_log`). `KonamiIdToNames` and
+`PrintCodeToKonamiId` keep their public methods, now fed by the store; the callers and the Views do not change.
+`[S4-123]` D3 (`20xnull` in the compact key) is deferred: it comes mostly from old saves with a code that was changed
+later, nothing is done for now. D5 needs nothing.
+
+**What is in the store.** The index (cards, artworks, Konami IDs in claim order, names per language, set codes, facts
+including `rarity_codes` and `misc_info.konami_id`), the Konami answers of B3 (`konami_answer`), the "not found" answers
+(`fetch_log`, epoch = `database_version`), the print code table (`print_code`, one set file replaces its own rows when
+it is downloaded), the versions and the revision (`meta`).
+
+**Start.** `CardIndexSync.prepare` compares the signature of the held files (`cardinfo.json` and the 8 name indexes:
+name, size, date, plus a build number) with `meta.index_signature`. When equal, the cards and the maps are read from the
+store and neither the card file nor a name index is parsed. Otherwise the join is run and the index saved in one
+transaction. The name index files are no longer parsed at class initialisation (they are only downloaded).
+
+**To confirm `[CONFIRM]`.** (a) Names are kept per card, not per Konami ID: a card takes, in each language, the name of
+the first of its Konami IDs that the language's index knows, so the per-Konami-ID name maps of `KonamiIdToNames` can
+differ slightly for a card whose IDs have different localised names. (b) Each English name maps to the first Konami ID
+of its card. (c) `cardPasscodesList` follows the store order (pass code order) instead of the card file order. (d) The
+index is not rebuilt when only a print code file changes (the print code join runs at the next rebuild). (e) The
+overlays are still not merged in the production load. (f) `[S4-96]` is unchanged.

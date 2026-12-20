@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code [S4-99]}): the card file is read as a stream; each card gives its main pass code, its image ids in file order
  * (artwork N is {@code card_images[N - 1]}), its distinct set codes, its {@code misc_info.konami_id} and every scalar fact
  * ({@code banlist_info.*}, {@code misc_info.*}, arrays joined by {@code |}); the daily counters are dropped; the rarity
- * codes and the Cardmarket price are kept under {@code rarity_codes} and {@code price_cardmarket}.
+ * codes and the Cardmarket price are kept under {@code rarity_codes} and {@code cardmarket_price}.
  *
  * <p>Partitions. Card: complete; no id; no name; no image; several artworks; duplicated set codes; with and without
  * {@code misc_info}; with and without prices. File: complete, truncated, no {@code data} array, unknown top-level keys.</p>
@@ -97,16 +97,16 @@ class CardInfoReaderTest {
 
         assertEquals(List.of("(UR)", "(C)"), first.rarityCodes());
         assertEquals("(UR)|(C)", first.facts().get("rarity_codes"));
-        assertEquals("0.35", first.facts().get("price_cardmarket"));
+        assertEquals("0.35", first.facts().get("cardmarket_price"));
         assertFalse(first.facts().containsKey("tcgplayer_price"));
-        assertNull(result.cards().get(1).facts().get("price_cardmarket"));
+        assertNull(result.cards().get(1).facts().get("cardmarket_price"));
         assertFalse(result.cards().get(1).facts().containsKey("rarity_codes"));
     }
 
     @Test
     @DisplayName("a price list without a Cardmarket value gives 0.0, as the card list did before")
     void priceListWithoutValueGivesZero() throws IOException {
-        assertEquals("0.0", read(CARD_INFO).cards().get(4).facts().get("price_cardmarket"));
+        assertEquals("0.0", read(CARD_INFO).cards().get(4).facts().get("cardmarket_price"));
     }
 
     @Test

@@ -289,8 +289,15 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
       C ;
       les deux `addresses.json` identiques, 8 langues). Tests : 1 287 (16 rouges connus hors réseau, 12 ignorés).
       À vérifier à la main : chiffres du rapport de jointure sur la vraie base.
-    - À venir, dans l'ordre : C (magasin SQLite, dépendance `sqlite-jdbc` à ajouter au dépôt Maven
-      local d'abord), D3 (`20xnull`, `[S4-63]`), D5 (rien à faire) ; puis, **après** l'implémentation et les tests :
+    - Fait le 20/12 (livraison 5, `[S4-121]` à `[S4-123]`) : C, le magasin SQLite du Desktop (schéma 1 identique à
+      celui du téléphone, `cards.sqlite`) : index des cartes, noms par langue, réponses Konami (`konami_answer`),
+      réponses « introuvable », table des PrintCodes, versions et révision, importés une fois depuis les anciens
+      fichiers (laissés sur le disque) ; au démarrage, l'index est relu du magasin tant que `cardinfo.json` et les
+      index de noms n'ont pas changé. Clés de faits : `rarity_codes` et `cardmarket_price` (le téléphone doit lire la
+      même). D3 (`20xnull`) reportée : rien à faire pour l'instant ; D5 : rien à faire. Tests : 1 306 (16 rouges
+      connus hors réseau, 12 ignorés). À vérifier à la main : démarrage avec la vraie base (durée, nombre de cartes,
+      noms FR/JA), relance (index relu du magasin), `cards.sqlite` créé dans le dossier de la base.
+    - À venir : **après** l'implémentation et les tests :
       suite
       de tests sur la vraie base (jointures, 209 non jointes, 31 non atteints, aucune carte à passcode réel perdue dans
       la

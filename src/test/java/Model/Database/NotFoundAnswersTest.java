@@ -1,11 +1,9 @@
 package Model.Database;
 
+import Model.Database.Store.CardStore;
+import Model.Database.Store.InMemoryCardStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,18 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * with the ygoprodeck {@code database_version}, a new version allows one more try, a manifest naming the Konami ID clears it,
  * and there is no timer.
  *
- * <p>Partitions. Same version; new version; cleared by id; cleared entirely; persisted; old format (timestamps, from the
- * 7-day timer); no version known yet.</p>
+ * <p>Partitions. Same version; new version; cleared by id; cleared entirely; persisted in the card store (fetch_log); no
+ * version known yet. The old timestamp format is covered by {@code LegacyStateImportTest}.</p>
  */
 class NotFoundAnswersTest {
 
-    @TempDir
-    Path folder;
-
+    private final CardStore store = new InMemoryCardStore();
     private String version = "148.34";
 
     private NotFoundAnswers answers() {
-        return new NotFoundAnswers(folder.resolve("not_found.json"), () -> version);
+        return new NotFoundAnswers(() -> store, () -> version);
     }
 
     @Test
@@ -80,14 +76,6 @@ class NotFoundAnswersTest {
         answers().markAsNotFound(9248);
 
         assertTrue(answers().isKnownNotFound(9248));
-    }
-
-    @Test
-    @DisplayName("An entry of the old format (a timestamp) is not an answer")
-    void oldFormat_isIgnored() throws Exception {
-        Files.writeString(folder.resolve("not_found.json"), "{\"9248\": 1766000000000}");
-
-        assertFalse(answers().isKnownNotFound(9248));
     }
 
     @Test

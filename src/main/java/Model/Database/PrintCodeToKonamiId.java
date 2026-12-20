@@ -1,27 +1,25 @@
 package Model.Database;
 
-import org.json.JSONObject;
+import Model.Database.Store.CardStore;
+import Model.Database.Store.PrintCodeTable;
 
-import java.io.File;
 import java.net.URISyntaxException;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.TreeSet;
 
-import static Model.FilePaths.databaseDir;
-
+/**
+ * The print codes ({@code LOB-EN005}) and the Konami ID of each, read from the {@code print_code} table of the card store
+ * ({@code card-database.md} section 5) instead of the 4,000 set files. The table is filled from the set files that the
+ * store does not hold yet (see {@link PrintCodeImporter}) and by every set file that is downloaded.
+ */
 public class PrintCodeToKonamiId {
     private static HashMap<String, String> printCodeToKonamiId;
     private static HashMap<String, List<String>> konamiIdToPrintCodes;
 
     /**
-     * Retrieves the map of print codes to their corresponding Konami IDs.
-     *
-     * <p>This method returns a map where the keys are print codes and the values
-     * are their corresponding Konami IDs. If the map has not been initialized,
-     * it will be created before returning.
+     * Retrieves the map of print codes to their corresponding Konami IDs, building it first when needed.
      *
      * @return a map of print codes to Konami IDs
      */
@@ -35,9 +33,6 @@ public class PrintCodeToKonamiId {
     /**
      * Sets the map of print codes to their corresponding Konami IDs.
      *
-     * <p>This method assigns the provided map to the internal printCodeToKonamiId map,
-     * which is used to map print codes to their corresponding Konami IDs.
-     *
      * @param printCodeToKonamiId the map of print codes to Konami IDs
      */
     public void setPrintCodeToKonamiId(HashMap<String, String> printCodeToKonamiId) {
@@ -45,11 +40,8 @@ public class PrintCodeToKonamiId {
     }
 
     /**
-     * Retrieves the map of Konami IDs to their corresponding print codes.
-     *
-     * <p>This method returns a map where the keys are Konami IDs and the values
-     * are lists of print codes associated with the given Konami ID. If the map
-     * has not yet been initialized, it will be created before returning.
+     * Retrieves the map of Konami IDs to the lists of their print codes, building it first when needed. Each list is
+     * sorted, so that the order does not depend on the order in which the rows were read.
      *
      * @return a map of Konami IDs to lists of print codes
      */
@@ -63,9 +55,6 @@ public class PrintCodeToKonamiId {
     /**
      * Sets the map of Konami IDs to their corresponding print codes.
      *
-     * <p>This method assigns the provided map to the internal konamiIdToPrintCodes map,
-     * which is used to map Konami IDs to their corresponding print codes.
-     *
      * @param konamiIdToPrintCodes the map of Konami IDs to lists of print codes
      */
     public void setKonamiIdToPrintCodes(HashMap<String, List<String>> konamiIdToPrintCodes) {
@@ -73,136 +62,55 @@ public class PrintCodeToKonamiId {
     }
 
     /**
-     * Creates the maps of print codes to their corresponding Konami IDs and of
-     * Konami IDs to their corresponding print codes.
-     *
-     * <p>This method initializes the maps of print codes to their corresponding
-     * Konami IDs and of Konami IDs to their corresponding print codes. It does
-     * this by reading from the files listed in the "_sets.txt" file in the
-     * "ygoresources" directory and all other JSON files in the same directory.
-     * For each file, it processes all the keys and their corresponding Konami
-     * IDs, creating a map of print codes to their corresponding Konami IDs and
-     * a map of Konami IDs to lists of print codes associated with the given
-     * Konami ID.
-     *
-     * <p>If the map of print codes to their corresponding Konami IDs or the map
-     * of Konami IDs to their corresponding print codes has not yet been
-     * initialized, it will be created before returning.
+     * Builds the two maps from the print code table of the card store. The set files the store does not hold are read
+     * (and downloaded when absent) first; with every set stored, this is one query and no file is read.
      */
     public static void createKonamiIdPrintCodeMaps() throws URISyntaxException {
-        List<String> setCodes = Database.openSets("_sets.txt");
-        printCodeToKonamiId = new HashMap<>();
-        konamiIdToPrintCodes = new HashMap<>();
-
-        // Process files listed in _sets.txt
-        if (setCodes != null) {
-            for (String setCode : setCodes) {
-                JSONObject jsonObject = Database.openJson(setCode + ".json");
-                if (jsonObject != null) {
-                    for (String key : jsonObject.keySet()) {
-                        String konamiId = Integer.toString(jsonObject.getInt(key));
-                        if (!printCodeToKonamiId.containsKey(setCode + key)) {
-                            printCodeToKonamiId.put(setCode + key, konamiId);
-                        }
-                        if (konamiIdToPrintCodes.containsKey(konamiId)) {
-                            konamiIdToPrintCodes.get(konamiId).add(setCode + key);
-                        } else {
-                            List<String> printCodes = new ArrayList<>();
-                            printCodes.add(setCode + key);
-                            konamiIdToPrintCodes.put(konamiId, printCodes);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Process all other JSON files in the directory
-        File directory = new File(databaseDir.resolve(Paths.get("ygoresources", "printcode")).toUri());
-        File[] files = directory.listFiles((dir, name) -> name.endsWith(".json"));
-
-        if (files != null) {
-            for (File file : files) {
-                String fileName = file.getName();
-                String setCode = fileName.substring(0, fileName.length() - 5); // Remove .json extension
-
-                if (setCodes != null && !setCodes.contains(setCode)) {
-                    JSONObject jsonObject = Database.openJson(fileName);
-                    if (jsonObject != null) {
-                        for (String key : jsonObject.keySet()) {
-                            String konamiId = Integer.toString(jsonObject.getInt(key));
-                            if (!printCodeToKonamiId.containsKey(setCode + key)) {
-                                printCodeToKonamiId.put(setCode + key, konamiId);
-                            }
-                            if (konamiIdToPrintCodes.containsKey(konamiId)) {
-                                konamiIdToPrintCodes.get(konamiId).add(setCode + key);
-                            } else {
-                                List<String> printCodes = new ArrayList<>();
-                                printCodes.add(setCode + key);
-                                konamiIdToPrintCodes.put(konamiId, printCodes);
-                            }
-                        }
-                    } else {
-                        throw new RuntimeException("Failed to open JSON file: " + fileName);
-                    }
-                } else if (setCodes == null) {
-                    throw new RuntimeException("Failed to open JSON file: " + fileName);
-                }
-            }
-        }
+        CardStore store = CardStores.shared();
+        PrintCodeImporter.importMissing(store, Database.openSets("_sets.txt"));
+        createKonamiIdPrintCodeMaps(store.loadPrintCodeTable());
     }
 
     /**
-     * Returns a sorted, deduplicated list of set-name prefixes derived from all
-     * known set codes (both from _sets.txt and from the printcode directory).
-     *
-     * <p>Each raw set code (e.g. {@code "LOB-EN"}, {@code "SDVR-JP"}) is stripped
-     * of everything from the first {@code '-'} onwards, yielding the base set name
-     * (e.g. {@code "LOB"}, {@code "SDVR"}).  The result is sorted alphabetically
-     * and contains no duplicates, making it suitable for autocomplete suggestions.
+     * Builds the two maps from a print code table. When two sets give the same print code, the set code that sorts first
+     * wins.
+     */
+    static void createKonamiIdPrintCodeMaps(PrintCodeTable table) {
+        HashMap<String, String> byPrintCode = new HashMap<>();
+        HashMap<String, List<String>> byKonamiId = new HashMap<>();
+        for (String setCode : new TreeSet<>(table.setCodes())) {
+            for (String suffix : new TreeSet<>(table.suffixesOf(setCode).keySet())) {
+                String printCode = setCode + suffix;
+                String konamiId = Integer.toString(table.suffixesOf(setCode).get(suffix));
+                byPrintCode.putIfAbsent(printCode, konamiId);
+                byKonamiId.computeIfAbsent(konamiId, key -> new ArrayList<>()).add(printCode);
+            }
+        }
+        printCodeToKonamiId = byPrintCode;
+        konamiIdToPrintCodes = byKonamiId;
+    }
+
+    /**
+     * Returns a sorted, deduplicated list of set-name prefixes derived from all known set codes: each set code
+     * (e.g. {@code "LOB-EN"}) is cut at its first {@code '-'} ({@code "LOB"}). The result is suitable for autocomplete
+     * suggestions.
      *
      * @return sorted list of unique set-name prefixes
      */
     public static List<String> getSetNames() throws URISyntaxException {
-        // Ensure the maps are initialised so we can reuse the set-code discovery.
-        // (createKonamiIdPrintCodeMaps already reads _sets.txt + directory.)
         if (printCodeToKonamiId == null) {
             createKonamiIdPrintCodeMaps();
         }
-
-        // Re-read _sets.txt codes and directory file names to collect raw set codes,
-        // then strip the '-...' suffix from each one.
         TreeSet<String> names = new TreeSet<>();
-
-        List<String> setCodes = Database.openSets("_sets.txt");
-        if (setCodes != null) {
-            for (String code : setCodes) {
-                int dash = code.indexOf('-');
-                names.add(dash > 0 ? code.substring(0, dash) : code);
-            }
+        for (String code : CardStores.shared().heldSetCodes()) {
+            int dash = code.indexOf('-');
+            names.add(dash > 0 ? code.substring(0, dash) : code);
         }
-
-        File directory = new File(databaseDir.resolve(
-                java.nio.file.Paths.get("ygoresources", "printcode")).toUri());
-        File[] files = directory.listFiles((dir, name) -> name.endsWith(".json"));
-        if (files != null) {
-            for (File file : files) {
-                String code = file.getName();
-                code = code.substring(0, code.length() - 5); // strip .json
-                int dash = code.indexOf('-');
-                names.add(dash > 0 ? code.substring(0, dash) : code);
-            }
-        }
-
         return new ArrayList<>(names);
     }
 
     /**
-     * Returns a string representation of the mapping of print codes to Konami IDs.
-     *
-     * <p>This method builds a string that contains each entry in the
-     * printCodeToKonamiId map, formatted as "(printCode, konamiId)" on a new line.
-     *
-     * @return a string representation of the printCodeToKonamiId map
+     * Returns a string representation of the mapping of print codes to Konami IDs, one "(printCode, konamiId)" per line.
      */
     public String toString() {
         StringBuilder result = new StringBuilder();

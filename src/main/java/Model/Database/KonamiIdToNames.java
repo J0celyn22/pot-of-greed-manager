@@ -1,12 +1,11 @@
 package Model.Database;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import Model.Database.Store.StoredCard;
+import Model.Database.Store.StoredCardIndex;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -320,44 +319,53 @@ public class KonamiIdToNames {
      * @throws Exception if there is an issue during the map creation process
      */
     public static void CreateKonamiIdToNamesMaps() {
-        String[] keys = {
-                "en.json", "fr.json", "ja.json", "es.json", "de.json", "it.json", "pt.json", "ko.json"
-        };
-        Map<Integer, String>[] dictionaries = new HashMap[keys.length];
-        Map<String, Integer>[] reverseDictionaries = new HashMap[keys.length];
+        StoredCardIndex index = CardStores.shared().loadIndex();
+        publish(index);
+    }
 
-        for (int i = 0; i < keys.length; i++) {
-            dictionaries[i] = new HashMap<>();
-            reverseDictionaries[i] = new HashMap<>();
-            JSONObject jsonObject = Database.getJsonContentMap().get(keys[i]);
-
-            if (jsonObject != null) {
-                Iterator<String> jsonKeys = jsonObject.keys();
-
-                while (jsonKeys.hasNext()) {
-                    String key = jsonKeys.next();
-                    JSONArray jsonArray = jsonObject.getJSONArray(key);
-
-                    for (int j = 0; j < jsonArray.length(); j++) {
-                        int value = jsonArray.getInt(j);
-                        dictionaries[i].put(value, key);
-                        if (i == 0) {
-                            reverseDictionaries[i].put(key, value);
-                        }
+    /**
+     * Makes the names of the stored index the ones the getters return: for each language, the name of a card is given
+     * to each of its Konami IDs, and each English name to the first Konami ID of its card. A {@code null} index gives
+     * empty maps.
+     */
+    static void publish(StoredCardIndex index) {
+        Map<Integer, String> english = new HashMap<>();
+        Map<Integer, String> french = new HashMap<>();
+        Map<Integer, String> japanese = new HashMap<>();
+        Map<Integer, String> spanish = new HashMap<>();
+        Map<Integer, String> german = new HashMap<>();
+        Map<Integer, String> italian = new HashMap<>();
+        Map<Integer, String> portuguese = new HashMap<>();
+        Map<Integer, String> korean = new HashMap<>();
+        Map<String, Integer> englishToKonamiId = new HashMap<>();
+        Map<String, Map<Integer, String>> byLanguage = Map.of("en", english, "fr", french, "ja", japanese,
+                "es", spanish, "de", german, "it", italian, "pt", portuguese, "ko", korean);
+        if (index != null) {
+            for (StoredCard card : index.cards()) {
+                for (Map.Entry<String, String> name : card.names().entrySet()) {
+                    Map<Integer, String> target = byLanguage.get(name.getKey());
+                    if (target == null) {
+                        continue;
                     }
+                    for (Integer konamiId : card.konamiIds()) {
+                        target.put(konamiId, name.getValue());
+                    }
+                }
+                String englishName = card.names().get("en");
+                if (englishName != null && !card.konamiIds().isEmpty()) {
+                    englishToKonamiId.putIfAbsent(englishName, card.konamiIds().get(0));
                 }
             }
         }
-
-        konamiIdToEnNames = dictionaries[0];
-        konamiIdToFrNames = dictionaries[1];
-        konamiIdToJaNames = dictionaries[2];
-        konamiIdToEsNames = dictionaries[3];
-        konamiIdToDeNames = dictionaries[4];
-        konamiIdToItNames = dictionaries[5];
-        konamiIdToPtNames = dictionaries[6];
-        konamiIdToKrNames = dictionaries[7];
-        enNamesToKonamiId = reverseDictionaries[0];
+        konamiIdToEnNames = english;
+        konamiIdToFrNames = french;
+        konamiIdToJaNames = japanese;
+        konamiIdToEsNames = spanish;
+        konamiIdToDeNames = german;
+        konamiIdToItNames = italian;
+        konamiIdToPtNames = portuguese;
+        konamiIdToKrNames = korean;
+        enNamesToKonamiId = englishToKonamiId;
     }
 
     /**

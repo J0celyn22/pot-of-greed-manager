@@ -100,9 +100,9 @@ class CardInfoOverlayTest {
 
         SourceCard first = CardInfoOverlay.merge(cards(base), cards(overlay), "genesys").result().cards().get(0);
 
-        assertEquals("1.0", first.facts().get("price_cardmarket"));
+        assertEquals("1.0", first.facts().get("cardmarket_price"));
         assertEquals("(C)", first.facts().get("rarity_codes"));
-        assertFalse(first.facts().containsKey("genesys.price_cardmarket"));
+        assertFalse(first.facts().containsKey("genesys.cardmarket_price"));
         assertFalse(first.facts().containsKey("genesys.rarity_codes"));
     }
 

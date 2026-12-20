@@ -14,5 +14,9 @@ public enum JoinKind {
      * Through one of the card's print codes.
      */
     PRINT_CODE,
+    /**
+     * Through a Konami ID asked from the network ({@code cardinfo.php?konami_id=}), because no card reached it otherwise.
+     */
+    KONAMI_REQUEST,
     NONE
 }

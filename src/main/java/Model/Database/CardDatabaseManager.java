@@ -1,6 +1,7 @@
 package Model.Database;
 
 import Model.Database.Source.*;
+import Model.Database.Store.CardStore;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -168,12 +169,46 @@ public class CardDatabaseManager {
      */
     static Maps buildMaps(Map<String, List<Integer>> englishNames, CardInfoResult cardInfo, KonamiIdResolver resolver,
                           PrintCodeLookup printCodes) {
-        BuildResult built = CardIndexBuilder.build(cardInfo, englishNames, printCodes);
-        Map<String, BuiltCard> builtByPasscode = new HashMap<>();
-        for (BuiltCard builtCard : built.cards()) {
-            builtByPasscode.put(builtCard.passcode(), builtCard);
-        }
+        return mapsFromBuild(cardInfo, CardIndexBuilder.build(cardInfo, englishNames, printCodes), resolver);
+    }
 
+    /**
+     * The maps of a join that is already run, after the unreached Konami IDs are sent to {@code resolver} (see
+     * {@link #buildMaps(Map, CardInfoResult, KonamiIdResolver, PrintCodeLookup)}).
+     */
+    static Maps mapsFromBuild(CardInfoResult cardInfo, BuildResult built, KonamiIdResolver resolver) {
+        Maps joined = mapsFromJoin(cardInfo.cards(), konamiIdsByPasscode(built), built.report());
+        int cardsWithKonamiId = 0;
+        for (SourceCard card : cardInfo.cards()) {
+            if (card.konamiId() != null) {
+                cardsWithKonamiId++;
+            }
+        }
+        Map<Integer, Integer> konamiIdToPassCode = joined.konamiIdToPassCode();
+
+        logReport(built.report());
+        if (cardsWithKonamiId * 2 < cardInfo.cards().size()) {
+            logger.warn("The card file carries misc_info.konami_id for {} of {} cards: no Konami ID is requested from the network "
+                    + "until it is downloaded again with misc=yes.", cardsWithKonamiId, cardInfo.cards().size());
+        } else {
+            for (Integer konamiId : built.report().unreachedKonamiIds()) {
+                logger.debug("Trying to complete Konami ID: {}", konamiId);
+                resolver.resolve(konamiId, konamiIdToPassCode);
+            }
+        }
+        return new Maps(joined.passCodeToKonamiId(), konamiIdToPassCode, joined.passCodeToOtherPassCodes(),
+                joined.konamiIdToOtherKonamiIds(), joined.konamiIdToArchetype(), joined.cardPasscodesList(), built.report());
+    }
+
+    /**
+     * The maps of the cards that have Konami IDs, from the cards of the card file and the Konami IDs of each card (in claim
+     * order). It is the part of {@link #buildMaps} that does not need the name index, so that the maps can also be built
+     * from the stored index.
+     *
+     * @param konamiIdsByPasscode the Konami IDs of each card, by main pass code (a card without any is absent or empty)
+     * @param report              the join report, or {@code null} when the join was not run (the maps come from the store)
+     */
+    static Maps mapsFromJoin(List<SourceCard> cards, Map<String, List<Integer>> konamiIdsByPasscode, BuildReport report) {
         Map<Integer, Integer> passCodeToKonamiId = new HashMap<>();
         Map<Integer, Integer> konamiIdToPassCode = new HashMap<>();
         Map<Integer, List<Integer>> passCodeToOtherPassCodes = new HashMap<>();
@@ -181,23 +216,18 @@ public class CardDatabaseManager {
         Map<Integer, String> konamiIdToArchetype = new HashMap<>();
         List<Integer> cardPasscodesList = new ArrayList<>();
         Set<String> mapped = new HashSet<>();
-        int cardsWithKonamiId = 0;
 
-        for (SourceCard card : cardInfo.cards()) {
+        for (SourceCard card : cards) {
             Integer passCode = toInteger(card.passcode());
             if (passCode == null) {
                 logger.warn("Card {} skipped: its pass code is not a number", card.passcode());
                 continue;
             }
             cardPasscodesList.add(passCode);
-            if (card.konamiId() != null) {
-                cardsWithKonamiId++;
-            }
-            BuiltCard builtCard = builtByPasscode.get(card.passcode());
-            if (builtCard == null || builtCard.konamiIds().isEmpty() || !mapped.add(card.passcode())) {
+            List<Integer> allKonamiIds = konamiIdsByPasscode.get(card.passcode());
+            if (allKonamiIds == null || allKonamiIds.isEmpty() || !mapped.add(card.passcode())) {
                 continue;
             }
-            List<Integer> allKonamiIds = builtCard.konamiIds();
             List<Integer> cardImageIds = new ArrayList<>();
             for (String imageId : card.imageIds()) {
                 Integer imageNumber = toInteger(imageId);
@@ -217,19 +247,16 @@ public class CardDatabaseManager {
                 passCodeToOtherPassCodes.put(cardImageId, cardImageIds);
             }
         }
-
-        logReport(built.report());
-        if (cardsWithKonamiId * 2 < cardInfo.cards().size()) {
-            logger.warn("The card file carries misc_info.konami_id for {} of {} cards: no Konami ID is requested from the network "
-                    + "until it is downloaded again with misc=yes.", cardsWithKonamiId, cardInfo.cards().size());
-        } else {
-            for (Integer konamiId : built.report().unreachedKonamiIds()) {
-                logger.debug("Trying to complete Konami ID: {}", konamiId);
-                resolver.resolve(konamiId, konamiIdToPassCode);
-            }
-        }
         return new Maps(passCodeToKonamiId, konamiIdToPassCode, passCodeToOtherPassCodes,
-                konamiIdToOtherKonamiIds, konamiIdToArchetype, cardPasscodesList, built.report());
+                konamiIdToOtherKonamiIds, konamiIdToArchetype, cardPasscodesList, report);
+    }
+
+    static Map<String, List<Integer>> konamiIdsByPasscode(BuildResult built) {
+        Map<String, List<Integer>> result = new HashMap<>();
+        for (BuiltCard builtCard : built.cards()) {
+            result.put(builtCard.passcode(), builtCard.konamiIds());
+        }
+        return result;
     }
 
     private static Integer toInteger(String text) {
@@ -267,7 +294,7 @@ public class CardDatabaseManager {
     /**
      * The Konami ID of a print code according to the print code table, which is read on the first call.
      */
-    private static Integer konamiIdOfPrintCode(String printCode) {
+    static Integer konamiIdOfPrintCode(String printCode) {
         try {
             String konamiId = PrintCodeToKonamiId.getPrintCodeToKonamiId().get(printCode);
             return konamiId == null ? null : toInteger(konamiId);
@@ -278,18 +305,13 @@ public class CardDatabaseManager {
     }
 
     /**
-     * Completes the mapping of a given Konami ID to its corresponding passcode.
+     * Completes the mapping of a given Konami ID to its corresponding passcode, for a Konami ID that no card reaches.
      *
-     * Before attempting any network access, the ID is checked against
-     * {@link NotFoundCache}.  If it was previously returned a 4xx response and
-     * the retry window has not expired, the method returns immediately without
-     * making a request.
-     *
-     * When the server returns a 4xx response (card genuinely absent from the
-     * database), the ID is recorded in {@link NotFoundCache} so that it is not
-     * retried until the configured retry window ({@link NotFoundCache#RETRY_DAYS}
-     * days) has elapsed.  Transient network errors are still logged normally and
-     * are retried on the next startup.
+     * <p>The answer of an earlier request is read from the card store ({@code konami_answer}); otherwise, before any
+     * network access, the ID is checked against {@link NotFoundCache}. A request that gets an empty answer or a 4xx
+     * response is recorded there and is not repeated while the ygoprodeck {@code database_version} stays the same; a
+     * transient network error is not recorded, so the next start asks again. A card that is answered is kept in the
+     * store.</p>
      *
      * @param konamiId the Konami ID that needs its passcode mapping completed
      */
@@ -301,9 +323,14 @@ public class CardDatabaseManager {
      * Same as {@link #completeKonamiIdToPassCode(Integer)}, writing the answer into {@code target} (the map being
      * built, which is not yet the published one).
      */
-    private static void completeKonamiIdToPassCode(Integer konamiId, Map<Integer, Integer> target) {
-        // Skip IDs that are known to be absent from the database until their
-        // retry window expires.
+    static void completeKonamiIdToPassCode(Integer konamiId, Map<Integer, Integer> target) {
+        CardStore store = CardStores.shared();
+        String storedPasscode = store.konamiAnswers().get(konamiId);
+        if (storedPasscode != null) {
+            target.put(konamiId, Integer.valueOf(storedPasscode));
+            return;
+        }
+        // Skip IDs that are known to be absent from the database for the current database version.
         if (NotFoundCache.isKnownNotFound(konamiId)) {
             return;
         }
@@ -318,10 +345,13 @@ public class CardDatabaseManager {
                     JSONObject cardData = dataArray.getJSONObject(0);
                     int passcode = cardData.getInt("id");
                     target.put(konamiId, passcode);
+                    store.putKonamiAnswer(konamiId, String.valueOf(passcode));
+                    deleteAnswerFile(fileName);
                 } else {
                     logger.warn("No card data found for Konami ID {}", konamiId);
                     // Empty data array = the server knows of no such card.
                     NotFoundCache.markAsNotFound(konamiId);
+                    deleteAnswerFile(fileName);
                 }
             } else {
                 logger.warn("Failed to load JSON for Konami ID {}", konamiId);
@@ -329,10 +359,9 @@ public class CardDatabaseManager {
         } catch (RuntimeException e) {
             // RuntimeException wraps a FileNotFoundException thrown by fetchFile
             // when the server returns 4xx — the card does not exist remotely.
-            Throwable cause = (e instanceof RuntimeException && e.getCause() != null)
-                    ? e.getCause() : e;
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
             if (cause instanceof java.io.FileNotFoundException) {
-                logger.warn("Konami ID {} not found in remote database (HTTP 4xx) — caching.");
+                logger.warn("Konami ID {} not found in remote database (HTTP 4xx) — caching.", konamiId);
                 NotFoundCache.markAsNotFound(konamiId);
             } else {
                 // Genuine RuntimeException unrelated to 4xx — log but don't cache.
@@ -342,6 +371,21 @@ public class CardDatabaseManager {
             // Transient error (network down, timeout, etc.) — do NOT cache,
             // so the next startup retries automatically.
             logger.error("Error loading file for Konami ID {}: {}", konamiId, e.getMessage());
+        }
+    }
+
+    /**
+     * Removes the small answer file of a Konami ID once its answer is in the card store: the store is what is read.
+     */
+    private static void deleteAnswerFile(String fileName) {
+        String[] addresses = DataBaseUpdate.getAddresses(fileName);
+        if (addresses.length == 0) {
+            return;
+        }
+        try {
+            java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(addresses[0]));
+        } catch (java.io.IOException exception) {
+            logger.debug("Could not delete the answer file {}: {}", addresses[0], exception.getMessage());
         }
     }
 

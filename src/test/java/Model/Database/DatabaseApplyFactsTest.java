@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code desktop_database_changes.md} B8 and B9 ({@code [S4-93]}, {@code [S4-99]}): a {@link Card} is filled from the facts
  * the card file reader keeps, with the same values the card list had when it was built from the JSON tree: monster
  * numbers (0 when absent or not a number), link markers and type line split from their joined form, the Cardmarket price
- * from {@code price_cardmarket}, the rarities from the rarity codes, the artwork number from the image position.
+ * from {@code cardmarket_price}, the rarities from the rarity codes, the artwork number from the image position.
  *
  * <p>Partitions. Card kind: monster, link monster, spell. Facts: all present; numbers missing; a question mark as attack;
  * no type; no type line (the race is used); no price.</p>

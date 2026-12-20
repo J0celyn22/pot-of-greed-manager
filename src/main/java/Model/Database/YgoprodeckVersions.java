@@ -1,16 +1,11 @@
 package Model.Database;
 
-import java.nio.file.Paths;
-
-import static Model.FilePaths.databaseDir;
-
 /**
- * The ygoprodeck version pairs kept on disk ({@code <databaseDir>/ygoprodeck/versions.json}).
+ * The ygoprodeck version pairs, kept in the card store.
  */
 public final class YgoprodeckVersions {
 
-    private static final YgoprodeckVersionStore STORE = new YgoprodeckVersionStore(
-            databaseDir.resolve(Paths.get("ygoprodeck", "versions.json")));
+    private static final YgoprodeckVersionStore STORE = new YgoprodeckVersionStore(CardStores::shared);
 
     private YgoprodeckVersions() {
     }

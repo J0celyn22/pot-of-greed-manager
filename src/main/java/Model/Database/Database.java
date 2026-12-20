@@ -33,7 +33,6 @@ import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 public class Database {
     private static final Logger logger = LoggerFactory.getLogger(Database.class);
     private static final String CARD_FILE_NAME = StreamedCardFiles.CARD_FILE;
-    private static final Map<String, JSONObject> jsonContentMap = new HashMap<>();
     private static final List<String> setsList = new ArrayList<>();
     private static final List<Runnable> refreshListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static volatile Map<Integer, Card> allCardsList = new HashMap<>();
@@ -190,10 +189,7 @@ public class Database {
                         fetchHeldCardFile();
                     }
                 } else if (modifiedElement.endsWith(".json")) {
-                    JSONObject jsonContent = openJson(modifiedElement);
-                    if (jsonContent != null) {
-                        jsonContentMap.put(modifiedElement, jsonContent);
-                    }
+                    fetchHeldFile(modifiedElement);
                 } else if (modifiedElement.endsWith(".txt")) {
                     List<String> setsContent = openSets(modifiedElement);
                     if (setsContent != null) {
@@ -233,30 +229,38 @@ public class Database {
      * </p>
      */
     private static void createAllCardsList() {
-        CardInfoResult cardInfo = readHeldCardInfo();
-        if (cardInfo == null) {
-            logger.warn("Error during the creation of allCardsList: the card file is not available");
-            return;
-        }
         try {
-            if (!CardDatabaseManager.mapsAreBuilt()) {
-                CardDatabaseManager.createDatabaseMaps(cardInfo);
+            CardIndexSync.Prepared prepared = CardIndexSync.prepare(CardStores.shared(), Database::readHeldCardInfo);
+            if (prepared == null) {
+                logger.warn("Error during the creation of allCardsList: the card file is not available");
+                return;
             }
-            allCardsList = buildAllCardsList(cardInfo, getPassCodeToKonamiId());
+            KonamiIdToNames.publish(prepared.index());
+            if (!CardDatabaseManager.mapsAreBuilt()) {
+                CardDatabaseManager.publish(prepared.maps());
+            }
+            allCardsList = buildAllCardsList(new CardInfoResult(prepared.cards(), List.of()), getPassCodeToKonamiId());
         } catch (Exception e) {
             logger.warn("Error during the creation of allCardsList: {}", e.getMessage());
         }
     }
 
     /**
-     * Downloads the card file when it is absent or stale, as {@link #openJson} does for the other files.
+     * Downloads the card file when it is absent or stale.
      */
     private static void fetchHeldCardFile() {
+        fetchHeldFile(CARD_FILE_NAME);
+    }
+
+    /**
+     * Downloads a file when it is absent or stale and does not read it: a failed download keeps the local copy.
+     */
+    private static void fetchHeldFile(String fileName) {
         try {
-            FileFetcher.fetchFile(CARD_FILE_NAME);
+            FileFetcher.fetchFile(fileName);
         } catch (RuntimeException e) {
             logger.warn("Could not fetch '{}': {} -- continuing with whatever local copy (if any) is available.",
-                    CARD_FILE_NAME, e.getMessage());
+                    fileName, e.getMessage());
         }
     }
 
@@ -367,8 +371,8 @@ public class Database {
         if (type.contains("Monster")) {
             setMonsterFacts(card, facts);
         }
-        if (facts.containsKey("price_cardmarket")) {
-            card.setPrice(facts.get("price_cardmarket"));
+        if (facts.containsKey("cardmarket_price")) {
+            card.setPrice(facts.get("cardmarket_price"));
         }
         if (facts.containsKey("typeline")) {
             card.setCardProperties(splitFact(facts.get("typeline")));
@@ -495,25 +499,21 @@ public class Database {
      * Retrieves the list of all cards in the database.
      *
      * <p>If the list is empty, it will be created first. After creation the
-     * {@code jsonContentMap} is cleared because it is no longer needed: all
-     * data has been extracted into the typed maps held by
-     * {@link CardDatabaseManager} and {@link KonamiIdToNames}. Clearing it
-     * frees several hundred MB of heap that would otherwise be retained for
-     * the lifetime of the JVM.</p>
+     * the names are read from the card store ({@link KonamiIdToNames}) and the
+     * maps are held by {@link CardDatabaseManager}.</p>
      *
      * @return the map of all cards in the database, keyed by passCode
      */
     public static Map<Integer, Card> getAllCardsList() {
         if (allCardsList.isEmpty()) {
             createAllCardsList();
-            jsonContentMap.clear();
         }
         return allCardsList;
     }
 
     /**
      * Registers an action to run, on the thread that publishes it, each time a new card file has been put in use
-     * by {@link #prepareRefresh(JSONObject)}.
+     * by {@link #prepareRefresh(CardInfoResult)}.
      */
     public static void addRefreshListener(Runnable listener) {
         refreshListeners.add(listener);
@@ -529,11 +529,12 @@ public class Database {
      * @throws Exception if the state cannot be built or the file is refused
      */
     public static Runnable prepareRefresh(CardInfoResult cardInfo) throws Exception {
-        JSONObject enJson = openJson("en.json");
-        if (enJson == null) {
-            throw new IllegalStateException("The English name index is not available");
+        CardIndexSync.Prepared prepared = CardIndexSync.prepare(CardStores.shared(), () -> cardInfo);
+        if (prepared == null) {
+            throw new IllegalStateException("The card index could not be built");
         }
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(CardDatabaseManager.englishNamesOf(enJson), cardInfo);
+        CardDatabaseManager.Maps maps = prepared.maps();
+        KonamiIdToNames.publish(prepared.index());
         Map<Integer, Card> cards = buildAllCardsList(cardInfo, maps.passCodeToKonamiId());
         int current = allCardsList.size();
         if (cards.isEmpty() || (current > 0 && cards.size() < current / 2)) {
@@ -559,9 +560,5 @@ public class Database {
             createAllPrintedCardsList();
         }
         return allPrintedCardsList;
-    }
-
-    public static Map<String, JSONObject> getJsonContentMap() {
-        return jsonContentMap;
     }
 }

@@ -15,7 +15,7 @@ import java.util.*;
  * adds). Counters that change every day ({@code views}, {@code viewsweek}, {@code upvotes}, {@code downvotes}) are
  * dropped. The keys are kept as ygoprodeck writes them, so a new field needs no code change. Two facts have a key of
  * their own ({@code [S4-99]}, names {@code [CONFIRM]}): {@code rarity_codes} (the distinct
- * {@code card_sets[].set_rarity_code}, joined by {@code |}) and {@code price_cardmarket}
+ * {@code card_sets[].set_rarity_code}, joined by {@code |}) and {@code cardmarket_price}
  * ({@code card_prices[0].cardmarket_price}, {@code 0.0} when the price list has no such value). With
  * {@code keepFacts = false} no fact is kept except the Konami ID.</p>
  */
@@ -289,7 +289,7 @@ public final class CardInfoReader {
                     }
                 }
                 source.endObject();
-                into.put("price_cardmarket", price);
+                into.put("cardmarket_price", price);
             } else {
                 source.skipValue();
             }

@@ -13,7 +13,7 @@ public final class CardInfoOverlay {
     /**
      * Facts that belong to the base file: an overlay is asked at another time and must not add a second price or rarity list.
      */
-    private static final java.util.Set<String> BASE_ONLY_FACTS = java.util.Set.of("price_cardmarket", "rarity_codes");
+    private static final Set<String> BASE_ONLY_FACTS = Set.of("cardmarket_price", "rarity_codes");
 
     private CardInfoOverlay() {
     }

@@ -22,7 +22,6 @@ import java.util.*;
 
 import static Model.Database.Database.getAllCardsList;
 import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
-import static Model.FilePaths.databaseDir;
 
 public class FileFetcher {
 
@@ -101,50 +100,49 @@ public class FileFetcher {
     // Persistence helpers
     // ------------------------------------------------------------------
 
-    private static Path getInvalidatedPathsFile() {
-        return databaseDir.resolve(Paths.get("ygoresources", "invalidated_paths.txt"));
-    }
-
     /**
-     * Loads the persisted stale-path set from disk into memory.
-     * Called once in the static initialiser. A missing file is silently ignored
-     * (it simply means there are no previously-known stale files).
+     * Loads the persisted stale-path set from the card store into memory. Called once in the static initialiser. No
+     * entry simply means there are no previously-known stale files.
      */
     private static void loadInvalidatedPaths() {
-        Path file = getInvalidatedPathsFile();
-        if (!Files.exists(file)) return;
         try {
-            Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .forEach(invalidatedPaths::add);
+            String text = CardStores.shared().meta(StateKeys.STALE_PATHS);
+            if (text == null) {
+                return;
+            }
+            for (String line : text.split("\\R")) {
+                if (!line.trim().isEmpty()) {
+                    invalidatedPaths.add(line.trim());
+                }
+            }
             if (!invalidatedPaths.isEmpty()) {
                 logger.debug("Restored {} stale file(s) from previous session.", invalidatedPaths.size());
             }
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             logger.warn("Could not load invalidated paths: {}", e.getMessage());
         }
     }
 
     /**
-     * Writes the current stale-path set to disk so it survives restarts.
-     * An empty set clears the file, which is correct — there is nothing left to
-     * retry.
+     * Writes the current stale-path set to the card store so it survives restarts. An empty set clears the entry, which
+     * is correct: there is nothing left to retry.
      */
     private static void persistInvalidatedPaths() {
         persistStalePaths();
     }
 
     /**
-     * Writes the stale-path set to disk and tells whether it worked.
+     * Writes the stale-path set to the card store and tells whether it worked.
      */
     public static boolean persistStalePaths() {
-        Path file = getInvalidatedPathsFile();
         try {
-            Files.createDirectories(file.getParent());
-            Files.write(file, new ArrayList<>(invalidatedPaths), StandardCharsets.UTF_8);
+            String text;
+            synchronized (invalidatedPaths) {
+                text = String.join("\n", invalidatedPaths);
+            }
+            CardStores.shared().setMeta(StateKeys.STALE_PATHS, text);
             return true;
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             logger.warn("Could not persist invalidated paths: {}", e.getMessage());
             return false;
         }
@@ -262,6 +260,7 @@ public class FileFetcher {
             }
             writeFileAtomically(localFilePath, fileBytes);
             logger.debug("File fetched and saved locally: {}", localPath);
+            PrintCodeImporter.afterFileWritten(localFilePath);
             // Remove from stale set only after a confirmed successful write.
             removeInvalidatedPath(localPath);
         } catch (java.io.FileNotFoundException e) {

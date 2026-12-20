@@ -1,31 +1,30 @@
 package Model.Database;
 
-import org.json.JSONObject;
+import Model.Database.Store.CardStore;
+import Model.Database.Store.StoreException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Konami IDs the remote database answered "not found" for. An answer is valid while the ygoprodeck
- * {@code database_version} is the one it was recorded under: a new version allows one more try, a manifest naming the ID
- * clears it, and there is no timer. File form: {@code {"9248": "148.34"}}; an old entry (a timestamp) is not an answer.
+ * "Not found" answers for Konami IDs ({@code desktop_database_changes.md} A6, {@code card-database.md} section 3): an
+ * answer holds while the ygoprodeck {@code database_version} is the one it was recorded under; a new version allows one
+ * more try; a manifest naming the Konami ID clears it; no timer. The answers live in the {@code fetch_log} table of the
+ * card store (key = the Konami ID as text, epoch = the {@code database_version}).
  */
 final class NotFoundAnswers {
 
     private static final Logger logger = LoggerFactory.getLogger(NotFoundAnswers.class);
 
-    private final Path file;
+    private final Supplier<CardStore> stores;
     private final Supplier<String> currentVersion;
-    private JSONObject content;
 
-    NotFoundAnswers(Path file, Supplier<String> currentVersion) {
-        this.file = file;
+    NotFoundAnswers(Supplier<CardStore> stores, Supplier<String> currentVersion) {
+        this.stores = stores;
         this.currentVersion = currentVersion;
     }
 
@@ -34,8 +33,7 @@ final class NotFoundAnswers {
         if (version == null) {
             return false;
         }
-        Object recorded = load().opt(String.valueOf(konamiId));
-        return version.equals(recorded);
+        return version.equals(stores.get().loadNegatives().get(String.valueOf(konamiId)));
     }
 
     synchronized void markAsNotFound(int konamiId) {
@@ -43,48 +41,35 @@ final class NotFoundAnswers {
         if (version == null) {
             return;
         }
-        load().put(String.valueOf(konamiId), version);
-        save();
+        update(negatives -> negatives.put(String.valueOf(konamiId), version));
     }
 
     synchronized void clear(Set<Integer> konamiIds) {
-        boolean changed = false;
-        for (Integer konamiId : konamiIds) {
-            changed |= load().remove(String.valueOf(konamiId)) != null;
-        }
-        if (changed) {
-            save();
-        }
+        update(negatives -> {
+            for (Integer konamiId : konamiIds) {
+                negatives.remove(String.valueOf(konamiId));
+            }
+        });
     }
 
     synchronized void clearAll() {
-        content = new JSONObject();
-        save();
+        update(Map::clear);
     }
 
     synchronized int size() {
-        return load().length();
+        return stores.get().loadNegatives().size();
     }
 
-    private JSONObject load() {
-        if (content == null) {
-            content = new JSONObject();
-            if (Files.exists(file)) {
-                try {
-                    content = new JSONObject(Files.readString(file, StandardCharsets.UTF_8));
-                } catch (Exception exception) {
-                    logger.warn("Could not read the not-found answers: {}", exception.getMessage());
-                }
-            }
-        }
-        return content;
-    }
-
-    private void save() {
+    private void update(java.util.function.Consumer<Map<String, String>> change) {
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, content.toString(2), StandardCharsets.UTF_8);
-        } catch (IOException exception) {
+            CardStore store = stores.get();
+            store.inTransaction(() -> {
+                Map<String, String> negatives = new HashMap<>(store.loadNegatives());
+                change.accept(negatives);
+                store.saveNegatives(negatives);
+                return null;
+            });
+        } catch (StoreException exception) {
             logger.warn("Could not save the not-found answers: {}", exception.getMessage());
         }
     }
