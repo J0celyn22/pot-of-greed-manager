@@ -3,7 +3,8 @@
 Nov 26, 2026 · @Jocelyn · dernière mise à jour : 19/12/2026 (conversation « Mobile » : fichier détaillé lu, retouches
 d'interface, vitesse du scan,
 décisions `[S4-102]` à `[S4-106]` ; conversation « Desktop » : décisions `[S4-96]` à `[S4-101]` ; base de cartes Desktop
-en cours)
+en cours ; conversation « Spécification » : ancienne spec et ancien plan de développement comparés à la spec actuelle,
+décisions `[S4-107]` à `[S4-119]`)
 
 ## Objectif et échéance
 
@@ -238,7 +239,31 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
   la main** : Load relit toujours le dossier (après Browse vers un autre dossier aussi), popup de confirmation s'il y a
   des modifications non enregistrées, sélection vidée, OuicheList régénérée si elle existe ; 9 tests
   (`DecksAndCollectionsReloadTest`) ; reste : le Load de My Collection est toujours à usage unique, et l'échec d'un
-  Load n'affiche toujours aucun message.
+  Load n'affiche toujours aucun message. Cibles décidées le 19/12 : `[S4-111]` (Load remplace la Collection
+  chargée, Nouvelle collection, Enregistrer sous) et `[S4-112]` (messages d'erreur).
+- [ ] **Chargement paresseux des images (`[S4-108]`, décidé le 19/12)** : les images se chargent quand leur cellule est
+  visible ou proche, et se déchargent quand elle est trop loin, sans jamais figer l'interface. Volet de droite : rien
+  aujourd'hui. Volet principal : `CardCellViewportRegistry` existe mais « ne marche pas parfaitement » ; les lignes et
+  les grilles sont encore construites d'avance, même pour les groupes repliés ; chaque défaut restant demande d'abord
+  un cas de reproduction. Grand changement : spécification déjà écrite (`shared-layout.md`), à découper en étapes.
+- [ ] **Fichiers de Collection (`[S4-111]`, décidé le 19/12)** : n'importe quel nom de fichier ; Load remplace la
+  Collection chargée ; Nouvelle collection et Enregistrer sous ; peut-être un seul bouton pour le chemin et Load (non
+  décidé) ; plusieurs Collections chargées à la fois : plus tard, pas encore conçu. Décidé aussi : avant de
+  perdre des modifications non enregistrées (Load, Nouvelle collection), demander Annuler / Enregistrer d'abord /
+  Continuer sans enregistrer, avec Annuler présélectionné (`[S4-118]`) ; Enregistrer sous demande confirmation si le
+  fichier existe, Enregistrer ne demande rien quand il écrase le fichier en cours (`[S4-119]`, à préciser). Reste à
+  trancher : la sauvegarde (backup).
+- [ ] **Messages d'erreur (`[S4-112]`, décidé le 19/12)** : un message quand une opération importante échoue
+  (chargement,
+  enregistrement, export, génération) ; liste des opérations, textes et contenu à fixer onglet par onglet.
+- [ ] **Langue de l'appli et langue de la carte (`[S4-115]`, décidé le 19/12)** : les noms de cartes affichés suivent
+  la langue de l'appli (à réaliser, avec le mécanisme de langues `[S4-12]`), repli : langue de l'interface puis anglais
+  (`[S4-116]`) ; plusieurs noms visibles à la fois à certains endroits : règle à écrire endroit par endroit (le mobile a
+  déjà la sienne dans `mobile-display.md`) ; la langue propre de la carte (celle de son PrintCode, lue pour l'instant
+  dans les lettres de langue du PrintCode, ce qui ne marche pas pour tous, `[S4-117]`) est une notion distincte,
+  décrite dans `overview.md` ; questions ouvertes listées là.
+- [ ] **Renommage « volet du milieu » en « volet principal » (`[S4-107]`, décidé le 19/12)** : fait dans les specs ;
+  reste à vérifier les libellés de l'interface et les commentaires du code.
 - [ ] **Mise à jour de la base de cartes Desktop (`[S4-93]`, décidée le 16/12)** : portage en Java de la logique écrite
   et testée pour le mobile (Kotlin pur), magasin SQLite, correctifs de la mise à jour. Spec :
   `docs/spec/card-database.md` ; liste détaillée et ordre : `docs/desktop_database_changes.md` (A1 à A7, B1 à B9, C,
@@ -611,6 +636,10 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
    (identifiants uniques contre le double import).
 6. Release 1.0.
 
+**Ne sera pas fait (décisions du 19/12/2026)** : déplacement automatique de toutes les cartes à leur place suggérée et
+annulation générale (`[S4-113]` : les éléments correspondent à des cartes physiques, l'appli doit les suivre, pas
+l'inverse) ; propriété « Is sleeved » (`[S4-114]`).
+
 **Mobile**
 
 1. **My Collection, Decks et Collections** à partir du fichier détaillé `OuicheListDetailed.txt` (format 3, `[S4-80]`,
@@ -718,3 +747,4 @@ Ordre indicatif, à détailler dans une prochaine version de cette feuille de ro
 | 17/12/2026 | Conversation « Mobile » : lecture du fichier détaillé `OuicheListDetailed.txt` (format 3) écrite en Kotlin pur avec 31 vérifications JVM ; origines « Collection > Deck » et exemplaires possédés dans la feuille ; un sélecteur pour un ou deux fichiers, avertissement si les deux ne viennent pas de la même sauvegarde ; `mobile-display.md` (brouillon 8) aligné sur la grammaire de `ouichelist.md` ; constat : le fichier détaillé ne porte pas l'édition exigée. Spec du repli de reconnaissance `mobile-recognition-fallback.md`. Décisions du propriétaire (`[S4-102]`, `[S4-103]`) : (102) V1 lit aussi le fichier détaillé, comme ajout facultatif, quantités du fichier compact, origines = tous les Decks et Collections qui veulent la carte ; (103) repli de reconnaissance hors V1, OCR le plus performant après mesure (licence non retenue comme critère), PrintCode construit en premier, déclenchement automatique après 3 s, ni « tout télécharger » ni service au premier plan en V1.                                                                                                                                              |
 | 19/12/2026 | Conversation « Mobile » : essai du fichier détaillé concluant (origines bien affichées) ; retouches d'interface : plus de bouton Live/Scan ni Single/Binder (`[S4-104]`), plusieurs cartes classées par passe avec un budget de 300 ms (`[S4-105]`), reprises des cartes non identifiées sur la position de la dernière détection avec 5 essais conservés (`[S4-106]`), boucle de conversions d'image inutiles corrigée ; `tools/engine_test` 58 vérifications ; numéros `[S4-102]` à `[S4-106]` pris après ceux de la conversation Desktop (`[S4-96]` à `[S4-101]`). Reste : demandes au Desktop (édition dans le fichier détaillé, `#saved`), vérification de l'édition avec un fichier compact récent, retouches du propriétaire.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 19/12/2026 | Conversation « Desktop » : base de cartes, livraisons 1 à 3 faites et vérifiées à la main (champ édition, export mobile retiré, mise à jour hors du thread JavaFX avec progression, un seul manifeste, version par `checkDBVer.php`, limiteur de requêtes, `#card data`). Reste B4 à B9, C (SQLite), D3, D5 et les tâches F2 ; décisions `[S4-96]` à `[S4-101]` (`[S4-96]`, `[S4-99]` encore `[CONFIRM]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 19/12/2026 | Conversation « Spécification » : l'ancienne spécification et l'ancien plan de développement (octobre 2023) comparés à `docs/spec/` ; tout le reste y était déjà couvert ou dépassé. Décisions : volet principal (`[S4-107]`), chargement paresseux des images (`[S4-108]`), image nette selon le zoom, déjà voulue (`[S4-109]`), vue de droite non mémorisée (`[S4-110]`), fichiers de Collection (`[S4-111]`), messages d'erreur (`[S4-112]`), pas de déplacement en bloc ni d'annulation générale (`[S4-113]`), pas de « Is sleeved » (`[S4-114]`), langue de l'appli et langue de la carte (`[S4-115]`). Specs patchées : `overview.md`, `shared-layout.md`, `my-collection.md` et renommage dans 4 autres ; suite : repli des noms (`[S4-116]`), langue de la carte lue dans le PrintCode (`[S4-117]`), demande avant de perdre des modifications (`[S4-118]`), confirmation d'écrasement (`[S4-119]`) ; rien n'a été exécuté (pas de code touché).                                                                                                                                                                                                   |

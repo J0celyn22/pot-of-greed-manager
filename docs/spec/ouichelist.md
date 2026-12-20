@@ -2,7 +2,7 @@
 
 **Status: DRAFT.** Inventory of the tab (header, computation, display, persistence,
 sync, interactions), extracted from code. Everything is `[CONFIRM]` (deduced from
-code) unless marked confirmed by you. The navigation menu, middle tree, right pane,
+code) unless marked confirmed by you. The navigation menu, main pane tree, right pane,
 card cell, shortcuts and filter are shared and live in `shared-layout.md`.
 
 ## Role

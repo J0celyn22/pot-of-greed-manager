@@ -58,9 +58,9 @@ object as `OwnedCardsCollection`** (or of the OuicheList / available-cards list 
 
 ### Display
 
-**Current code:** nothing is displayed in the middle pane: no result list, no confirmation. Feedback is only logged.
+**Current code:** nothing is displayed in the main pane: no result list, no confirmation. Feedback is only logged.
 **Confirmed target:** the result of "Generate list" (OuicheList cards the friend has) is shown as a list of cards in the
-middle pane. **Confirmed target:** two groupings are available: **by Deck/Collection of origin** (the structure of Decks
+main pane. **Confirmed target:** two groupings are available: **by Deck/Collection of origin** (the structure of Decks
 and Collections, **the default**) and **by Box of origin**. Hovering a card shows its position in the other grouping.
 **Confirmed:** "Box of origin" is the **friend's Box (and Category)** as written in the friend's file (the OuicheList's
 cards are not owned, so it cannot be one of your Boxes). Today the friend-file reader skips the `=== Box ===` and

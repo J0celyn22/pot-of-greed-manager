@@ -2,7 +2,7 @@
 
 **Status: DRAFT.** Inventory of the tab (header, files, model, archetypes, dirty
 state, OuicheList sync), extracted from code. Everything is `[CONFIRM]` (deduced
-from code) unless marked confirmed by you. The navigation menu, middle tree, right
+from code) unless marked confirmed by you. The navigation menu, main pane tree, right
 pane, card cell, shortcuts and filter are shared and live in `shared-layout.md`.
 This tab's per-card rules (Decks hold bare cards; Collections hold target
 condition/rarity) are recorded in `shared-layout.md`.
@@ -85,7 +85,7 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
 - **Order:** collections first, then standalone decks, each in file-listing order. Groups with several decks appear as
   "Group N".
 
-## What the middle tree shows for a Collection
+## What the main pane tree shows for a Collection
 
 In order: its own **Cards**, its **Decks**, its **Archetypes** (one group per archetype, named `[ARCHETYPE]` + name in
 the code), then **Cards not to add**. Item header buttons are in `shared-layout.md`.
@@ -244,7 +244,7 @@ Decided by you (12/12/2026):
 - Browse neither loads nor remembers; Save, Load and Export fail silently (log only).
 - Generate HTML skips Collections and linked decks (`ThemeCollectionToHtml` is unused). Target (confirmed by you):
   export **everything** (collections, linked decks and standalone decks).
-- Stub context-menu entries in the middle tree ("Add Deck", "Add archetype" on a Collection header, "Add" on the
+- Stub context-menu entries in the main pane tree ("Add Deck", "Add archetype" on a Collection header, "Add" on the
   "Archetypes" header) do nothing; the working versions are in the navigation menu.
 - The "Show condition / rarity" button looks on while the overlay is off.
 - A `//TODO` for an error window exists in `OuicheListGenerationService`.

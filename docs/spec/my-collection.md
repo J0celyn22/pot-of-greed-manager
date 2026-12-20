@@ -2,7 +2,7 @@
 
 **Status: DRAFT.** Header, file format, model, dirty state and the "Mark unsorted
 cards" rules, extracted from code. Everything is `[CONFIRM]` (deduced from code)
-unless marked confirmed by you. The navigation menu, middle tree, right pane,
+unless marked confirmed by you. The navigation menu, main pane tree, right pane,
 card cell, shortcuts and filter are shared with other tabs and live in
 `shared-layout.md`.
 
@@ -24,6 +24,25 @@ Categories (card groups) of physical copies, one entry per copy.
 | Mark unsorted cards     | Toggle, on at startup (confirmed); rules below.                                                                                                                                                                                                                                                  |
 | Show condition / rarity | Toggle. **Confirmed: on by default** (state + rarity overlay shown at launch; one flag shared with Decks and OuicheList). Code today: off, so the first click turns it on (code differs).                                                                                                        |
 
+- **Collection files, confirmed target (`[S4-111]`, confirmed by you, 19/12/2026).** A Collection file may have **any
+  name** (not only `MyCollection`). The user can **load** a file, **create a new** empty Collection, **save** and **save
+  under
+  another name** (Save as). **Load replaces the currently loaded Collection** with the selected one (no more one-shot
+  flag, so a file can be loaded again from disk). The path selection (Browse) and Load may be **merged into one button**
+  later (design choice, not decided). **Future direction (not designed, no spec yet):** several Collections loaded at
+  once, to run OuicheList or third-party list calculations. **Today:** Browse only sets the path and Load works once
+  (see
+  the table); there is no New and no Save as.
+  `[S4-118]` **Discarding changes (confirmed by you, 19/12/2026):** when an action would discard a Collection that has
+  unsaved changes (Load, New), the user is asked with three choices: **Cancel**, **Save first** (then continue), or
+  **Continue without saving**. **Cancel is the pre-selected (default) button**, to avoid mistakes. `[CONFIRM]` the
+  wording
+  of the buttons, and whether the close dialog ("Save", "Don't Save", "Cancel") and the Decks and Collections Load
+  confirmation (`[S4-89]`) are aligned on it.
+  `[S4-119]` **Overwriting (confirmed by you, 19/12/2026):** **Save as** asks for confirmation when the chosen file
+  already
+  exists. **Save** has to be specified; the stated direction is **no confirmation when the file overwritten is the one
+  being saved** (the file the Collection was loaded from or last saved to). `[CONFIRM]` a backup (not discussed).
 - **Where the path comes from:** `default_folders.txt` in the working directory (line 1: collection file, line 2: decks
   folder, line 3: third-party list). It is written only when the OuicheList is generated, never by Browse.
 - **Confirmed target (all file-based tabs):** a **default path is always set**: the one used in the previous session,
@@ -98,7 +117,8 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
 ## Known defects found (not investigated)
 
 - Per-box counts and price, and the HTML export, ignore sub-boxes (nesting on reload is fixed, `[S4-68]`).
-- Load does nothing once loaded; no reload; load/save/export failures are silent (log only).
+- Load does nothing once loaded; no reload; load/save/export failures are silent (log only). Targets: `[S4-111]` (Load
+  replaces, New, Save as) and `[S4-112]` (error messages, `shared-layout.md`).
 - Browse does not load and does not remember the chosen file.
 - Unparsable card lines are dropped on load without any message (they disappear at the next save).
 - `OwnedCardsCollectionToHtml` would fail on a Box with a null name.

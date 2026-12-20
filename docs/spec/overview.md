@@ -60,6 +60,47 @@ directory adds a language, with no code change. `[S4-12]` **Confirmed by you:** 
 **settings** screen (menu); the **default is English**. Today: no language mechanism in the code (no language files, no
 setting), strings are hard-coded.
 
+### App language and card language (`[S4-115]`)
+
+Two different things, not to be mixed:
+
+- **App language:** the language of the interface (setting above) and, **confirmed target (confirmed by you,
+  19/12/2026),
+  of the card names displayed**. Not implemented yet. Today the right pane and the cards show the English name only; the
+  detail pane lists the names as "EN:", "FR:", "JA:" rows and the Mosaic hover popup lists EN/FR/JA names (see
+  `shared-layout.md`). `[S4-116]` **Fallback (confirmed by you, 19/12/2026):** when the card has no name in the wanted
+  language, the name falls back to the **interface language**, then to **English** (when English is a different
+  language).
+  Several names can be visible at once in some places (detail pane, hover popup, lists): how many names, in which order
+  and in which size is to be specified **place by place**. Only the Mobile has such a rule today (`mobile-display.md`:
+  up to 2 languages chosen in the settings, the primary large and the secondary small and only if different, fallback
+  English); the Desktop specs have none. `[CONFIRM]` how the card's own language (next item) enters this chain.
+- **The card's own language** (confirmed by you as a separate notion, 19/12/2026): it exists **only for a card with a
+  print
+  code** and is the language of that printing, a property of the physical copy, independent of the app language. A card
+  without a print code has no own language. `[S4-117]` **Source (confirmed by you, 19/12/2026):** for now it is read
+  from
+  the language (country) letters of the print code (form `SET-LL001`, `LL` = the language letters). This **does not work
+  for every print code** (older or regional codes with one letter or none), so the rule for the others **has to be
+  specified**. Today it is parsed best-effort (`CardTextMatcher.parseLanguagesFromPrintCode`) and used only by the
+  camera
+  scanner, to offer the printings in the language it read.
+- **Undecided (question for the owner when the work reaches it):** whether and where the card's own language is shown,
+  filtered or kept in the files; whether a copy printed in French shows its French name whatever the app language;
+  whether the OuicheList can require a language.
+
+## Not planned (confirmed by you, 19/12/2026)
+
+- `[S4-113]` **No automatic bulk move of cards and no general undo.** The elements of My Collection correspond to
+  **physical
+  cards**: the application follows the cards, not the other way round. Moving everything at once in the application
+  would
+  leave you unable to follow and move the physical cards to the right place. The suggestions stay as they are: the "Mark
+  unsorted cards" marks, and moving one card at a time ("Move to...", drag and drop).
+- `[S4-114]` **No "Is sleeved" property** on cards (an idea you had for a long time and decided against). State
+  (condition) and
+  rarity are the properties kept for the physical copies.
+
 ## Architecture note
 
 MVC split across `Model`, `View`, `Controller`, `Utils`. Long-term goal:

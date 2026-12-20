@@ -19,11 +19,11 @@ The tab has no FilterPane-specific controls beyond the shared ones.
 
 - Flat list, one entry per archetype, in the order of `archetypes.json`. Rebuilt every time the tab is selected.
 - Empty state: "No archetypes."
-- Click: selects the archetype node in the middle tree and scrolls to it (exact name match). It does not expand the
+- Click: selects the archetype node in the main pane tree and scrolls to it (exact name match). It does not expand the
   node. **Confirmed: no expansion** (select and scroll only, as today).
 - No highlight of the current archetype.
 
-## Middle pane
+## Main pane
 
 - One collapsed node per archetype; header shows the archetype name. No Rename / Sort / Clear buttons.
 - Cards are always shown as a mosaic (no list mode).

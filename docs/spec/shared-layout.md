@@ -27,7 +27,8 @@ active tab).
       the 5 pages are kept) and is put back on close; see "Card scanner" below.
     - Pressing Enter inside the FilterPane triggers the quick-add (see shortcuts).
 2. Separator.
-3. **Content row**: the **middle pane** (tree view; grows to fill) | vertical
+3. **Content row**: the **main pane** (`[S4-107]` confirmed by you, 19/12/2026: formerly called the "middle pane"; the
+   name is the same in every spec file; tree view; grows to fill) | vertical
    separator | the **right pane** (fixed ~375px; its cards display is injected
    by `RealMainController.injectSharedRightPanel`).
 
@@ -41,7 +42,9 @@ Status: all `[CONFIRM]` unless stated. One shared FilterPane and one right pane 
 filter state therefore persists across tabs).
 
 - **Top bar:** `List`/`Mosaic` toggle, `Printed`/`Unique` toggle, then sort buttons `AZ`, `ATK↓`, `DEF↓`, `LVL↓`. Toggle
-  labels show the mode you would switch *to*. Defaults: **Mosaic, Unique, sorted ATK↓**.
+  labels show the mode you would switch *to*. Defaults: **Mosaic, Unique, sorted ATK↓**. `[S4-110]` **Confirmed by you (
+  19/12/2026):** the view mode,
+  Printed/Unique and the sort are **not remembered between launches**; the app starts on these defaults every time.
 - **Unique** lists each card once (keyed by pass code); **Printed** lists every printing (keyed by print code).
   Printed/Unique also changes what the FilterPane "PrintCode" box matches (print code in Printed, **pass code** in
   Unique).
@@ -62,16 +65,16 @@ filter state therefore persists across tabs).
 - **Selection:** click / Ctrl+click / Shift+click (range over the displayed order), selection border `#cdfc04`. Clicking
   empty space clears the selection. No double-click action.
 - **Drag:** from the right pane, drag = move-style add; dragging a selected card drags the whole right-pane selection
-  (see "Drag and drop" in the middle pane section).
+  (see "Drag and drop" in the main pane section).
 - **Hover (Mosaic only):** popup with "Print code", "Passcode", "Konami ID", then EN/FR/JA names; "(no data)" if none.
   No hover in List mode.
 - **Context menu:** My Collection and Decks and Collections only: "Add to..." (lazy destinations) and "Copy" (copies
   bare cards). No menu on the other tabs. In **Mosaic mode on My Collection, "Copy" is missing** (List mode has it).
   **Confirmed by you:** both display modes (List and Mosaic) offer the same items, "Copy" and "Add to..." included
   (Mosaic on My Collection lacks "Copy" today: code differs). `[S4-42]` **Confirmed by you:** "Add to..." is **also
-  offered on middle-pane cards of My Collection**; it adds **one copy of the card, without condition or rarity**, to a
+  offered on main-pane cards of My Collection**; it adds **one copy of the card, without condition or rarity**, to a
   Deck or Collection (not implemented today: the per-tab table shows "Add to..." only on Archetypes, code differs).
-- **Dropping a middle-pane card on a right-pane card removes it** from the collection/decks
+- **Dropping a main-pane card on a right-pane card removes it** from the collection/decks
   (RightPaneRemovalDropTarget). It is installed on the card cells only (not on empty space), on whatever tab the drag
   started from. OuicheList copies are mapped to the real Deck/Collection card and removed there. **Confirmed by you:**
   intended on **My Collection**, **Decks and Collections** and the **OuicheList** (on the OuicheList, the drop removes
@@ -80,8 +83,16 @@ filter state therefore persists across tabs).
   immutable. Dropping on empty space does nothing. `[S4-43]` **Confirmed by you:** the archetype exception shows a
   **rejected drop cursor** (no removal); on **Friend's and Shop's** the drop removal does **not exist** (those tabs stay
   read-only for it).
-- **Lazy loading: not implemented.** Every filter change copies, filters, sorts and rebuilds the whole list on the UI
-  thread, with no pagination, no cap and no debounce (a rebuild per keystroke). Only JavaFX's cell recycling limits how
+- **Lazy loading, confirmed target (`[S4-108]`, confirmed by you, 19/12/2026):** card images load **as their cell
+  becomes
+  visible or comes near the visible area**, and are **unloaded when the cell is no longer visible or is too far from
+  the visible area**. Loading and unloading **never freeze the interface**. It applies to the right pane (all existing
+  cards) in both List and Mosaic modes, and to the main pane (see "Lazy loading" in the main pane section). Not
+  discussed, so left to the implementation (`[CONFIRM]` if it matters): how far "near" is, the cache size, a debounce of
+  the filter, and whether Mosaic rows reflow when the pane is resized. **Today (right pane): not implemented.** Every
+  filter change copies, filters, sorts and rebuilds the whole list on the
+  UI thread, with no pagination, no cap and no debounce (a rebuild per keystroke). Only JavaFX's cell recycling limits
+  how
   many cells exist. Images are loaded on the UI thread (cache: LRU sized from the JVM heap). Mosaic rows are computed
   once per rebuild and **do not reflow on resize**.
 - Switching tab does not refresh the right list (shared filter, so it stays as it was).
@@ -158,36 +169,36 @@ name can send the card to the wrong one (see the kanban "A confirmer" card).
   today's card context menu (Add to..., Move to..., Copy, Cut, Paste, Edit Card, Remove, ...) become buttons there.
 - **Navigation-menu context menus are replaced by buttons in the interface** (the actions of today's navigation
   right-click menus).
-- This **frees the right-click** for one specific quick action, modeled on Master Duel: **from the middle pane,
+- This **frees the right-click** for one specific quick action, modeled on Master Duel: **from the main pane,
   right-click removes the clicked card; from the right pane, right-click adds the clicked card to the list currently
   being edited.**
 - This also settles the OuicheList and Archetypes gap: they have no card context menu today; the same buttons will serve
   them where an action applies (see `ouichelist.md`, point 5, and `archetypes.md`).
-- **"The list currently being edited" = the group (section) selected or last clicked in the middle-pane tree**
+- **"The list currently being edited" = the group (section) selected or last clicked in the main-pane tree**
   (confirmed by you).
 - **Tabs with the right-click quick move (confirmed by you): My Collection, Decks and Collections and the OuicheList**
   (on the OuicheList, removal acts on the real Deck/Collection); **not Archetypes** (read-only, see `archetypes.md`).
   `[CONFIRM]` whether the buttons act on the current selection, and the transition (context menus kept until the buttons
   exist).
 - **Candidate Kanban tickets** (to review in the Kanban conversation, nothing written to Trello): (1) card action
-  buttons in the detail area; (2) navigation-menu action buttons; (3) right-click quick move (middle pane removes, right
+  buttons in the detail area; (2) navigation-menu action buttons; (3) right-click quick move (main pane removes, right
   pane adds); (4) remove the context menus once (1) and (2) are in place.
 
 ## Keyboard shortcuts (confirmed via `KeyboardShortcutHandler`)
 
-| Shortcut                   | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-|----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Ctrl+S                     | Save the current tab's data (My Collection, Decks and Collections, OuicheList). Does nothing on Archetypes / Friend's / Shop's. Works even in a text field. **Confirmed target:** on Friend's, Ctrl+S saves the result, like the Save button (see `friends-and-shops.md`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Ctrl+Shift+S               | Save everything with unsaved changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Ctrl+Tab / Ctrl+Shift+Tab  | Next / previous tab, wrapping. Works even in a text field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Esc                        | Clear the card selection (not the clipboard).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Delete                     | Middle-pane selection only. Asks "Delete N cards?" **only above 10 cards**. My Collection and Decks and Collections remove the selected copies (by identity) and update the OuicheList. After deleting a single card, the selection jumps to another copy of the same card (matching card instance, then passcode, printcode, Konami ID; the **last** match in tree order wins). On the OuicheList tab nothing is removed but the selection is cleared. **Confirmed by you:** the jump to another copy of the same card is **intended on Decks and Collections and on the OuicheList**. On **My Collection it must not happen**: after a deletion **nothing is selected** (the jump costs time there). **Exception:** if the add marker (the insertion point for the next card to add) was on the deleted card because it was the **last card added**, the marker moves to the **previous card** (whether or not it is the same card), so the next added card takes the place of the one just deleted. Not implemented for My Collection today (code differs). `[CONFIRM]` "add marker" = the last-clicked/last-added card used as the quick-add and paste destination. |
-| Ctrl+C                     | Middle pane: copies the selected copies as snapshots (condition, rarity, tags, artwork choice kept). Right pane: copies bare cards. Same on all tabs; no archetype-group check (the context menu has one).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Ctrl+X                     | Middle-pane selection only: copy, then delete (same >10 confirmation; if cancelled the clipboard stays filled).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Ctrl+D                     | Middle-pane selection only: inserts one extra copy (metadata kept) right after each selected card; selection moves to the duplicates.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Ctrl+V                     | Runs whenever the clipboard is non-empty, on any tab. Destination, first match wins: (1) after the last selected middle-pane card (pasted as a contiguous run, metadata kept); (2) after the last middle-pane card clicked; (3) into the last-clicked navigation entry (no tab check). Nothing happens, silently, if none applies.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Numpad 1–9                 | My Collection and Decks and Collections only (key is consumed on every tab). Adds N copies of each selected right-pane card (or of the single displayed card if exactly one is shown). New copies have no condition/rarity. Destination, first match wins: (1) after the last selected / last clicked middle-pane card; (2) last-clicked navigation entry if its type matches the tab (Box or Category on My Collection; Deck or Collection on Decks and Collections); (3) after the last card of the active tree; (4) the last non-empty nav group found by breadth-first search. Silent if nothing found.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Enter (in the filter pane) | My Collection and Decks and Collections only: adds **one** copy of the card shown, only if exactly one card is displayed (ignores selection). Enter is swallowed in the filter pane on every tab. Same destination rules as Numpad.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Shortcut                   | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+|----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Ctrl+S                     | Save the current tab's data (My Collection, Decks and Collections, OuicheList). Does nothing on Archetypes / Friend's / Shop's. Works even in a text field. **Confirmed target:** on Friend's, Ctrl+S saves the result, like the Save button (see `friends-and-shops.md`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Ctrl+Shift+S               | Save everything with unsaved changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Ctrl+Tab / Ctrl+Shift+Tab  | Next / previous tab, wrapping. Works even in a text field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Esc                        | Clear the card selection (not the clipboard).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Delete                     | Main-pane selection only. Asks "Delete N cards?" **only above 10 cards**. My Collection and Decks and Collections remove the selected copies (by identity) and update the OuicheList. After deleting a single card, the selection jumps to another copy of the same card (matching card instance, then passcode, printcode, Konami ID; the **last** match in tree order wins). On the OuicheList tab nothing is removed but the selection is cleared. **Confirmed by you:** the jump to another copy of the same card is **intended on Decks and Collections and on the OuicheList**. On **My Collection it must not happen**: after a deletion **nothing is selected** (the jump costs time there). **Exception:** if the add marker (the insertion point for the next card to add) was on the deleted card because it was the **last card added**, the marker moves to the **previous card** (whether or not it is the same card), so the next added card takes the place of the one just deleted. Not implemented for My Collection today (code differs). `[CONFIRM]` "add marker" = the last-clicked/last-added card used as the quick-add and paste destination. |
+| Ctrl+C                     | Main pane: copies the selected copies as snapshots (condition, rarity, tags, artwork choice kept). Right pane: copies bare cards. Same on all tabs; no archetype-group check (the context menu has one).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Ctrl+X                     | Main-pane selection only: copy, then delete (same >10 confirmation; if cancelled the clipboard stays filled).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Ctrl+D                     | Main-pane selection only: inserts one extra copy (metadata kept) right after each selected card; selection moves to the duplicates.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Ctrl+V                     | Runs whenever the clipboard is non-empty, on any tab. Destination, first match wins: (1) after the last selected main-pane card (pasted as a contiguous run, metadata kept); (2) after the last main-pane card clicked; (3) into the last-clicked navigation entry (no tab check). Nothing happens, silently, if none applies.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Numpad 1–9                 | My Collection and Decks and Collections only (key is consumed on every tab). Adds N copies of each selected right-pane card (or of the single displayed card if exactly one is shown). New copies have no condition/rarity. Destination, first match wins: (1) after the last selected / last clicked main-pane card; (2) last-clicked navigation entry if its type matches the tab (Box or Category on My Collection; Deck or Collection on Decks and Collections); (3) after the last card of the active tree; (4) the last non-empty nav group found by breadth-first search. Silent if nothing found.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Enter (in the filter pane) | My Collection and Decks and Collections only: adds **one** copy of the card shown, only if exactly one card is displayed (ignores selection). Enter is swallowed in the filter pane on every tab. Same destination rules as Numpad.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Text fields: all shortcuts except Ctrl+S, Ctrl+Shift+S and Ctrl+Tab are ignored while a text field has focus (Enter in
 the filter pane is the exception: it has its own handler).
@@ -262,7 +273,7 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
       contains missing archetype cards." / "...cards with missing artwork variants."). Decks are never highlighted.
 - Entries with children show a triangle. My Collection and OuicheList stay expanded; Decks and Collections remembers
   expansion (default collapsed).
-- **Click:** selects/scrolls to the matching node in the middle pane tree and records it as the "last clicked navigation
+- **Click:** selects/scrolls to the matching node in the main pane tree and records it as the "last clicked navigation
   entry" (used by Ctrl+V and quick-add). No double-click action.
 - **Lookup is by display name, depth-first, first match** (`[S4-53]` a navigation click calls
   `NavigationHelper.navigateToTree`, a name path, first result; `NavigationHelper.findTreeItemByData` (object identity)
@@ -364,10 +375,10 @@ Status: all `[CONFIRM]` unless stated.
   and the Camera button. Defaults: every combo "(All)", every text box empty.
 - **Pages:** five independent filter pages, all disabled at start. Editing any field enables the current page. Within a
   page all non-empty criteria are ANDed; **a card must pass every enabled page (AND between pages)**. Each page has two
-  corner flags saying whether it applies to the **middle** pane and/or the **right** pane (defaults: page 1 right only,
-  page 2 middle only, page 3 both, pages 4–5 neither). Buttons: page enable toggle (keeps values), "Disable all" (keeps
+  corner flags saying whether it applies to the **main** pane and/or the **right** pane (defaults: page 1 right only,
+  page 2 main only, page 3 both, pages 4–5 neither). Buttons: page enable toggle (keeps values), "Disable all" (keeps
   values), "Active" resets the current page, "All" resets all five. **Confirmed by you:** the page semantics (AND
-  between pages, per-page middle/right flags) and the defaults are intended as they are. Known defect kept: the "Clear"
+  between pages, per-page main/right flags) and the defaults are intended as they are. Known defect kept: the "Clear"
   text beside the buttons does nothing.
 - **Text matching:** case-insensitive substring, **not accent-insensitive**. Name matches EN, FR or JA. Effect matches
   the card text. Archetype is an exact (case-insensitive) name. Tags: comma-separated tokens, a card passes if **any**
@@ -380,8 +391,8 @@ Status: all `[CONFIRM]` unless stated.
   but the matcher never reads them; Pack/State/Rarity lists contain only "(All)"). Confirmed by you: they are **planned
   and must be implemented** (not implemented today). `[S4-36]` **Values and scope (confirmed by you):** **Pack**
   values = the sets of the database; **State** = the condition scale; **Rarity** = every rarity of `CardRarity`.
-  **State** applies to the **middle pane only** (a database card in the right pane has no condition). **Rarity** also
-  applies to the **middle pane only for now**; it can reach the right pane once the database defines the rarities
+  **State** applies to the **main pane only** (a database card in the right pane has no condition). **Rarity** also
+  applies to the **main pane only for now**; it can reach the right pane once the database defines the rarities
   available in each edition (if the database is refined enough). **Pack** applies to **both panes**, since the print
   code tells which set a card comes from. **Genesys Points** = the card's Genesys cost, same syntax as the number fields
   (exact or `a-b`). Today: `Card` and `Database` hold no Genesys or year field (`[CONFIRM]` the data source for both).
@@ -390,21 +401,27 @@ Status: all `[CONFIRM]` unless stated.
   value, if available; one drop per field (no single drop zone); the existing value is **replaced**; a drop of **several
   cards is refused**. Not implemented today: `FilterPane` has no drop handler. `[CONFIRM]` field with no value on the
   card, list-valued fields (Archetype), drag sources, immediate filtering.
-- **Middle vs right:** every criterion applies to both panes (per page flags), except **Tags, which only applies to the
-  middle pane**. In the middle pane, filtering hides individual cards; group headers are probably still shown for empty
+- **Main vs right:** every criterion applies to both panes (per page flags), except **Tags, which only applies to the
+  main pane**. In the main pane, filtering hides individual cards; group headers are probably still shown for empty
   groups (not confirmed at runtime). "Hide owned cards" is applied independently of the FilterPane. The OuicheList
   compact view uses the same filter on both of its sections.
-- **Refresh quirks:** choosing "Link markers" or a PrintCode suggestion refreshes only the right pane (middle pane
+- **Refresh quirks:** choosing "Link markers" or a PrintCode suggestion refreshes only the right pane (main pane
   updates at the next change). Scale is not greyed out for non-Pendulum categories although the code comment says so.
 - Enter in the FilterPane is the quick-add described in the shortcuts table; it is swallowed on every tab.
 
 ## Card detail pane (left column, inventory from `CardDetailPane`)
 
 - Header button "▼ Card Detail" / "▶ Card Detail" collapses it (starts expanded, collapse state not remembered). Updates
-  on every selection change (middle or right), not on hover.
+  on every selection change (main or right), not on hover.
+- **Image resolution follows the zoom (`[S4-109]`, confirmed by you, 19/12/2026):** the image shown is decoded at a size
+  that adapts to the zoom level (main grid Ctrl+scroll, card detail pane), so a zoomed card is sharp and not a stretched
+  thumbnail. If a blurry zoom shows up again it is a regression, not the intended behavior. Verified in code
+  (19/12/2026):
+  `CardImageResolution` quantizes the decode width into tiers, and the detail pane loads a single card at the requested
+  height; not verified at runtime (needs your build).
 - **Nothing selected:** "No card selected".
 - **One card:** names ("EN:", "FR:", "JA:" rows, empty ones omitted), image (click = full-screen view, Esc/click outside
-  closes), RARITY and COND. (only for a middle-pane copy, absent for a database card), WORDS, and for monsters LEVEL /
+  closes), RARITY and COND. (only for a main-pane copy, absent for a database card), WORDS, and for monsters LEVEL /
   RANK (Xyz; today it falls back to level when rank is empty, target: rank filled at load for Xyz, no fallback, see
   `overview.md`) / LINK (hidden when 0), then the effect text. **Attribute, type line, scale, ATK/DEF, archetype, price,
   print codes and owned counts are not shown.** **Confirmed by you, target for the detail pane:** add **price**, **owned
@@ -417,7 +434,7 @@ Status: all `[CONFIRM]` unless stated.
   exact layout, to be settled at implementation.
 - **Several cards:** "n cards", an image grid, RARITY/COND. from the first selected copy only, and word-count min–max
   and average. No names, no text.
-- **Buttons (middle-pane selection only, tabs My Collection / Decks and Collections / OuicheList):** `-1` (delete
+- **Buttons (main-pane selection only, tabs My Collection / Decks and Collections / OuicheList):** `-1` (delete
   selection), `+1` (duplicate), `↑3` (complete to three), and "✏ Edit" for a single card. In a multi-selection of copies
   the detail pane lists one tile per copy.
 
@@ -430,7 +447,7 @@ Status: all `[CONFIRM]` unless stated.
   variants). Code comment: the design for those tabs is an open question. **Target (confirmed by you), not implemented
   today:** on Decks and Collections, a scanned card can be added to a Deck or Collection; on the OuicheList tab,
   scanning tells you whether the scanned card is wanted (same as the mobile app). `[S4-37]` **Confirmed by you:** on
-  Decks and Collections the card goes to the **group selected or last clicked in the middle-pane tree** (same
+  Decks and Collections the card goes to the **group selected or last clicked in the main-pane tree** (same
   destination rules as the Numpad quick-add); on the OuicheList, **"wanted" = at least one slot MISSING or
   OWNED_SUBSTANDARD** (not yet owned at the required quality).
 - **Where a scanned card goes:** My Collection, same destination rules as Numpad quick-add (after last selected/clicked
@@ -451,7 +468,7 @@ Status: all `[CONFIRM]` unless stated.
   camera-permission-specific message exists.
 - Stale comment: `RealMainController` says scanned cards glow as a "just added" cue; no such code was found.
 
-## Middle pane (inventory from `CardTreeCell`, `CardGridCell`, `SelectionManager`, `CardClipboard`, `DragDropManager`, `CardMoveHandler`, `CardGroupRegistry`)
+## Main pane (inventory from `CardTreeCell`, `CardGridCell`, `SelectionManager`, `CardClipboard`, `DragDropManager`, `CardMoveHandler`, `CardGroupRegistry`)
 
 Status: inventory of what the code does. Every behavior below is `[CONFIRM]` unless
 you have already confirmed it elsewhere in this spec.
@@ -480,8 +497,15 @@ The tree is built from `TreeItem`s; each is rendered by `CardTreeCell` according
   when set.
 - **Collapse**: the ▼/▶ triangle on a group header only hides/shows that group's grid. It does not use the tree's own
   expand state and is not remembered: every rebuild expands the group again.
-- **Lazy loading:** not implemented in `CardTreeCell` (all rows and grids are built eagerly, even for collapsed groups).
-  Known open issue per your notes; decision on the target behavior is yours.
+- **Lazy loading, confirmed target (`[S4-108]`):** same rule as the right pane (images load when visible or near, unload
+  when too far, no freeze). You say the main pane already does something similar but "does not work perfectly".
+  **Today (re-checked in code on `master`, 19/12/2026):** `CardCellViewportRegistry` lets a `CardGridCell` load its
+  image
+  only while its row is inside the `TreeView` viewport plus a margin, and releases it when far away (debounced sweeps on
+  scroll, resize and zoom; decode size follows the zoom tier, see `[S4-109]`). The rows and grids themselves are still
+  built
+  eagerly, even for collapsed groups (`CardTreeCell`), and the class comment records a past case of cells stuck on the
+  placeholder. `[CONFIRM]` which defects remain: they need a repro before being listed here.
 - "Hide owned cards" (OuicheList) blanks the cell of an owned card (no image, border or tooltip).
 
 ### Card cell
@@ -514,7 +538,7 @@ The tree is built from `TreeItem`s; each is rendered by `CardTreeCell` according
 
 ### Selection
 
-Only cards can be selected (never groups or boxes). Two independent sets, one per pane (middle: card *elements*, i.e.
+Only cards can be selected (never groups or boxes). Two independent sets, one per pane (main: card *elements*, i.e.
 copies; right: database cards); only one pane is active at a time and selecting in one clears the other.
 
 | Action           | Result                                                                                  |
@@ -648,10 +672,23 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
   Collection tab generates nothing on first visit.
 - Every filter change also rebuilds the right pane on the UI thread (see the right pane section).
 
+## Error messages
+
+**Confirmed target (`[S4-112]`, confirmed by you, 19/12/2026):** when something important goes wrong (loading or saving
+a Collection, Deck or OuicheList file, an export, a file generation...), the user gets an **error message** that says
+what failed, so that they can at least try something (another file, another folder...). `[CONFIRM]` which operations
+count
+as important (to settle per tab at implementation), the wording (texts go to the language files, `[S4-12]`), and whether
+the message also gives the file path and the cause. **Today:** most failures are only written to the log (see the "Known
+defects" of each tab); the only dialog is "Save
+Error" when closing the window with unsaved tabs.
+
 ## Not yet covered
 
 - Per-tab behavior (my-collection.md, decks-and-collections.md, ouichelist.md, archetypes.md, friends-and-shops.md).
 - "Mark unsorted cards" rules (CardSortingRules / CardQualityService), to extract for your validation.
 - Card context menu: "Add to..." / "Move to..." destination details; the Edit Card dialog beyond its field list.
-- Languages planned (language-file ticket "Gestion Langue").
-- Middle-pane filter behavior at runtime (empty group headers), lazy loading decisions (yours).
+- Languages planned (language-file ticket "Gestion Langue"); app language versus card language: see `overview.md`,
+  `[S4-115]`.
+- Main-pane filter behavior at runtime (empty group headers). Lazy loading is decided (`[S4-108]`); its details are left
+  to the implementation.
