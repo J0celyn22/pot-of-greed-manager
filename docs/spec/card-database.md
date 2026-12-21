@@ -134,7 +134,16 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    Konami database cannot be used to fill them. The owner had written set files by hand for the sets he noticed. Most
    sets number their cards from 1 to the size of the set without skipping a number (some start at 0, and the size of a
    set is not known), so a potential hole is detectable: a number between the first and the last of a set that no print
-   code covers. How the gaps are filled is to be discussed when the task is done (not decided). Not started.
+   code covers. How the gaps are filled (`[S4-130]`, owner, 21/12/2026): semi-automatic. Manual set files live in the
+   repository (`printcode_manual/<set code>.json`, full print code to Konami ID); they complete the downloaded set files
+   and are never written by the application; on a different value the manual one wins and the difference is logged.
+   Codes deduced from other sources (an older copy of the set files, YGOPRODeck, which holds English codes only, or the
+   numbering of another language, which differs for some old structure decks) are candidates for the manual files only:
+   the application never resolves a code from them, and the owner checks every number by hand. A hand edit of a held set
+   file is neither read again (a set already in the store is not imported again) nor kept (a file named by a manifest is
+   downloaded again), hence the separate folder. The completion tool is meant to be reused. Done: the read-only audit
+   `python/print_code_audit.py`, which writes prefilled files. Not done: the application does not read
+   `printcode_manual/` yet.
 6. Clean up the code of the old card database (the code that the store replaced). Not started; not to be forgotten.
 
 ## 8. Code state (18/12/2026) and decisions
