@@ -1,6 +1,7 @@
 # Pot of Greed Manager — Card database (Desktop)
 
-Status: DRAFT 5, 20/12/2026 (B4 to B9, section 10, decision `[S4-120]`). DRAFT 4, 19/12/2026 (A4 to A7, `#card data`
+Status: DRAFT 6, 20/12/2026 (real database suite, section 12, decisions `[S4-124]` to `[S4-129]`). DRAFT 5, 20/12/2026
+(B4 to B9, section 10, decision `[S4-120]`). DRAFT 4, 19/12/2026 (A4 to A7, `#card data`
 line). DRAFT 3, 19/12/2026 (revision rule, progress count, join by
 `konami_id` in code, `[S4-100]`). DRAFT 2, 18/12/2026 (A1 to A3 implemented, section 3 and "Code state"; decisions
 `[S4-97]` to `[S4-99]`). DRAFT 1, 16/12/2026. Decision `[S4-93]` (owner, 13-16/12/2026): the Desktop card database is
@@ -116,7 +117,7 @@ program is refused.
 `cardinfo.php?misc=yes`: 14,734 cards; 14,448 joined by `konami_id`, 77 by exact name, 0 normalised, 0 by print code,
 209 unjoined; 31 Konami IDs reached by no card;
 91 placeholder IDs ignored; 4,391 sets and 255,961 print codes. The Mobile test program prints the same figures on the
-same files (`tools/carddata_test`, `run_carddata_test.ps1`).
+same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop checks them: section 12.
 
 ## 7. Points to validate
 
@@ -128,6 +129,13 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`).
    downloaded and
    nothing reads the file; its address and its daily rule are removed.
 4. Whether the Desktop keeps the images where it keeps them today (the store only needs to know which ones exist).
+5. Missing print codes (for example `CORI-FR095`), `[S4-129]` (owner, 20/12/2026): the gaps come from the Konami data
+   itself (some sets are missing, some sets have holes that appeared since the last local update), so the official
+   Konami database cannot be used to fill them. The owner had written set files by hand for the sets he noticed. Most
+   sets number their cards from 1 to the size of the set without skipping a number (some start at 0, and the size of a
+   set is not known), so a potential hole is detectable: a number between the first and the last of a set that no print
+   code covers. How the gaps are filled is to be discussed when the task is done (not decided). Not started.
+6. Clean up the code of the old card database (the code that the store replaced). Not started; not to be forgotten.
 
 ## 8. Code state (18/12/2026) and decisions
 
@@ -344,3 +352,50 @@ differ slightly for a card whose IDs have different localised names. (b) Each En
 of its card. (c) `cardPasscodesList` follows the store order (pass code order) instead of the card file order. (d) The
 index is not rebuilt when only a print code file changes (the print code join runs at the next rebuild). (e) The
 overlays are still not merged in the production load. (f) `[S4-96]` is unchanged.
+
+## 12. Real database suite (task 1 of Desktop 4, implemented 20/12/2026)
+
+**What it is.** An opt-in suite run on the owner's machine, because nobody else has the real files
+(`RealDatabaseAcceptanceTest`, with the helpers `RealDatabaseFigures`, `RealDatabaseFiles`, `RealDatabaseRestart` and
+`RealDatabaseOpenPoints`, and `CompactKeyCheck` in `Model.CardsLists`). It checks section 6 and the "Start" rule of
+section 11
+on the real data. Run it with `-Dpogm.realDatabaseTests=true` (Maven: `mvn test -Dpogm.realDatabaseTests=true`;
+IntelliJ: VM
+options). Without the flag every test of the suite is skipped.
+
+**Decisions (owner, 20/12/2026, defaults confirmed).**
+
+- `[S4-124]` The suite only reads. The files of the database folder are read from disk (`ygoprodeck/cardinfo.json`,
+  `ygoresources/name/<language>.json`), never downloaded (`Database.openJson` would fetch, and the start of the class
+  `Database` downloads, so neither is used). The card store is used through a copy in a temporary folder. The Konami IDs
+  that
+  no card reaches are counted, not asked of the network. Nothing is written to the real files.
+- `[S4-125]` Figures. What holds on any data is always imposed: every card is in one kind of join or unjoined (joined +
+  unjoined = cards), a Konami ID belongs to one card only, the Konami ID map agrees with the cards, the index read from
+  the
+  store equals the index built, the second start reads the store. The exact figures of section 6 are imposed only when
+  the
+  folder is given with `-Dpogm.realDatabaseDir=<folder>` (a frozen copy of the files of 12/12/2026), because the files
+  of
+  the application are updated every day. Otherwise a table of expected, obtained and difference is written to
+  `target/real-database-report.txt`.
+- `[S4-126]` A real pass code is one to eight digits. The longer identifiers that some applications give before the real
+  code
+  is known are checked apart and reported, and do not count in "no card lost in the compact key".
+- `[S4-127]` The open points (a), (b) and (c) of section 11 are measured on the real data and written in the report.
+  Nothing is
+  decided or promoted by the suite.
+- `[S4-128]` `DatabaseTest` and `PrintCodeToKonamiIdTest` need the real files: they run only with the same flag
+  (`assumeTrue`, assertions unchanged).
+
+**What is checked, and how.**
+
+| Rule                         | Check                                                                                                                                                                                          |
+|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Section 6 figures            | `RealDatabaseFigures.compute` runs `CardIndexBuilder.build` and reads the print code table of the store copy; table in the report; exact figures only on a frozen copy                         |
+| Section 4 joins              | partition and one card for each Konami ID (`invariantProblems`)                                                                                                                                |
+| D3, compact key              | for each real pass code, `OuicheList.cardKey` exists, `toShoppingLine` starts with the pass code, and neither contains the text `null` (`CompactKeyCheck`)                                     |
+| Section 11 Start             | `RealDatabaseRestart`: first start builds and saves in a SQLite file, a second connection to the same file plays the next start with a card file and name indexes that fail the test if parsed |
+| Section 11 Start, real store | the copy of the real `cards.sqlite`, when its signature is the one of the files held now, is read without parsing a file (skipped otherwise: start the application once)                       |
+
+Not covered: the overlays (`[CONFIRM]` (e)), the choice of the PrintCode that identifies a card (`[S4-96]`).

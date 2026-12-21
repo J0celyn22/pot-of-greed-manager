@@ -1,6 +1,8 @@
 # Pot of Greed Manager — Feuille de route jusqu'au printemps 2027
 
-Nov 26, 2026 · @Jocelyn · dernière mise à jour : 19/12/2026 (conversation « Mobile » : fichier détaillé lu, retouches
+Nov 26, 2026 · @Jocelyn · dernière mise à jour : 20/12/2026 (conversation « Desktop 4 » : suite de tests sur la vraie
+base, livraison 6,
+décisions `[S4-124]` à `[S4-129]` ; conversation « Mobile » : fichier détaillé lu, retouches
 d'interface, vitesse du scan,
 décisions `[S4-102]` à `[S4-106]` ; conversation « Desktop » : décisions `[S4-96]` à `[S4-101]` et `[S4-120]` ; base de
 cartes Desktop (B4 à B9 faits le 20/12) ; conversation « Spécification » : ancienne spec et ancien plan de développement
@@ -297,12 +299,24 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
       même). D3 (`20xnull`) reportée : rien à faire pour l'instant ; D5 : rien à faire. Tests : 1 306 (16 rouges
       connus hors réseau, 12 ignorés). À vérifier à la main : démarrage avec la vraie base (durée, nombre de cartes,
       noms FR/JA), relance (index relu du magasin), `cards.sqlite` créé dans le dossier de la base.
-    - À venir : **après** l'implémentation et les tests :
-      suite
-      de tests sur la vraie base (jointures, 209 non jointes, 31 non atteints, aucune carte à passcode réel perdue dans
-      la
-      clé compacte) et rattrapage des impressions absentes de db.ygoresources (centaines d'avertissements
-      `print code not in database`, p. ex. `CORI-FR095`) avec la base officielle de Konami.
+    - Fait le 20/12 (livraison 6, `[S4-124]` à `[S4-128]`) : suite de tests sur la vraie base, à lancer chez le
+      propriétaire avec `-Dpogm.realDatabaseTests=true` (rien n'est téléchargé ni écrit : fichiers lus, copie
+      temporaire de `cards.sqlite`) : partition des jointures, un identifiant Konami par carte, aucune carte à passcode
+      réel (8 chiffres au plus) perdue ou abîmée dans la clé compacte, index relu du magasin à la relance, chiffres de
+      la section 6 imposés seulement sur une copie figée des fichiers du 12/12 (`-Dpogm.realDatabaseDir=<dossier>`),
+      sinon tableau attendu / obtenu dans `target/real-database-report.txt` avec la mesure des points ouverts (a), (b)
+      et (c) de la section 11. `DatabaseTest` et `PrintCodeToKonamiIdTest` passent derrière le même drapeau. Tests :
+      1 319 (dont 13 nouveaux ; 14 rouges connus hors réseau, 14 ignorés, à comparer à 16 et 12 avant). À vérifier à la
+      main : lancer la suite chez soi avec le drapeau, lire `target/real-database-report.txt`, la relancer avec une
+      copie
+      figée du 12/12.
+    - À venir : **impressions absentes** (centaines d'avertissements `print code not in database`, p. ex.
+      `CORI-FR095`, `[S4-129]`). Le problème vient de la base de Konami elle-même (sets absents, trous apparus depuis la
+      dernière mise à jour locale) : elle ne peut donc pas servir à combler. Le propriétaire avait créé à la main des
+      fichiers json pour les sets remarqués. Détection possible : un numéro entre le premier et le dernier d'un set
+      qu'aucun PrintCode ne couvre (certains sets commencent à 0, la taille d'un set est inconnue). Méthode de
+      comblement à discuter au moment de la tâche (pas décidée). Puis : **nettoyer le code de l'ancienne version de la
+      base de données** (à ne pas oublier).
 - [ ] **Champ édition du fichier compact (`[S4-91]`, décidé le 16/12)** : quatrième champ optionnel
   `[Nx]code[,*N][|condition|rareté|printcode]`, écrit seulement quand une édition précise est exigée ; changer
   `CardElement.toShoppingLine()` ; mettre à jour la grammaire de `ouichelist.md` ; le mobile le lit déjà.
@@ -762,3 +776,4 @@ l'inverse) ; propriété « Is sleeved » (`[S4-114]`).
 | 19/12/2026 | Conversation « Desktop » : base de cartes, livraisons 1 à 3 faites et vérifiées à la main (champ édition, export mobile retiré, mise à jour hors du thread JavaFX avec progression, un seul manifeste, version par `checkDBVer.php`, limiteur de requêtes, `#card data`). Reste B4 à B9, C (SQLite), D3, D5 et les tâches F2 ; décisions `[S4-96]` à `[S4-101]` (`[S4-96]`, `[S4-99]` encore `[CONFIRM]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 19/12/2026 | Conversation « Spécification » : l'ancienne spécification et l'ancien plan de développement (octobre 2023) comparés à `docs/spec/` ; tout le reste y était déjà couvert ou dépassé. Décisions : volet principal (`[S4-107]`), chargement paresseux des images (`[S4-108]`), image nette selon le zoom, déjà voulue (`[S4-109]`), vue de droite non mémorisée (`[S4-110]`), fichiers de Collection (`[S4-111]`), messages d'erreur (`[S4-112]`), pas de déplacement en bloc ni d'annulation générale (`[S4-113]`), pas de « Is sleeved » (`[S4-114]`), langue de l'appli et langue de la carte (`[S4-115]`). Specs patchées : `overview.md`, `shared-layout.md`, `my-collection.md` et renommage dans 4 autres ; suite : repli des noms (`[S4-116]`), langue de la carte lue dans le PrintCode (`[S4-117]`), demande avant de perdre des modifications (`[S4-118]`), confirmation d'écrasement (`[S4-119]`) ; rien n'a été exécuté (pas de code touché).                                                                                                                                                                                                   |
 | 20/12/2026 | Conversation « Desktop » : base de cartes, livraison 4 (B4 à B9 : lecture en flux, jointure en trois phases avec rapport, faits, fichiers Genesys, `addresses.json` identiques) ; 1 287 tests, 16 rouges connus hors réseau. Reste C (SQLite), D3, D5 et les tâches F2 ; décision `[S4-120]`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 20/12/2026 | Conversation « Desktop 4 » : suite de tests sur la vraie base (livraison 6) : lecture seule, sans réseau (`[S4-124]`) ; invariants toujours imposés, chiffres exacts du 12/12 seulement sur une copie figée (`[S4-125]`) ; passcode réel = 8 chiffres au plus (`[S4-126]`) ; points ouverts (a) (b) (c) mesurés, pas décidés (`[S4-127]`) ; deux tests de base réelle derrière le drapeau (`[S4-128]`) ; impressions absentes : le défaut vient des données de Konami, méthode à discuter, nettoyage de l'ancien code à ne pas oublier (`[S4-129]`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

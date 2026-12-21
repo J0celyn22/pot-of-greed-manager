@@ -107,9 +107,10 @@ Run `tools/carddata_test` on the same files to compare any Desktop implementatio
 **Status 20/12/2026.** C is implemented on the Desktop (`card-database.md` section 11); D3 is deferred by the owner
 (`[S4-123]`), D5 needs nothing.
 
-## F2. After the implementation and its tests (added 19/12/2026, not started)
+## F2. After the implementation and its tests (added 19/12/2026; item 1 done 20/12/2026, item 2 not started)
 
-1. **Real-database test suite** (owner's request, 17/12 and 19/12): with the real database, check that about 14,448
+1. **Real-database test suite, done 20/12/2026 (`card-database.md` section 12, `[S4-124]` to `[S4-128]`)** (owner's
+   request, 17/12 and 19/12): with the real database, check that about 14,448
    cards are
    joined by `konami_id` and the 209 unjoined and 31 unreached IDs match section E, and that no card with a real pass
    code is
@@ -118,8 +119,10 @@ Run `tools/carddata_test` on the same files to compare any Desktop implementatio
    example
    `CORI-FR095`); the owner checked that these cards should be in ygoresources and are not. Investigate first (is it the
    sets and print code files, or a concurrent read, see `card-database.md`), then, if ygoresources is really incomplete,
-   build the missing entries from the official Konami database, as ygoresources does itself. **Do not start before the
-   database work is implemented and tested.**
+   build the missing entries from the official Konami database, as ygoresources does itself. **Update 20/12/2026 (
+   `[S4-129]`, owner):** the gaps come from the Konami data itself, so it cannot fill them; see `card-database.md`
+   section 7, point 5 (detection of holes in a set, manual set files, method to be discussed). **Do not start before the
+   database work is implemented and tested** (done: section 12).
 
 ## G. Decisions taken (owner, 13/12/2026)
 
