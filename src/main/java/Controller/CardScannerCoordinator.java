@@ -5,6 +5,7 @@ import Model.CardScanner.PythonCardScannerBridge;
 import Model.CardScanner.ScanLockDebouncer;
 import Model.CardsLists.Card;
 import Model.Database.Database;
+import Model.Database.PrintCodeToKonamiId;
 import Utils.CardTextMatcher;
 import View.CardScannerArtworkGallery;
 import View.CardScannerPane;
@@ -1336,6 +1337,12 @@ public class CardScannerCoordinator {
     private void insertPrintCode(String printCode, int activeTabIndex, TreeView<String> activeTreeView) {
         try {
             Card printedCard = Database.getAllPrintedCardsList().get(printCode);
+            if (!PrintCodeToKonamiId.candidatesOf(printCode).isEmpty() && lastDisplayedCardCandidates != null
+                    && !lastDisplayedCardCandidates.getArtworkOptions().isEmpty()) {
+                // The print code names several cards: take the one the candidates on screen belong to.
+                printedCard = new Card(lastDisplayedCardCandidates.getArtworkOptions().get(0));
+                printedCard.setPrintCode(printCode);
+            }
             if (printedCard == null) {
                 logger.warn("printCode candidate \"{}\" had no entry in getAllPrintedCardsList(); ignoring click",
                         printCode);

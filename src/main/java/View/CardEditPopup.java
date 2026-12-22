@@ -60,7 +60,7 @@ public class CardEditPopup extends Stage {
     /**
      * All artwork-variant Cards for this card, in database order (index 0 = artwork 1).
      */
-    private List<Model.CardsLists.Card> artworkAliases;
+    private List<Card> artworkAliases;
 
     /**
      * The popup content VBox, built once in the constructor.
@@ -72,11 +72,16 @@ public class CardEditPopup extends Stage {
     private ComboBox<String> rarityCombo;
     private ComboBox<String> printCodeCombo;
     private TextField tagsField;
-    private javafx.scene.layout.FlowPane artworkBox;
+    private FlowPane artworkBox;
 
     // ── Lazily-loaded data ────────────────────────────────────────────────────
     private List<String> allRarityDisplayNames; // available-first, then the rest
     private List<String> printcodeSetNames;
+
+    /**
+     * Present only while the card's print code names several cards and none is chosen.
+     */
+    private PrintCodeCandidateSelector candidateSelector;
 
     // ── Callback ─────────────────────────────────────────────────────────────
     private Runnable onOk;
@@ -155,7 +160,7 @@ public class CardEditPopup extends Stage {
      */
     public void showCenteredOn(javafx.stage.Window ownerWindow) {
         try {
-            if (ownerWindow instanceof javafx.stage.Stage) {
+            if (ownerWindow instanceof Stage) {
                 initOwner(ownerWindow);
             }
         } catch (Exception ignored) {
@@ -177,7 +182,7 @@ public class CardEditPopup extends Stage {
         }
 
         javafx.scene.Group contentGroup = new javafx.scene.Group(content);
-        javafx.scene.layout.StackPane overlay = new javafx.scene.layout.StackPane(contentGroup);
+        StackPane overlay = new StackPane(contentGroup);
         overlay.setPrefSize(overlayW, overlayH);
         overlay.setAlignment(Pos.CENTER);
         overlay.setStyle("-fx-background-color: rgba(0, 0, 0, 0.45);");
@@ -212,7 +217,7 @@ public class CardEditPopup extends Stage {
         javafx.stage.Window ownerWindow = null;
         try {
             if (anchor != null && anchor.getScene() != null
-                    && anchor.getScene().getWindow() instanceof javafx.stage.Stage) {
+                    && anchor.getScene().getWindow() instanceof Stage) {
                 ownerWindow = anchor.getScene().getWindow();
                 initOwner(ownerWindow);
             }
@@ -305,7 +310,7 @@ public class CardEditPopup extends Stage {
                 && !element.getCustomTags().isEmpty())
             tagsField.setText(String.join(", ", element.getCustomTags()));
 
-        artworkBox = new javafx.scene.layout.FlowPane(8, 8);
+        artworkBox = new FlowPane(8, 8);
         artworkBox.setPrefWrapLength(370);
         buildArtworkSelector();
 
@@ -330,9 +335,12 @@ public class CardEditPopup extends Stage {
         HBox buttonRow = new HBox(10, cancelBtn, okBtn);
         buttonRow.setAlignment(Pos.CENTER_RIGHT);
 
+        root.getChildren().addAll(title, makeSep());
+        if (element != null && element.isAwaitingCardChoice()) {
+            candidateSelector = new PrintCodeCandidateSelector(card.getPrintCode());
+            root.getChildren().add(makeRow("Card", candidateSelector));
+        }
         root.getChildren().addAll(
-                title,
-                makeSep(),
                 makeRow("Condition", conditionCombo),
                 makeRow("Rarity", rarityCombo),
                 makeRow("PrintCode", printCodeCombo),
@@ -576,7 +584,7 @@ public class CardEditPopup extends Stage {
             return;
         }
 
-        for (Model.CardsLists.Card alias : artworkAliases) {
+        for (Card alias : artworkAliases) {
             String imagePath = alias.getImagePath();
             String[] addresses = imagePath != null
                     ? DataBaseUpdate.getAddresses(imagePath + ".jpg") : null;
@@ -587,7 +595,7 @@ public class CardEditPopup extends Stage {
         }
     }
 
-    private int parseArtNumber(Model.CardsLists.Card alias) {
+    private int parseArtNumber(Card alias) {
         try {
             return Integer.parseInt(alias.getArtNumber());
         } catch (Exception e) {
@@ -682,6 +690,14 @@ public class CardEditPopup extends Stage {
                 if (!tag.isEmpty()) tags.add(tag);
             }
         element.setCustomTags(tags);
+
+        // ── Card chosen for a shared print code ──────────────────────────────
+        Card chosen = candidateSelector == null ? null : candidateSelector.getChosenCard();
+        if (chosen != null && card != null && card.getPrintCode() != null) {
+            Card resolved = new Card(chosen);
+            resolved.setPrintCode(card.getPrintCode());
+            element.setCard(resolved);
+        }
 
         // ── Artwork ──────────────────────────────────────────────────────────
         if (artworkAliases != null && artworkAliases.size() > 1) {

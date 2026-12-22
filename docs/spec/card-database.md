@@ -135,15 +135,50 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    sets number their cards from 1 to the size of the set without skipping a number (some start at 0, and the size of a
    set is not known), so a potential hole is detectable: a number between the first and the last of a set that no print
    code covers. How the gaps are filled (`[S4-130]`, owner, 21/12/2026): semi-automatic. Manual set files live in the
-   repository (`printcode_manual/<set code>.json`, full print code to Konami ID); they complete the downloaded set files
+   repository (`Database/printcode_manual/<set code>.json`, full print code to Konami ID); they complete the downloaded
+   set files
    and are never written by the application; on a different value the manual one wins and the difference is logged.
    Codes deduced from other sources (an older copy of the set files, YGOPRODeck, which holds English codes only, or the
    numbering of another language, which differs for some old structure decks) are candidates for the manual files only:
    the application never resolves a code from them, and the owner checks every number by hand. A hand edit of a held set
    file is neither read again (a set already in the store is not imported again) nor kept (a file named by a manifest is
-   downloaded again), hence the separate folder. The completion tool is meant to be reused. Done: the read-only audit
-   `python/print_code_audit.py`, which writes prefilled files. Not done: the application does not read
-   `printcode_manual/` yet.
+   downloaded again), hence the separate folder. All languages are completed, whatever the language of the owner's
+   collection (a card that he could buy one day must
+   be recognized). One print code can name two different cards (`DL1-001`: Penguin Knight in OCG, Thousand-Eyes Restrict
+   in TCG; `DL1-002`: Axe of Despair in OCG, Buster Blader in TCG), while the print code table keeps one Konami ID per
+   print code (primary key on set code and suffix, and a set file is a JSON object, which holds one value per key):
+   `[S4-131]` (owner,
+   21/12/2026): a print code may name several cards, as a list of Konami IDs (the one of the set files first); the
+   manual
+   files will accept a list. The audit lists the possible collisions in `print-code-collisions.csv`. Done 22/12/2026:
+   the manual files accept a list (see below). The completion tool is meant to be reused. `[S4-132]` (owner,
+   21/12/2026): another source of candidates is the set card
+   lists of Yugipedia (`python/print_code_yugipedia.py`): public data, no text is copied; the requests follow the rule
+   of
+   the CardMarket scraper (0.5 s plus a random 0 to 4.5 s before each, one at a time, pages kept in a cache, stop when
+   the
+   site asks to slow down). Today: the
+   tool does not read the set card list pages. Yugipedia redirects a card number to the page of its card, and the tool
+   asks for the missing codes by groups of 50, takes the Konami ID that the page states (else the card named by the page
+   title), and stops at once when the codes of the set files sent as a control do not give their Konami ID `[CONFIRM]`
+   (a first version searched for the set card list pages and found none of 173, 22/12/2026). Done: the read-only audit
+   `python/print_code_audit.py`, which writes prefilled files. **Reading the manual files (confirmed by you,
+   22/12/2026).** The folder is `Database/printcode_manual/`, versioned (`[S4-133]`). It is a Git
+   submodule: the files live in their own repository, `J0celyn22/pot-of-greed-manager-printcodes`, apart from the code
+   (`[S4-137]`, confirmed by you, 22/12/2026). The application, the audit and the Yugipedia tool read the folder as
+   before;
+   an empty or absent folder gives no manual code. Its values are added to the card store at each load and `null` values
+   are ignored (`[S4-134]`). A
+   print code that names several cards is not resolved by the application: the card is marked in red and keeps only its
+   print code, the card editor opens for it after the collection is loaded and offers each card with its image and name,
+   the scanner offers the artworks of each card, and the collection file then keeps `printCode=passCode`
+   (`my-collection.md`, `[S4-135]`, `[S4-136]`). The compact and detailed OuicheList formats are unchanged.
+   Implementation `[CONFIRM]`: the values go to a Desktop-only table, `print_code_manual`, outside the schema shared
+   with
+   the phone and rewritten at each load (removing an entry gives the set file value back); an unreadable file or value
+   is
+   logged and skipped; where one card is expected, the first identifier of the list is used. The Desktop scanner reads
+   text only (no Draw2), so the person picks the card.
 6. Clean up the code of the old card database (the code that the store replaced). Not started; not to be forgotten.
 
 ## 8. Code state (18/12/2026) and decisions

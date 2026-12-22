@@ -30,7 +30,9 @@ target/
 /dependency-reduced-pom.xml
 
 ### Runtime data (fetched/generated locally, not source) ###
-/Database/
+/Database/*
+# Manual print code files, completed by hand (submodule pot-of-greed-manager-printcodes)
+!/Database/printcode_manual
 /Output/
 /default_folders.txt
 

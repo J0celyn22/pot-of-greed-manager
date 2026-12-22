@@ -205,6 +205,10 @@ public final class CardTextMatcher {
      * @param matchedText    the original recognized text, for logging
      */
     private static Resolution resolvePrintCodeMatch(Card matchedCard, String exactPrintCode, String matchedText) {
+        List<String> sharingKonamiIds = PrintCodeToKonamiId.candidatesOf(exactPrintCode);
+        if (!sharingKonamiIds.isEmpty()) {
+            return buildSharedPrintCodeCandidates(sharingKonamiIds, exactPrintCode, matchedCard, matchedText);
+        }
         Integer konamiId = parseKonamiId(matchedCard.getKonamiId());
         if (konamiId != null) {
             try {
@@ -224,6 +228,31 @@ public final class CardTextMatcher {
             }
         }
         return wrapAsMatch(matchedCard, MatchField.PRINT_CODE, matchedText);
+    }
+
+    /**
+     * A print code that names several cards ({@code [S4-131]}): every artwork of every one of them is offered.
+     */
+    private static Resolution buildSharedPrintCodeCandidates(List<String> konamiIds, String exactPrintCode,
+                                                             Card matchedCard, String matchedText) {
+        List<Card> options = new ArrayList<>();
+        try {
+            for (String konamiId : konamiIds) {
+                Integer passCode = CardDatabaseManager.getKonamiIdToPassCode().get(Integer.valueOf(konamiId));
+                if (passCode != null) {
+                    options.addAll(CardDatabaseManager.getAliasCards(passCode));
+                }
+            }
+            if (options.isEmpty()) {
+                return wrapAsMatch(matchedCard, MatchField.PRINT_CODE, matchedText);
+            }
+            CardCandidates single = buildCardCandidates(Integer.parseInt(konamiIds.get(0)), List.of(exactPrintCode),
+                    MatchField.PRINT_CODE, matchedText);
+            return new CardCandidates(
+                    single.getKonamiId(), MatchField.PRINT_CODE, single.getPrintCodeOptions(), options);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     /**

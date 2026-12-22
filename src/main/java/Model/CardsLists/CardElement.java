@@ -1,5 +1,7 @@
 package Model.CardsLists;
 
+import Model.Database.PrintCodeToKonamiId;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -238,6 +240,14 @@ public class CardElement {
      */
     public Card getCard() {
         return card;
+    }
+
+    /**
+     * @return {@code true} when the card is known only by a print code that names several cards ({@code [S4-131]})
+     */
+    public boolean isAwaitingCardChoice() {
+        return card != null && card.getPassCode() == null
+                && !PrintCodeToKonamiId.candidatesOf(card.getPrintCode()).isEmpty();
     }
 
     /**
@@ -639,6 +649,10 @@ public class CardElement {
         }
         if (id == null) {
             id = rawCodeOrEmpty();
+        }
+        if (this.card != null && this.card.getPassCode() != null
+                && !PrintCodeToKonamiId.candidatesOf(this.card.getPrintCode()).isEmpty()) {
+            id += CardFactory.PRINT_CODE_PASS_CODE_SEPARATOR + this.card.getPassCode();
         }
 
         if (hasFlagSection()) {

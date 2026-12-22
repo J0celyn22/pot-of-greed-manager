@@ -11,6 +11,7 @@ import java.util.function.Supplier;
  * rolled back.
  */
 public final class InMemoryCardStore implements CardStore {
+    private final Map<String, java.util.List<Integer>> manualPrintCodes = new LinkedHashMap<>();
 
     private Map<String, String> metaValues = new HashMap<>();
     private IndexRows rows;
@@ -131,5 +132,16 @@ public final class InMemoryCardStore implements CardStore {
     @Override
     public synchronized void saveNegatives(Map<String, String> negatives) {
         this.negatives = new HashMap<>(negatives);
+    }
+
+    @Override
+    public void replaceManualPrintCodes(Map<String, java.util.List<Integer>> codes) {
+        manualPrintCodes.clear();
+        manualPrintCodes.putAll(codes);
+    }
+
+    @Override
+    public Map<String, java.util.List<Integer>> loadManualPrintCodes() {
+        return new LinkedHashMap<>(manualPrintCodes);
     }
 }

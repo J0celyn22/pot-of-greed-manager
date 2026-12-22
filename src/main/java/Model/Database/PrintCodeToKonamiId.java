@@ -2,12 +2,13 @@ package Model.Database;
 
 import Model.Database.Store.CardStore;
 import Model.Database.Store.PrintCodeTable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.TreeSet;
+import java.util.*;
+
+import static Model.FilePaths.databaseDir;
 
 /**
  * The print codes ({@code LOB-EN005}) and the Konami ID of each, read from the {@code print_code} table of the card store
@@ -15,6 +16,8 @@ import java.util.TreeSet;
  * store does not hold yet (see {@link PrintCodeImporter}) and by every set file that is downloaded.
  */
 public class PrintCodeToKonamiId {
+    private static final Logger logger = LoggerFactory.getLogger(PrintCodeToKonamiId.class);
+    private static Map<String, List<String>> sharedPrintCodes = Map.of();
     private static HashMap<String, String> printCodeToKonamiId;
     private static HashMap<String, List<String>> konamiIdToPrintCodes;
 
@@ -68,7 +71,20 @@ public class PrintCodeToKonamiId {
     public static void createKonamiIdPrintCodeMaps() throws URISyntaxException {
         CardStore store = CardStores.shared();
         PrintCodeImporter.importMissing(store, Database.openSets("_sets.txt"));
-        createKonamiIdPrintCodeMaps(store.loadPrintCodeTable());
+        store.replaceManualPrintCodes(ManualPrintCodes.read(databaseDir.resolve(ManualPrintCodes.DIRECTORY_NAME)));
+        createKonamiIdPrintCodeMaps(store.loadPrintCodeTable(), store.loadManualPrintCodes());
+    }
+
+    /**
+     * The Konami IDs of a print code that names several cards ({@code [S4-131]}).
+     *
+     * @return the Konami IDs, or an empty list for a print code that names one card or none
+     */
+    public static List<String> candidatesOf(String printCode) {
+        if (printCode == null) {
+            return List.of();
+        }
+        return sharedPrintCodes.getOrDefault(printCode.trim().toUpperCase(), List.of());
     }
 
     /**
@@ -76,6 +92,14 @@ public class PrintCodeToKonamiId {
      * wins.
      */
     static void createKonamiIdPrintCodeMaps(PrintCodeTable table) {
+        createKonamiIdPrintCodeMaps(table, Map.of());
+    }
+
+    /**
+     * Same, completed by the manual print codes. A manual entry replaces the value of the set files; a different value
+     * is logged. The first Konami ID of an entry is the one the print code gives where a single card is expected.
+     */
+    static void createKonamiIdPrintCodeMaps(PrintCodeTable table, Map<String, List<Integer>> manual) {
         HashMap<String, String> byPrintCode = new HashMap<>();
         HashMap<String, List<String>> byKonamiId = new HashMap<>();
         for (String setCode : new TreeSet<>(table.setCodes())) {
@@ -86,8 +110,36 @@ public class PrintCodeToKonamiId {
                 byKonamiId.computeIfAbsent(konamiId, key -> new ArrayList<>()).add(printCode);
             }
         }
+        Map<String, List<String>> shared = new HashMap<>();
+        for (Map.Entry<String, List<Integer>> entry : manual.entrySet()) {
+            addManualPrintCode(entry.getKey(), entry.getValue(), byPrintCode, byKonamiId, shared);
+        }
         printCodeToKonamiId = byPrintCode;
         konamiIdToPrintCodes = byKonamiId;
+        sharedPrintCodes = shared;
+    }
+
+    private static void addManualPrintCode(String printCode, List<Integer> manualIds,
+                                           Map<String, String> byPrintCode, Map<String, List<String>> byKonamiId,
+                                           Map<String, List<String>> shared) {
+        List<String> konamiIds = manualIds.stream().map(String::valueOf).toList();
+        String siteId = byPrintCode.put(printCode, konamiIds.get(0));
+        if (siteId != null && (konamiIds.size() > 1 || !siteId.equals(konamiIds.get(0)))) {
+            logger.warn("Manual print code {} gives {} where the set files give {}", printCode, konamiIds, siteId);
+        }
+        if (siteId != null && byKonamiId.containsKey(siteId)) {
+            byKonamiId.get(siteId).remove(printCode);
+        }
+        for (String konamiId : konamiIds) {
+            List<String> printCodes = byKonamiId.computeIfAbsent(konamiId, key -> new ArrayList<>());
+            if (!printCodes.contains(printCode)) {
+                printCodes.add(printCode);
+                printCodes.sort(null);
+            }
+        }
+        if (konamiIds.size() > 1) {
+            shared.put(printCode, konamiIds);
+        }
     }
 
     /**

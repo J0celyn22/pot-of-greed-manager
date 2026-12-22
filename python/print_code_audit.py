@@ -35,7 +35,9 @@ def read_set_files(folder):
             for key, konami_id in content.items():
                 if konami_id is not None:
                     full_code = key if "-" in key else path.stem + key
-                    codes[full_code.upper()] = int(konami_id)
+                    # A list names several cards under one print code; the first is the one compared here.
+                    first_id = konami_id[0] if isinstance(konami_id, list) else konami_id
+                    codes[full_code.upper()] = int(first_id)
         except (OSError, ValueError, TypeError, AttributeError) as error:
             print(f"Unreadable set file {path}: {error}")
     return codes
@@ -101,6 +103,45 @@ def compare_languages(positions):
     return results
 
 
+def find_sibling_gaps(held, positions):
+    """Returns the print codes that a language lacks while a sibling language, whose numbering matches, has them.
+
+    Only a set that is already held in the target language is completed, so no language is invented for a set that was
+    published in a single one. The numbering of two languages must agree on 95% of at least 5 common cards.
+    """
+    numbers_by_prefix = defaultdict(dict)
+    for (prefix, number), regions in positions.items():
+        numbers_by_prefix[prefix][number] = regions
+    gaps = set()
+    for (prefix, target), held_numbers in index_by_set(held).items():
+        if target not in EUROPEAN_REGIONS:
+            continue
+        width = min(width for _, width in held_numbers.values())
+        numbers = numbers_by_prefix[prefix]
+        for sibling in EUROPEAN_REGIONS:
+            if sibling == target:
+                continue
+            common = [regions for regions in numbers.values() if target in regions and sibling in regions]
+            agreeing = [regions for regions in common if regions[target] & regions[sibling]]
+            if len(common) < 5 or len(agreeing) < 0.95 * len(common):
+                continue
+            for number, regions in numbers.items():
+                if sibling in regions and target not in regions:
+                    gaps.add(f"{prefix}-{target}{number:0{width}d}")
+    return gaps
+
+
+def find_collisions(held_cards, ygoprodeck):
+    """Returns [(print code, kind, pass codes)] where one print code may name two different cards."""
+    collisions = []
+    for print_code, pass_codes in sorted(ygoprodeck.items()):
+        if len(pass_codes) > 1:
+            collisions.append((print_code, "several cards in YGOPRODeck", pass_codes))
+        elif print_code in held_cards and not (held_cards[print_code] & pass_codes):
+            collisions.append((print_code, "set files and YGOPRODeck differ", held_cards[print_code] | pass_codes))
+    return collisions
+
+
 def classify(print_code, previous, ygoprodeck, positions):
     """Returns (origin of the candidate, pass codes, Konami ID of an older copy or None)."""
     if print_code in previous:
@@ -151,12 +192,12 @@ def read_english_names(store_file):
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=Path("Database"))
-    parser.add_argument("--manual", type=Path, default=Path("printcode_manual"))
-    parser.add_argument("--log", type=Path, action="append", default=[])
+    parser.add_argument("--manual", type=Path, default=Path("Database/printcode_manual"))
+    parser.add_argument("--log", type=Path, action="append", default=[],
+                        help="text file holding the console output of the application, which contains the lines "
+                             "'print code not in database: <code>'; may be repeated")
     parser.add_argument("--previous", type=Path, action="append", default=[],
                         help="folder holding an older copy of the set files; may be repeated")
-    parser.add_argument("--regions", default="",
-                        help="comma separated regions to keep, for example FR,EN; all when empty")
     parser.add_argument("--output", type=Path, default=Path("target"))
     return parser.parse_args()
 
@@ -190,7 +231,12 @@ def main():
     lost = sorted(set(previous) - set(held))
     changed = sorted(code for code in previous if code in held and previous[code] != held[code])
 
+    sibling_gaps = sorted(find_sibling_gaps(held, positions) - set(held))
+    collisions = find_collisions(held_cards, ygoprodeck)
+
     reasons = defaultdict(list)
+    for print_code in sibling_gaps:
+        reasons[print_code].append("sibling language")
     for print_code in lost:
         reasons[print_code].append("previous copy")
     for print_code in holes:
@@ -199,13 +245,6 @@ def main():
         reasons[print_code].append("known by ygoprodeck")
     for print_code in logged:
         reasons[print_code].append("log")
-
-    kept_regions = {region.strip().upper() for region in arguments.regions.split(",") if region.strip()}
-    if kept_regions:
-        for print_code in list(reasons):
-            match = PRINT_CODE.match(print_code)
-            if not match or match.group(2) not in kept_regions:
-                del reasons[print_code]
 
     arguments.output.mkdir(parents=True, exist_ok=True)
     origins = defaultdict(int)
@@ -230,6 +269,13 @@ def main():
             writer.writerow([print_code, "|".join(reasons[print_code]), origin,
                              "|".join(str(konami_id) for konami_id in konami_ids),
                              "|".join(names.get(pass_code, "") for pass_code in sorted(pass_codes))])
+    with open(arguments.output / "print-code-collisions.csv", "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["print_code", "kind", "konami_ids", "english_names"])
+        for print_code, kind, pass_codes in collisions:
+            konami_ids = [konami_id_by_pass_code.get(pass_code, "") for pass_code in sorted(pass_codes)]
+            writer.writerow([print_code, kind, "|".join(str(konami_id) for konami_id in konami_ids),
+                             "|".join(names.get(pass_code, "") for pass_code in sorted(pass_codes))])
     file_count = write_prefilled_files(arguments.output / "printcode_prefill", prefilled)
 
     languages = compare_languages(positions)
@@ -245,6 +291,8 @@ def main():
         f"YGOPRODeck codes absent from the set files: {len(absent)}",
         f"Log codes absent from the set files: {len(logged)}",
         f"Codes of the previous copies absent from the set files: {len(lost)}",
+        f"Codes missing in a language whose numbering matches a sibling language: {len(sibling_gaps)}",
+        f"Print codes that may name two cards (print-code-collisions.csv): {len(collisions)}",
         f"Codes with another Konami ID in the previous copies: {len(changed)}",
         *[f"  {code}: previous {previous[code]}, current {held[code]}" for code in changed[:50]],
         "Candidates by origin:",

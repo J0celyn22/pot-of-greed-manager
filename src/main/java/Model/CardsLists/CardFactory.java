@@ -1,5 +1,6 @@
 package Model.CardsLists;
 
+import Model.Database.PrintCodeToKonamiId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,6 +13,11 @@ import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 public class CardFactory {
 
     private static final Logger logger = LoggerFactory.getLogger(CardFactory.class);
+
+    /**
+     * Separates the print code from the pass code in a saved line, for a print code that names several cards.
+     */
+    static final char PRINT_CODE_PASS_CODE_SEPARATOR = '=';
 
     // ------------------------------------------------------------------
     // Internal helper
@@ -175,6 +181,10 @@ public class CardFactory {
         String konamiIdStr;
         try {
             konamiIdStr = getPrintCodeToKonamiId().get(printCode);
+            if (!PrintCodeToKonamiId.candidatesOf(printCode).isEmpty()) {
+                // Several cards share this print code: the person chooses, so no card data is filled in.
+                return stubCard(printCode, true);
+            }
         } catch (Exception exception) {
             logger.error("createCardFromPrintCode: database error for print code '{}' — {}",
                     printCode, exception.getMessage());
@@ -243,6 +253,12 @@ public class CardFactory {
         if (id == null) {
             logger.warn("createCard: id is null — returning empty card");
             return new Card();
+        }
+        int separator = id.indexOf(PRINT_CODE_PASS_CODE_SEPARATOR);
+        if (separator > 0) {
+            Card card = createCardFromPassCode(id.substring(separator + 1).trim());
+            card.setPrintCode(id.substring(0, separator).trim());
+            return card;
         }
         if (id.contains("-") && !id.startsWith("-")) {
             return createCardFromPrintCode(id);

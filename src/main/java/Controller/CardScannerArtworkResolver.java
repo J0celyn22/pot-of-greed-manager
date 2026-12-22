@@ -42,7 +42,8 @@ final class CardScannerArtworkResolver {
     static List<CardScannerArtworkGallery.ArtworkOption> buildArtworkOptions(List<Card> artworkOptions) {
         List<CardScannerArtworkGallery.ArtworkOption> options = new ArrayList<>();
         for (Card artworkCard : artworkOptions) {
-            options.add(new CardScannerArtworkGallery.ArtworkOption(artworkCard, artworkCard.getArtNumber()));
+            options.add(new CardScannerArtworkGallery.ArtworkOption(
+                    artworkCard, artworkIdentifier(artworkOptions, artworkCard)));
         }
         return options;
     }
@@ -67,10 +68,23 @@ final class CardScannerArtworkResolver {
             return null;
         }
         for (Card candidateArtworkCard : artworkOptions) {
-            if (artworkId.equals(candidateArtworkCard.getArtNumber())) {
+            if (artworkId.equals(artworkIdentifier(artworkOptions, candidateArtworkCard))) {
                 return candidateArtworkCard;
             }
         }
         return null;
+    }
+
+    /**
+     * The art number, or the pass code when several cards of the list share that art number (different cards under one
+     * print code).
+     */
+    private static String artworkIdentifier(List<Card> artworkOptions, Card artworkCard) {
+        String artNumber = artworkCard.getArtNumber();
+        if (artNumber == null) {
+            return null;
+        }
+        long sameNumber = artworkOptions.stream().filter(card -> artNumber.equals(card.getArtNumber())).count();
+        return sameNumber > 1 ? artworkCard.getPassCode() : artNumber;
     }
 }

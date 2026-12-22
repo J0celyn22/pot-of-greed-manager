@@ -73,6 +73,9 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
   deck, `+` don't remove, `*n` specific artwork n. The `|` part is written only when condition, rarity or tags exist.
   `S` (owned but substandard) and the `Nx` multiplier do not exist in this file: they belong to the OuicheList files
   (`ouichelist.md`, "Saved files: grammar", `[S4-80]`).
+  A print code that names several cards is written `<printCode>=<passCode>` once a card is chosen (`DL1-001=…`), so
+  that the next load is not ambiguous; other print codes are written alone (confirmed by you, 22/12/2026, `[S4-135]`;
+  `card-database.md` section 7 point 5).
   Every flag, `D` alone included, is preceded by the comma. `[S4-65]` A card the database does not recognise keeps its
   original code on save (confirmed by you, 06/12/2026). `[S4-64]`
 - **Specific artwork:** `*n` is written only when the card's "specific artwork" flag is set; a card without it saves no

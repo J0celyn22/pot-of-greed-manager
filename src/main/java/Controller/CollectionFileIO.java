@@ -203,6 +203,7 @@ public class CollectionFileIO {
             setMyCardsCollection(new OwnedCardsCollection(filePathStr));
 
             myCollectionIsLoaded = true;
+            PrintCodeChoicePrompt.askAfterLoading(getMyCardsCollection());
         }
     }
 

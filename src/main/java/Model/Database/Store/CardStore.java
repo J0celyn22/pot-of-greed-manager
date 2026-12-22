@@ -1,5 +1,6 @@
 package Model.Database.Store;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -47,6 +48,13 @@ public interface CardStore {
     Set<String> heldSetCodes();
 
     PrintCodeTable loadPrintCodeTable();
+
+    /**
+     * Replaces the whole content of the manual print code table (print code to Konami IDs, in order).
+     */
+    void replaceManualPrintCodes(Map<String, List<Integer>> codes);
+
+    Map<String, List<Integer>> loadManualPrintCodes();
 
     /**
      * Pass codes answered by {@code cardinfo.php?konami_id=}, kept until a manifest names the Konami ID.

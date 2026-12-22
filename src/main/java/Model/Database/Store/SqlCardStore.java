@@ -46,6 +46,7 @@ public final class SqlCardStore implements CardStore {
             throw new NewerSchemaException("the card database is newer than this program (schema " + version
                     + "): update the program");
         }
+        sql.execute(CardStoreSql.CREATE_MANUAL_PRINT_CODES);
     }
 
     @Override
@@ -159,6 +160,29 @@ public final class SqlCardStore implements CardStore {
     @Override
     public void removePrintCodes(String setCode) {
         sql.execute(CardStoreSql.DELETE_PRINT_CODES, setCode);
+    }
+
+    @Override
+    public void replaceManualPrintCodes(Map<String, List<Integer>> codes) {
+        sql.transaction(() -> {
+            sql.execute(CardStoreSql.DELETE_MANUAL_PRINT_CODES);
+            for (Map.Entry<String, List<Integer>> entry : codes.entrySet()) {
+                for (int position = 0; position < entry.getValue().size(); position++) {
+                    sql.execute(CardStoreSql.INSERT_MANUAL_PRINT_CODE, entry.getKey(), (long) position,
+                            (long) entry.getValue().get(position));
+                }
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public Map<String, List<Integer>> loadManualPrintCodes() {
+        Map<String, List<Integer>> codes = new LinkedHashMap<>();
+        for (List<Object> row : sql.query(CardStoreSql.SELECT_MANUAL_PRINT_CODES)) {
+            codes.computeIfAbsent((String) row.get(0), key -> new ArrayList<>()).add(((Long) row.get(1)).intValue());
+        }
+        return codes;
     }
 
     @Override

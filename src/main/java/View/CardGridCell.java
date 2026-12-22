@@ -56,7 +56,7 @@ class CardGridCell extends GridCell<CardElement> {
      * they are skipped along with the computation when outer.unsortedMarkingEnabled
      * is false, to avoid the per-card sorting-rule cost when unsorted marking is off.
      */
-    private java.util.List<String[]> currentTooltips = new java.util.ArrayList<>();
+    private List<String[]> currentTooltips = new ArrayList<>();
     /**
      * Repaints only this cell's selection border when {@link Controller.SelectionHighlightRegistry}
      * flips the subscribed element's property — the reactive counterpart to the
@@ -194,10 +194,10 @@ class CardGridCell extends GridCell<CardElement> {
             // Collect ALL elements from the entire TreeView in display order so that
             // SHIFT+click range selection spans across multiple groups/lists.
             TreeView<String> parentTreeView = outer.getTreeView();
-            java.util.List<CardElement> allElementsInTreeOrder =
+            List<CardElement> allElementsInTreeOrder =
                     (parentTreeView != null)
                             ? outer.collectAllElementsInTreeOrder(parentTreeView.getRoot())
-                            : new java.util.ArrayList<>();
+                            : new ArrayList<>();
 
             if (event.isControlDown()) {
                 Controller.SelectionManager.toggleElementSelection(clickedCardElement);
@@ -229,9 +229,9 @@ class CardGridCell extends GridCell<CardElement> {
             if (outer.isInArchetypeGroup()) {
                 // Archetype cards are read-only — behave like a right-pane (ADD) drag.
                 // Collect the FULL selection as the drag payload.
-                java.util.List<Card> cards = new java.util.ArrayList<>();
+                List<Card> cards = new ArrayList<>();
                 cards.add(draggedCardElement.getCard());
-                java.util.Set<CardElement> selectedElements =
+                Set<CardElement> selectedElements =
                         Controller.SelectionManager.getSelectedMiddleElements();
                 if ("MIDDLE".equals(Controller.SelectionManager.getActivePart())
                         && selectedElements.size() > 1 && selectedElements.contains(draggedCardElement)) {
@@ -243,7 +243,7 @@ class CardGridCell extends GridCell<CardElement> {
                 }
 
                 // Ghost is capped at 5 images — visual only, does not affect payload.
-                java.util.List<Image> ghostImages = new java.util.ArrayList<>();
+                List<Image> ghostImages = new ArrayList<>();
                 int ghostCount = Math.min(cards.size(), 5);
                 for (int i = 0; i < ghostCount; i++) {
                     Card ghostCard = cards.get(i);
@@ -271,9 +271,9 @@ class CardGridCell extends GridCell<CardElement> {
             }
 
             // Collect the FULL selection as the drag payload — no cap here.
-            java.util.Set<CardElement> selected =
+            Set<CardElement> selected =
                     Controller.SelectionManager.getSelectedMiddleElements();
-            java.util.List<CardElement> dragElements = new java.util.ArrayList<>();
+            List<CardElement> dragElements = new ArrayList<>();
             dragElements.add(draggedCardElement);
             if ("MIDDLE".equals(Controller.SelectionManager.getActivePart())
                     && selected.size() > 1 && selected.contains(draggedCardElement)) {
@@ -285,7 +285,7 @@ class CardGridCell extends GridCell<CardElement> {
             }
 
             // Ghost is capped at 5 images — visual only, does not affect payload.
-            java.util.List<Image> ghostImages = new java.util.ArrayList<>();
+            List<Image> ghostImages = new ArrayList<>();
             int ghostCount = Math.min(dragElements.size(), 5);
             for (int i = 0; i < ghostCount; i++) {
                 CardElement dragElement = dragElements.get(i);
@@ -453,13 +453,13 @@ class CardGridCell extends GridCell<CardElement> {
 
             // Capture move context so OuicheList notifications can be fired after
             // D&C rebuilds are queued (ensuring correct runLater ordering).
-            java.util.Set<CardsGroup> moveSourceGroups = null;
-            java.util.List<CardElement> movedElements = null;
-            java.util.Map<CardElement, Integer> originalIndices = java.util.Map.of();
+            Set<CardsGroup> moveSourceGroups = null;
+            List<CardElement> movedElements = null;
+            Map<CardElement, Integer> originalIndices = Map.of();
 
             if (isMiddle) {
-                java.util.List<CardElement> srcElements =
-                        new java.util.ArrayList<>(Controller.DragDropManager.getDraggedElements());
+                List<CardElement> srcElements =
+                        new ArrayList<>(Controller.DragDropManager.getDraggedElements());
                 // Don't move onto itself
                 if (srcElements.size() == 1 && srcElements.get(0) == anchor) {
                     logger.warn("setupDragTarget dropped: dragged element {} matches drop-target "
@@ -469,7 +469,7 @@ class CardGridCell extends GridCell<CardElement> {
                     return;
                 }
                 if (realGroup != null) {
-                    java.util.List<CardElement> realSrcElements = new java.util.ArrayList<>();
+                    List<CardElement> realSrcElements = new ArrayList<>();
                     for (CardElement ephemeralElement : srcElements) {
                         CardElement realElement =
                                 CardGroupRegistry.resolveRealElementForOuicheListElement(ephemeralElement);
@@ -503,9 +503,9 @@ class CardGridCell extends GridCell<CardElement> {
                     }
                 }
             } else {
-                java.util.List<Model.CardsLists.Card> srcCards =
-                        new java.util.ArrayList<>(Controller.DragDropManager.getDraggedCards());
-                java.util.List<CardElement> newlyAddedElements = new java.util.ArrayList<>();
+                List<Card> srcCards =
+                        new ArrayList<>(Controller.DragDropManager.getDraggedCards());
+                List<CardElement> newlyAddedElements = new ArrayList<>();
                 CardGroupRegistry.dropInsertIntoGroup(
                         effectiveGroup, insertionIndex, null, srcCards, newlyAddedElements);
                 // My Collection only: open edit popup for cards dropped without a printCode.
@@ -523,9 +523,9 @@ class CardGridCell extends GridCell<CardElement> {
             // A pure intra-group reorder (every element's source group is this same
             // target group) repositions the matching slot instead.
             if (moveSourceGroups != null && movedElements != null) {
-                final java.util.List<CardElement> capturedMoved = movedElements;
+                final List<CardElement> capturedMoved = movedElements;
                 final CardsGroup capturedEffectiveGroup = effectiveGroup;
-                final java.util.Map<CardElement, Integer> capturedOriginalIndices = originalIndices;
+                final Map<CardElement, Integer> capturedOriginalIndices = originalIndices;
                 boolean anyCrossGroup = moveSourceGroups.stream()
                         .anyMatch(sourceGroup -> sourceGroup != capturedEffectiveGroup);
                 if (anyCrossGroup) {
@@ -550,14 +550,14 @@ class CardGridCell extends GridCell<CardElement> {
 
     // Helper: remove the given CardElement from the owned collection and refresh UI.
     // Tries MenuActionHandler.handleRemove(...) first, falls back to direct removal.
-    void removeCardElement(Model.CardsLists.CardElement cardElement) {
+    void removeCardElement(CardElement cardElement) {
         if (cardElement == null) {
             return;
         }
 
         // 1) Try centralized handler via reflection if available
         try {
-            java.lang.reflect.Method m = Controller.MenuActionHandler.class.getMethod("handleRemove", Model.CardsLists.CardElement.class);
+            java.lang.reflect.Method m = Controller.MenuActionHandler.class.getMethod("handleRemove", CardElement.class);
             if (m != null) {
                 m.invoke(null, cardElement);
                 // Ask UI to refresh
@@ -597,9 +597,9 @@ class CardGridCell extends GridCell<CardElement> {
         // List.remove(Object), which would match by CardElement#equals and could remove a
         // different, value-equal copy) and then removed by index.
         try {
-            Model.CardsLists.OwnedCardsCollection owned = null;
+            OwnedCardsCollection owned = null;
             try {
-                owned = Model.CardsLists.OuicheList.getMyCardsCollection();
+                owned = OuicheList.getMyCardsCollection();
             } catch (Throwable ignored) {
             }
             if (owned == null) {
@@ -608,18 +608,18 @@ class CardGridCell extends GridCell<CardElement> {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    owned = Model.CardsLists.OuicheList.getMyCardsCollection();
+                    owned = OuicheList.getMyCardsCollection();
                 } catch (Throwable ignored) {
                 }
             }
             if (owned != null && owned.getOwnedCollection() != null) {
                 outer:
-                for (Model.CardsLists.Box b : owned.getOwnedCollection()) {
+                for (Box b : owned.getOwnedCollection()) {
                     if (b == null) continue;
                     if (b.getContent() != null) {
-                        for (Model.CardsLists.CardsGroup g : b.getContent()) {
+                        for (CardsGroup g : b.getContent()) {
                             if (g == null || g.getCardList() == null) continue;
-                            List<Model.CardsLists.CardElement> observableCardList =
+                            List<CardElement> observableCardList =
                                     CardGroupRegistry.observableListFor(g);
                             int indexOfElementToRemove = -1;
                             for (int index = 0; index < observableCardList.size(); index++) {
@@ -637,11 +637,11 @@ class CardGridCell extends GridCell<CardElement> {
                         }
                     }
                     if (b.getSubBoxes() != null) {
-                        for (Model.CardsLists.Box sb : b.getSubBoxes()) {
+                        for (Box sb : b.getSubBoxes()) {
                             if (sb == null || sb.getContent() == null) continue;
-                            for (Model.CardsLists.CardsGroup g : sb.getContent()) {
+                            for (CardsGroup g : sb.getContent()) {
                                 if (g == null || g.getCardList() == null) continue;
-                                List<Model.CardsLists.CardElement> observableCardList =
+                                List<CardElement> observableCardList =
                                         CardGroupRegistry.observableListFor(g);
                                 int indexOfElementToRemove = -1;
                                 for (int index = 0; index < observableCardList.size(); index++) {
@@ -736,7 +736,7 @@ class CardGridCell extends GridCell<CardElement> {
         if (isMiddleMultiSelectActive()) {
             // Multi-selection in the middle pane: copy full CardElement snapshots
             // so condition, rarity, and custom tags are preserved.
-            java.util.List<CardElement> elementsToCopy = new java.util.ArrayList<>();
+            List<CardElement> elementsToCopy = new ArrayList<>();
             for (CardElement element : Controller.SelectionManager.getSelectedMiddleElements()) {
                 if (element.getCard() != null) {
                     elementsToCopy.add(element);
@@ -749,7 +749,7 @@ class CardGridCell extends GridCell<CardElement> {
                 currentItem.getCard())) {
             // Right pane: only bare Card objects available; no per-copy metadata.
             Controller.CardClipboard.copyCards(
-                    new java.util.ArrayList<>(
+                    new ArrayList<>(
                             Controller.SelectionManager.getSelectedCards()));
         } else {
             // Single card: preserve full element if in the middle pane (My Collection,
@@ -803,7 +803,7 @@ class CardGridCell extends GridCell<CardElement> {
             wrapper.setEffect(null);
             wrapper.setStyle("-fx-background-color: transparent;");
             currentGlowPriority = 0;
-            currentTooltips = new java.util.ArrayList<>();
+            currentTooltips = new ArrayList<>();
             setGraphic(wrapper);
             return;
         }
@@ -895,7 +895,7 @@ class CardGridCell extends GridCell<CardElement> {
         // needs-sorting/upgrade/downgrade tooltips in section 1c, which are skipped
         // (along with their underlying computation) when unsortedMarkingEnabled is false.
         // Each entry: [message, cssColor]
-        java.util.List<String[]> tooltips = new java.util.ArrayList<>();
+        List<String[]> tooltips = new ArrayList<>();
         int glowPriority = 0;
         try {
             Card card = cardElement.getCard();
@@ -912,6 +912,13 @@ class CardGridCell extends GridCell<CardElement> {
                 glowPriority = 4;
                 tooltips.add(new String[]{
                         CardHoverPopup.SUBSTANDARD_QUALITY_WARNING, "#EB9E34"});
+            }
+
+            // ── Print code naming several cards, none chosen yet (always shown) ────────
+            if (cardElement.isAwaitingCardChoice()) {
+                glowPriority = 4;
+                tooltips.add(new String[]{
+                        "This print code names several cards: edit the card to choose one.", "#ff3333"});
             }
 
             // ── My Collection completeness warnings (always shown in tooltip) ─────────
@@ -1284,18 +1291,18 @@ class CardGridCell extends GridCell<CardElement> {
         if (group == null) return null;
         List<CardElement> list = group.getCardList();
         if (list == null) return null;
-        Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList =
+        DecksAndCollectionsList decksAndCollectionsList =
                 Controller.UserInterfaceFunctions.getDecksList();
         if (decksAndCollectionsList == null) return null;
         if (decksAndCollectionsList.getCollections() != null) {
-            for (Model.CardsLists.ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
+            for (ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
                 if (themeCollection == null) continue;
                 if (list == themeCollection.getCardsList() || list == themeCollection.getExceptionsToNotAdd())
                     return themeCollection;
                 if (themeCollection.getLinkedDecks() != null) {
-                    for (List<Model.CardsLists.Deck> unit : themeCollection.getLinkedDecks()) {
+                    for (List<Deck> unit : themeCollection.getLinkedDecks()) {
                         if (unit == null) continue;
-                        for (Model.CardsLists.Deck deck : unit) {
+                        for (Deck deck : unit) {
                             if (deck == null) continue;
                             if (list == deck.getMainDeck()
                                     || list == deck.getExtraDeck()
@@ -1306,7 +1313,7 @@ class CardGridCell extends GridCell<CardElement> {
             }
         }
         if (decksAndCollectionsList.getDecks() != null) {
-            for (Model.CardsLists.Deck deck : decksAndCollectionsList.getDecks()) {
+            for (Deck deck : decksAndCollectionsList.getDecks()) {
                 if (deck == null) continue;
                 if (list == deck.getMainDeck()
                         || list == deck.getExtraDeck()
@@ -1316,14 +1323,14 @@ class CardGridCell extends GridCell<CardElement> {
         return null;
     }
 
-    void removeCardElementFromDecksList(Model.CardsLists.CardElement cardElement) {
+    void removeCardElementFromDecksList(CardElement cardElement) {
         if (cardElement == null) return;
         try {
             if (getGridView() == null || getGridView().getItems() == null) return;
             @SuppressWarnings("unchecked")
             javafx.collections.ObservableList<CardElement> items =
                     (javafx.collections.ObservableList<CardElement>) getGridView().getItems();
-            java.util.Iterator<Model.CardsLists.CardElement> it = items.iterator();
+            Iterator<CardElement> it = items.iterator();
             while (it.hasNext()) {
                 if (it.next() == cardElement) {
                     it.remove();
@@ -1338,7 +1345,7 @@ class CardGridCell extends GridCell<CardElement> {
                     }
                     if (owner != null) {
                         Controller.UserInterfaceFunctions.markDirty(owner);
-                        if (owner instanceof Model.CardsLists.ThemeCollection) {
+                        if (owner instanceof ThemeCollection) {
                             Controller.UserInterfaceFunctions.setPendingDecksFullRebuild();
                         }
                     } else {
@@ -1404,9 +1411,9 @@ class CardGridCell extends GridCell<CardElement> {
      * "DeckName / Main|Extra|Side Deck"       → standalone deck list
      * "CollName / DeckName / Main|Extra|Side" → linked deck list
      */
-    public List<Model.CardsLists.CardElement> resolveDecksTargetList(String path) {
+    public List<CardElement> resolveDecksTargetList(String path) {
         if (path == null || path.trim().isEmpty()) return null;
-        Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList =
+        DecksAndCollectionsList decksAndCollectionsList =
                 Controller.UserInterfaceFunctions.getDecksList();
         if (decksAndCollectionsList == null) return null;
 
@@ -1414,7 +1421,7 @@ class CardGridCell extends GridCell<CardElement> {
         for (int i = 0; i < parts.length; i++) parts[i] = parts[i].trim();
         if (parts.length == 0) return null;
 
-        String lastLower = parts[parts.length - 1].toLowerCase(java.util.Locale.ROOT);
+        String lastLower = parts[parts.length - 1].toLowerCase(Locale.ROOT);
         boolean isMain = lastLower.equals("main deck");
         boolean isExtra = lastLower.equals("extra deck");
         boolean isSide = lastLower.equals("side deck");
@@ -1423,7 +1430,7 @@ class CardGridCell extends GridCell<CardElement> {
 
         // "CollName" → collection cards list
         if (parts.length == 1 && !isMain && !isExtra && !isSide && !isExcl) {
-            Model.CardsLists.ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
+            ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
             if (themeCollection != null) {
                 if (themeCollection.getCardsList() == null) themeCollection.setCardsList(new ArrayList<>());
                 return themeCollection.getCardsList();
@@ -1433,7 +1440,7 @@ class CardGridCell extends GridCell<CardElement> {
 
         // "CollName / Exclusion List"
         if (parts.length == 2 && isExcl) {
-            Model.CardsLists.ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
+            ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
             if (themeCollection != null) {
                 if (themeCollection.getExceptionsToNotAdd() == null)
                     themeCollection.setExceptionsToNotAdd(new ArrayList<>());
@@ -1444,7 +1451,7 @@ class CardGridCell extends GridCell<CardElement> {
 
         // "DeckName / Main|Extra|Side Deck"  (standalone deck)
         if (parts.length == 2 && (isMain || isExtra || isSide)) {
-            Model.CardsLists.Deck deck = findStandaloneDeckByDisplayName(parts[0], decksAndCollectionsList);
+            Deck deck = findStandaloneDeckByDisplayName(parts[0], decksAndCollectionsList);
             if (deck != null) {
                 if (isMain) return deck.getMainDeck();
                 if (isExtra) return deck.getExtraDeck();
@@ -1455,9 +1462,9 @@ class CardGridCell extends GridCell<CardElement> {
 
         // "CollName / DeckName / Main|Extra|Side Deck"  (linked deck)
         if (parts.length == 3 && (isMain || isExtra || isSide)) {
-            Model.CardsLists.ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
+            ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
             if (themeCollection != null) {
-                Model.CardsLists.Deck deck = findLinkedDeckByDisplayName(parts[1], themeCollection);
+                Deck deck = findLinkedDeckByDisplayName(parts[1], themeCollection);
                 if (deck != null) {
                     if (isMain) return deck.getMainDeck();
                     if (isExtra) return deck.getExtraDeck();
@@ -1473,32 +1480,32 @@ class CardGridCell extends GridCell<CardElement> {
 // Target-list resolution helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-    private Model.CardsLists.ThemeCollection findCollByDisplayName(
-            String displayName, Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList) {
+    private ThemeCollection findCollByDisplayName(
+            String displayName, DecksAndCollectionsList decksAndCollectionsList) {
         if (decksAndCollectionsList == null || decksAndCollectionsList.getCollections() == null) return null;
-        for (Model.CardsLists.ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
+        for (ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
             if (themeCollection == null) continue;
             if (CardNameUtils.sanitize(themeCollection.getName()).equals(displayName)) return themeCollection;
         }
         return null;
     }
 
-    private Model.CardsLists.Deck findStandaloneDeckByDisplayName(
-            String displayName, Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList) {
+    private Deck findStandaloneDeckByDisplayName(
+            String displayName, DecksAndCollectionsList decksAndCollectionsList) {
         if (decksAndCollectionsList == null || decksAndCollectionsList.getDecks() == null) return null;
-        for (Model.CardsLists.Deck deck : decksAndCollectionsList.getDecks()) {
+        for (Deck deck : decksAndCollectionsList.getDecks()) {
             if (deck == null) continue;
             if (CardNameUtils.sanitize(deck.getName()).equals(displayName)) return deck;
         }
         return null;
     }
 
-    private Model.CardsLists.Deck findLinkedDeckByDisplayName(
-            String displayName, Model.CardsLists.ThemeCollection themeCollection) {
+    private Deck findLinkedDeckByDisplayName(
+            String displayName, ThemeCollection themeCollection) {
         if (themeCollection == null || themeCollection.getLinkedDecks() == null) return null;
-        for (List<Model.CardsLists.Deck> unit : themeCollection.getLinkedDecks()) {
+        for (List<Deck> unit : themeCollection.getLinkedDecks()) {
             if (unit == null) continue;
-            for (Model.CardsLists.Deck deck : unit) {
+            for (Deck deck : unit) {
                 if (deck == null) continue;
                 if (CardNameUtils.sanitize(deck.getName()).equals(displayName)) return deck;
             }
@@ -1513,7 +1520,7 @@ class CardGridCell extends GridCell<CardElement> {
      */
     boolean isDecksTargetEmpty(String[] parts, boolean isExclusion) {
         try {
-            Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList =
+            DecksAndCollectionsList decksAndCollectionsList =
                     Controller.UserInterfaceFunctions.getDecksList();
             if (decksAndCollectionsList == null) return false;
 
@@ -1521,33 +1528,33 @@ class CardGridCell extends GridCell<CardElement> {
 
             // ── Collection-level targets ─────────────────────────────────────
             if (decksAndCollectionsList.getCollections() != null) {
-                for (Model.CardsLists.ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
+                for (ThemeCollection themeCollection : decksAndCollectionsList.getCollections()) {
                     if (themeCollection == null) continue;
                     String tcName = themeCollection.getName() == null ? "" : themeCollection.getName().trim();
                     if (!collName.equals(tcName)) continue;
 
                     if (isExclusion) {
-                        java.util.List<Model.CardsLists.CardElement> exc =
+                        List<CardElement> exc =
                                 themeCollection.getExceptionsToNotAdd();
                         return exc == null || exc.isEmpty();
                     }
                     if (parts.length == 1) {
-                        java.util.List<Model.CardsLists.CardElement> cl = themeCollection.getCardsList();
+                        List<CardElement> cl = themeCollection.getCardsList();
                         return cl == null || cl.isEmpty();
                     }
                     // "CollName / DeckName / Main|Extra|Side Deck"
                     if (parts.length >= 3 && themeCollection.getLinkedDecks() != null) {
                         String deckName = parts[1].trim();
                         String section = parts[parts.length - 1].trim().toLowerCase(
-                                java.util.Locale.ROOT);
-                        for (java.util.List<Model.CardsLists.Deck> unit :
+                                Locale.ROOT);
+                        for (List<Deck> unit :
                                 themeCollection.getLinkedDecks()) {
                             if (unit == null) continue;
-                            for (Model.CardsLists.Deck deck : unit) {
+                            for (Deck deck : unit) {
                                 if (deck == null) continue;
                                 String candidateDeckName = deck.getName() == null ? "" : deck.getName().trim();
                                 if (!deckName.equals(candidateDeckName)) continue;
-                                java.util.List<Model.CardsLists.CardElement> lst =
+                                List<CardElement> lst =
                                         section.contains("extra") ? deck.getExtraDeck()
                                                 : section.contains("side") ? deck.getSideDeck()
                                                 : deck.getMainDeck();
@@ -1561,12 +1568,12 @@ class CardGridCell extends GridCell<CardElement> {
             // ── Standalone deck targets ("DeckName / Main|Extra|Side Deck") ──
             if (parts.length >= 2 && decksAndCollectionsList.getDecks() != null) {
                 String section = parts[parts.length - 1].trim().toLowerCase(
-                        java.util.Locale.ROOT);
-                for (Model.CardsLists.Deck deck : decksAndCollectionsList.getDecks()) {
+                        Locale.ROOT);
+                for (Deck deck : decksAndCollectionsList.getDecks()) {
                     if (deck == null) continue;
                     String candidateDeckName = deck.getName() == null ? "" : deck.getName().trim();
                     if (!collName.equals(candidateDeckName)) continue;
-                    java.util.List<Model.CardsLists.CardElement> lst =
+                    List<CardElement> lst =
                             section.contains("extra") ? deck.getExtraDeck()
                                     : section.contains("side") ? deck.getSideDeck()
                                     : deck.getMainDeck();
@@ -1587,7 +1594,7 @@ class CardGridCell extends GridCell<CardElement> {
         // Use only getItem() — the CardElement in the cell being right-clicked.
         // SelectionManager holds stale state from previous interactions and must
         // not be used here; it would show incompatible sections for other cards.
-        Model.CardsLists.CardElement item = getItem();
+        CardElement item = getItem();
         if (item == null || item.getCard() == null) return true;
         return Utils.DeckCompatibility.isCompatibleWith(item.getCard(), sectionName);
     }
@@ -1606,7 +1613,7 @@ class CardGridCell extends GridCell<CardElement> {
      */
     Object resolveDecksTargetOwner(String path) {
         if (path == null) return null;
-        Model.CardsLists.DecksAndCollectionsList decksAndCollectionsList =
+        DecksAndCollectionsList decksAndCollectionsList =
                 Controller.UserInterfaceFunctions.getDecksList();
         if (decksAndCollectionsList == null) return null;
 
@@ -1614,7 +1621,7 @@ class CardGridCell extends GridCell<CardElement> {
         for (int i = 0; i < parts.length; i++) parts[i] = parts[i].trim();
         if (parts.length == 0) return null;
 
-        String lastLower = parts[parts.length - 1].toLowerCase(java.util.Locale.ROOT);
+        String lastLower = parts[parts.length - 1].toLowerCase(Locale.ROOT);
         boolean isMain = lastLower.equals("main deck");
         boolean isExtra = lastLower.equals("extra deck");
         boolean isSide = lastLower.equals("side deck");
@@ -1627,14 +1634,14 @@ class CardGridCell extends GridCell<CardElement> {
         }
         // "DeckName / Main|Extra|Side Deck"
         if (parts.length == 2 && (isMain || isExtra || isSide)) {
-            Model.CardsLists.Deck deck = findStandaloneDeckByDisplayName(parts[0], decksAndCollectionsList);
+            Deck deck = findStandaloneDeckByDisplayName(parts[0], decksAndCollectionsList);
             if (deck != null) return deck;
         }
         // "CollName / DeckName / Main|Extra|Side Deck"
         if (parts.length == 3 && (isMain || isExtra || isSide)) {
-            Model.CardsLists.ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
+            ThemeCollection themeCollection = findCollByDisplayName(parts[0], decksAndCollectionsList);
             if (themeCollection != null) {
-                Model.CardsLists.Deck deck = findLinkedDeckByDisplayName(parts[1], themeCollection);
+                Deck deck = findLinkedDeckByDisplayName(parts[1], themeCollection);
                 if (deck != null) return deck;
             }
         }
@@ -1646,6 +1653,6 @@ class CardGridCell extends GridCell<CardElement> {
      * cell (0 = none, higher wins) and the full list of hover-tooltip warning
      * entries (each {@code [message, cssColor]}) collected regardless of priority.
      */
-    private record GlowComputationResult(int glowPriority, java.util.List<String[]> tooltips) {
+    private record GlowComputationResult(int glowPriority, List<String[]> tooltips) {
     }
 }

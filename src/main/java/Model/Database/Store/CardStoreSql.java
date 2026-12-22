@@ -46,6 +46,12 @@ public final class CardStoreSql {
     public static final String SELECT_SETS = "SELECT passcode, set_code FROM card_set";
     public static final String SELECT_FACTS_OF = "SELECT key, value FROM card_fact WHERE passcode = ? ORDER BY key";
     public static final String SELECT_ALL_FACTS = "SELECT passcode, key, value FROM card_fact ORDER BY passcode, key";
+    // Desktop only, outside the schema shared with the phone: the content of the manual print code files.
+    public static final String CREATE_MANUAL_PRINT_CODES = "CREATE TABLE IF NOT EXISTS print_code_manual (print_code TEXT NOT NULL, position INTEGER NOT NULL, konami_id INTEGER NOT NULL, PRIMARY KEY (print_code, position)) WITHOUT ROWID";
+    public static final String DELETE_MANUAL_PRINT_CODES = "DELETE FROM print_code_manual";
+    public static final String INSERT_MANUAL_PRINT_CODE = "INSERT INTO print_code_manual(print_code, position, konami_id) VALUES (?, ?, ?)";
+    public static final String SELECT_MANUAL_PRINT_CODES = "SELECT print_code, konami_id FROM print_code_manual ORDER BY print_code, position";
+
     public static final String DELETE_PRINT_CODES = "DELETE FROM print_code WHERE set_code = ?";
     public static final String INSERT_PRINT_CODE = "INSERT OR REPLACE INTO print_code(set_code, suffix, konami_id) VALUES (?, ?, ?)";
     public static final String SELECT_SET_CODES = "SELECT DISTINCT set_code FROM print_code";
