@@ -189,6 +189,14 @@ def read_english_names(store_file):
         connection.close()
 
 
+def write_previous_values(path, previous):
+    """Writes every value of the older copies, which the conflict file of print_code_review.py compares."""
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["print_code", "konami_id"])
+        writer.writerows(sorted(previous.items()))
+
+
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=Path("Database"))
@@ -269,6 +277,7 @@ def main():
             writer.writerow([print_code, "|".join(reasons[print_code]), origin,
                              "|".join(str(konami_id) for konami_id in konami_ids),
                              "|".join(names.get(pass_code, "") for pass_code in sorted(pass_codes))])
+    write_previous_values(arguments.output / "print-code-previous.csv", previous)
     with open(arguments.output / "print-code-collisions.csv", "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["print_code", "kind", "konami_ids", "english_names"])

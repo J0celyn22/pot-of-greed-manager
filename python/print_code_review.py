@@ -1,36 +1,40 @@
 """Builds the manual print code files from the results of the audit and of Yugipedia (card-database.md section 7
-point 5, [S4-138]).
+point 5, [S4-138], [S4-139]).
 
-`export` writes target/print-code-review.csv: only the print codes that need a decision (the two sources differ, the
-page states no Konami ID, Yugipedia has no page for a candidate, one print code may name two cards). The owner fills
-the column "decision": y (the value of Yugipedia), c (the candidate), a Konami ID, several separated by |, or nothing
-(the code is left out). A new export keeps the decisions already entered.
+`export` writes two files in target/:
+- print-code-conflicts.csv: the print codes for which the sources name different cards, or one source names several. One
+  column per source. The column "decision" takes the name of a source column, a Konami ID, several separated by |, or
+  nothing (nothing is written).
+- print-code-review.csv: the other print codes that need a decision (the page states no Konami ID, Yugipedia has no page
+  for a candidate). The column "decision" takes y (the value of Yugipedia), c (the candidate), a Konami ID, several
+  separated by |, or nothing (the code is left out).
+A new export keeps the decisions already entered.
 
 `apply` writes Database/printcode_manual/<set>-<region>.json from the values that need no decision and from the
-decisions. An invalid decision stops it before anything is written.
+decisions of both files. An invalid decision stops it before anything is written.
 
+    python python/print_code_audit.py --previous <older set files>
     python python/print_code_review.py export
     python python/print_code_review.py apply
 """
 import argparse
 import csv
 import json
-import re
 import sqlite3
 import sys
 import urllib.parse
 from collections import defaultdict
 from pathlib import Path
 
-from print_code_audit import PRINT_CODE, read_set_files
+from print_code_audit import EUROPEAN_REGIONS, PRINT_CODE, read_set_files
+from print_code_yugipedia import identify, read_name_index
 
 WIKI_URL = "https://yugipedia.com/wiki/"
 ACCEPTED_STATUSES = ("confirmed by the earlier candidate", "found", "found by name", "found, not in the card store")
 COLUMNS = ["print_code", "reason", "link", "yugipedia_page", "yugipedia_id", "candidate_id", "candidate_name", "origin",
            "decision"]
-
-PREVIOUS_DIFFERENCE = re.compile(r"^\s+(\S+): previous (\d+), current (\d+)\s*$", re.MULTILINE)
-
+SOURCES = ["set_files", "manual", "previous_copy", "ygoprodeck", "other_language", "yugipedia"]
+CONFLICT_COLUMNS = ["print_code", "link", *SOURCES, "card_names", "decision"]
 
 def read_csv(path):
     """Returns the rows of a CSV file written by these tools, or saved again by a spreadsheet with ; or ,."""
@@ -63,26 +67,110 @@ def read_names(store_file):
         connection.close()
 
 
-def read_previous_differences(audit_file):
-    """Returns the codes that the earlier copies give to another card, as collision rows (from print-code-audit.txt)."""
-    if not audit_file.is_file():
-        return []
-    text = audit_file.read_text(encoding="utf-8", errors="replace")
-    return [{"print_code": print_code, "konami_ids": f"{current}|{previous}", "english_names": "earlier copy differs"}
-            for print_code, previous, current in PREVIOUS_DIFFERENCE.findall(text)]
+def read_card_store(store_file):
+    """Returns ({Konami ID: pass code}, {print code: Konami IDs of YGOPRODeck})."""
+    if not store_file.is_file():
+        return {}, {}
+    connection = sqlite3.connect(store_file.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        pass_codes, konami_id_by_pass_code = {}, {}
+        for konami_id, pass_code in connection.execute("SELECT konami_id, passcode FROM konami ORDER BY konami_id"):
+            pass_codes[konami_id] = pass_code
+            konami_id_by_pass_code.setdefault(pass_code, konami_id)
+        ygoprodeck = defaultdict(set)
+        for pass_code, print_code in connection.execute("SELECT passcode, set_code FROM card_set"):
+            if pass_code in konami_id_by_pass_code:
+                ygoprodeck[print_code.strip().upper()].add(konami_id_by_pass_code[pass_code])
+    finally:
+        connection.close()
+    return pass_codes, {print_code: sorted(konami_ids) for print_code, konami_ids in ygoprodeck.items()}
 
 
-def review_rows(report, cache, candidates, collisions, prefilled, held):
-    """Returns {print code: row} of the codes that need a decision."""
+def read_values(folder):
+    """Returns {print code: list of Konami IDs} of the set files of a folder, lists kept whole."""
+    values = {}
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.json")):
+            try:
+                for key, value in json.loads(path.read_text(encoding="utf-8")).items():
+                    if value is not None:
+                        print_code = (key if "-" in key else path.stem + key).upper()
+                        values[print_code] = [int(part) for part in (value if isinstance(value, list) else [value])]
+            except (OSError, ValueError, TypeError, AttributeError) as error:
+                print(f"Unreadable set file {path}: {error}")
+    return values
+
+
+def other_language_values(print_codes, sources):
+    """Returns {print code: Konami IDs of the same number in the other European languages}, for the codes that neither
+    the set files nor the manual files hold."""
+    positions = defaultdict(lambda: defaultdict(set))
+    for source in (sources["set_files"], sources["ygoprodeck"]):
+        for print_code, konami_ids in source.items():
+            match = PRINT_CODE.match(print_code)
+            if match and match.group(2) in EUROPEAN_REGIONS:
+                prefix, region, digits = match.groups()
+                positions[(prefix, int(digits))][region].update(konami_ids)
+    values = {}
+    for print_code in print_codes:
+        match = PRINT_CODE.match(print_code)
+        if not match or match.group(2) not in EUROPEAN_REGIONS:
+            continue
+        if print_code in sources["set_files"] or print_code in sources["manual"]:
+            continue
+        prefix, region, digits = match.groups()
+        konami_ids = set()
+        for other_region, other_ids in positions.get((prefix, int(digits)), {}).items():
+            if other_region != region:
+                konami_ids.update(other_ids)
+        if konami_ids:
+            values[print_code] = sorted(konami_ids)
+    return values
+
+
+def find_conflicts(sources, pass_codes, extra_codes=()):
+    """Returns {print code: {source: Konami IDs}} where the sources name different cards, or one names several.
+
+    Two Konami IDs of the same pass code are the same card.
+    """
+    print_codes = set(extra_codes)
+    for name, values in sources.items():
+        # A print code held by the set files alone cannot conflict.
+        if name != "set_files":
+            print_codes.update(values)
+    print_codes.update(code for code, konami_ids in sources["set_files"].items() if len(konami_ids) > 1)
+    sources = {**sources, "other_language": other_language_values(print_codes, sources)}
+    conflicts = {}
+    for print_code in print_codes:
+        values = {name: sources[name][print_code] for name in SOURCES if print_code in sources.get(name, {})}
+        cards = {frozenset(pass_codes.get(konami_id, -konami_id) for konami_id in konami_ids)
+                 for konami_ids in values.values()}
+        if len(cards) > 1 or any(len(card) > 1 for card in cards):
+            conflicts[print_code] = values
+    return conflicts
+
+
+def conflict_row(print_code, values, title, names):
+    konami_ids = dict.fromkeys(konami_id for name in SOURCES for konami_id in values.get(name, []))
+    row = {name: "|".join(str(konami_id) for konami_id in values.get(name, [])) for name in SOURCES}
+    row.update(print_code=print_code, link=WIKI_URL + urllib.parse.quote((title or print_code).replace(" ", "_")),
+               card_names=" | ".join(f"{konami_id} = {names.get(str(konami_id), '?')}" for konami_id in konami_ids),
+               decision="")
+    return row
+
+
+def review_rows(report, cache, candidates, prefilled, held, settled, yugipedia):
+    """Returns {print code: row} of the codes that need a decision and are not in the conflict file."""
     rows = {}
 
     def add(print_code, reason, candidate_id):
-        answer = cache.get(print_code) or {}
-        title = answer.get("title", "")
+        if print_code in settled:
+            return
+        title = (cache.get(print_code) or {}).get("title", "")
         rows[print_code] = {
             "print_code": print_code, "reason": reason,
             "link": WIKI_URL + urllib.parse.quote((title or print_code).replace(" ", "_")),
-            "yugipedia_page": title, "yugipedia_id": str(answer.get("database_id") or ""),
+            "yugipedia_page": title, "yugipedia_id": "|".join(str(i) for i in yugipedia.get(print_code, [])),
             "candidate_id": candidate_id, "origin": candidates.get(print_code, {}).get("candidate_origin", ""),
             "decision": ""}
 
@@ -99,13 +187,26 @@ def review_rows(report, cache, candidates, collisions, prefilled, held):
         if konami_id is not None and print_code not in asked and print_code not in held and PRINT_CODE.match(
                 print_code):
             add(print_code, "not asked to Yugipedia", str(konami_id))
-    for row in collisions:
-        konami_ids = [konami_id for konami_id in row["konami_ids"].split("|") if konami_id]
-        first = str(held.get(row["print_code"], ""))
-        # The card of the set files comes first in a list ([S4-131]).
-        konami_ids.sort(key=lambda konami_id: konami_id != first)
-        add(row["print_code"], "may name two cards: " + row["english_names"], "|".join(konami_ids))
     return rows
+
+
+def parse_conflict_decision(row):
+    """Returns the Konami ID, the list of Konami IDs or None of one conflict row; raises ValueError when invalid."""
+    decision = (row.get("decision") or "").strip()
+    if not decision:
+        return None
+    if decision.lower() in SOURCES:
+        decision = (row.get(decision.lower()) or "").strip()
+        if not decision:
+            raise ValueError("this source has no value")
+    return to_value(row, decision)
+
+
+def to_value(row, decision):
+    konami_ids = [int(part) for part in decision.split("|")]
+    if not PRINT_CODE.match(row["print_code"]):
+        raise ValueError("not a print code, maybe changed by the spreadsheet")
+    return konami_ids[0] if len(konami_ids) == 1 else konami_ids
 
 
 def parse_decision(row):
@@ -115,26 +216,26 @@ def parse_decision(row):
         return None
     if decision.lower() in ("y", "c"):
         decision = (row.get("yugipedia_id" if decision.lower() == "y" else "candidate_id") or "").strip()
-    konami_ids = [int(part) for part in decision.split("|")]
-    if not PRINT_CODE.match(row["print_code"]):
-        raise ValueError("not a print code, maybe changed by the spreadsheet")
-    return konami_ids[0] if len(konami_ids) == 1 else konami_ids
+    return to_value(row, decision)
 
 
-def collect_values(report, review):
+def collect_values(report, review, conflicts=()):
     """Returns (values needing no decision, decided values, error messages)."""
-    in_review = {row["print_code"] for row in review}
+    in_review = {row["print_code"] for row in [*review, *conflicts]}
     accepted = {row["print_code"]: int(row["konami_id"]) for row in report
                 if row["status"] in ACCEPTED_STATUSES and row["print_code"] not in in_review}
     decided, errors = {}, []
-    for line, row in enumerate(review, start=2):
-        try:
-            value = parse_decision(row)
-        except ValueError as error:
-            errors.append(f"line {line}, {row['print_code']}, decision '{row.get('decision')}': {error}")
-            continue
-        if value is not None:
-            decided[row["print_code"]] = value
+    for file_name, rows, parse in (("review", review, parse_decision),
+                                   ("conflicts", conflicts, parse_conflict_decision)):
+        for line, row in enumerate(rows, start=2):
+            try:
+                value = parse(row)
+            except ValueError as error:
+                errors.append(
+                    f"{file_name} line {line}, {row['print_code']}, decision '{row.get('decision')}': {error}")
+                continue
+            if value is not None:
+                decided[row["print_code"]] = value
     return accepted, decided, errors
 
 
@@ -158,40 +259,89 @@ def write_manual_files(folder, accepted, decided):
     return len(files)
 
 
+def keep_decisions(rows, previous_rows):
+    for previous in previous_rows:
+        if previous.get("decision") and previous["print_code"] in rows:
+            rows[previous["print_code"]]["decision"] = previous["decision"]
+
+
+def carry_review_decisions(conflicts, review_file_rows):
+    """Moves to the conflict rows the decisions entered in the review file before the code became a conflict."""
+    for previous in review_file_rows:
+        row = conflicts.get(previous["print_code"])
+        if row is None or row["decision"]:
+            continue
+        try:
+            value = parse_decision(previous)
+        except ValueError:
+            continue
+        if value is not None:
+            row["decision"] = "|".join(str(i) for i in value) if isinstance(value, list) else str(value)
+
+
+def write_rows(path, columns, rows):
+    with open(path, "w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, columns, delimiter=";")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def export(arguments):
     report = read_csv(arguments.output / "yugipedia-report.csv")
     if not report:
         sys.exit("No yugipedia-report.csv: run print_code_yugipedia.py first.")
+    previous_file = arguments.output / "print-code-previous.csv"
+    if not previous_file.is_file():
+        sys.exit("No print-code-previous.csv: run print_code_audit.py again, with --previous <older set files>.")
+    store_file = arguments.database / "cards.sqlite"
+    set_folder = arguments.database / "ygoresources" / "printcode"
+    held = read_set_files(set_folder)
+    if not store_file.is_file() or not held:
+        sys.exit(f"Card store or set files not found in {arguments.database}. Use --database.")
     cache_file = arguments.output / "yugipedia_cache" / "codes.json"
     cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.is_file() else {}
     candidates = {row["print_code"]: row for row in read_csv(arguments.output / "print-code-candidates.csv")}
-    held = read_set_files(arguments.database / "ygoresources" / "printcode")
-    collisions = read_previous_differences(arguments.output / "print-code-audit.txt")
-    collisions += read_csv(arguments.output / "print-code-collisions.csv")
-    rows = review_rows(report, cache, candidates, collisions,
-                       read_json_folder(arguments.output / "printcode_prefill"), held)
+    pass_codes, ygoprodeck = read_card_store(store_file)
+    name_index = read_name_index(store_file)
+    yugipedia = {}
+    for print_code, answer in cache.items():
+        konami_id = identify(answer, name_index, set(pass_codes))[1]
+        if konami_id is not None:
+            yugipedia[print_code] = [konami_id]
+    sources = {"set_files": read_values(set_folder), "manual": read_values(arguments.manual),
+               "previous_copy": {row["print_code"]: [int(row["konami_id"])] for row in read_csv(previous_file)},
+               "ygoprodeck": ygoprodeck, "yugipedia": yugipedia}
+    names = read_names(store_file)
+    conflicts = {print_code: conflict_row(print_code, values, (cache.get(print_code) or {}).get("title", ""), names)
+                 for print_code, values in find_conflicts(sources, pass_codes, candidates).items()}
+    rows = review_rows(report, cache, candidates, read_json_folder(arguments.output / "printcode_prefill"), held,
+                       conflicts, yugipedia)
     review_file = arguments.output / "print-code-review.csv"
-    for previous in read_csv(review_file):
-        if previous.get("decision") and previous["print_code"] in rows:
-            rows[previous["print_code"]]["decision"] = previous["decision"]
-    names = read_names(arguments.database / "cards.sqlite")
+    conflict_file = arguments.output / "print-code-conflicts.csv"
+    previous_review = read_csv(review_file)
+    keep_decisions(conflicts, read_csv(conflict_file))
+    carry_review_decisions(conflicts, previous_review)
+    keep_decisions(rows, previous_review)
     for row in rows.values():
         row["candidate_name"] = " | ".join(names.get(konami_id, "") for konami_id in row["candidate_id"].split("|"))
-    with open(review_file, "w", newline="", encoding="utf-8-sig") as handle:
-        writer = csv.DictWriter(handle, COLUMNS, delimiter=";")
-        writer.writeheader()
-        writer.writerows(sorted(rows.values(), key=lambda row: (row["reason"], row["origin"], row["print_code"])))
-    print(f"{len(rows)} print codes to review in {review_file}")
+    write_rows(conflict_file, CONFLICT_COLUMNS, [conflicts[print_code] for print_code in sorted(conflicts)])
+    write_rows(review_file, COLUMNS,
+               sorted(rows.values(), key=lambda row: (row["reason"], row["origin"], row["print_code"])))
+    for name, values in sources.items():
+        print(f"  {name}: {len(values)} print codes")
+    print(f"{len(conflicts)} conflicts in {conflict_file}")
+    print(f"{len(rows)} other print codes to review in {review_file}")
 
 
 def apply(arguments):
     report = read_csv(arguments.output / "yugipedia-report.csv")
-    review = read_csv(arguments.output / "print-code-review.csv")
-    if not report or not review:
+    review_file = arguments.output / "print-code-review.csv"
+    conflict_file = arguments.output / "print-code-conflicts.csv"
+    if not report or not review_file.is_file() or not conflict_file.is_file():
         sys.exit("Run export first.")
     if not arguments.manual.is_dir():
         sys.exit(f"{arguments.manual} does not exist: add the submodule first.")
-    accepted, decided, errors = collect_values(report, review)
+    accepted, decided, errors = collect_values(report, read_csv(review_file), read_csv(conflict_file))
     if errors:
         sys.exit("Nothing written.\n" + "\n".join(errors))
     file_count = write_manual_files(arguments.manual, accepted, decided)

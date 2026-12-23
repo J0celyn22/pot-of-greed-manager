@@ -227,6 +227,39 @@ def select_codes(arguments, held):
     return sorted(codes)
 
 
+def check_set_files(codes, cache, held, name_index, known_konami_ids):
+    """Returns the summary lines comparing the answers of Yugipedia with the set files."""
+    counts = defaultdict(int)
+    for print_code in codes:
+        if print_code not in cache:
+            continue
+        konami_id = identify(cache[print_code], name_index, known_konami_ids)[1]
+        if konami_id is None:
+            counts["not identified by Yugipedia"] += 1
+        else:
+            counts["same card" if konami_id == held[print_code] else "different Konami ID"] += 1
+    return [f"  {outcome}: {count}" for outcome, count in sorted(counts.items())]
+
+
+def select_set_file_codes(arguments, held):
+    """Returns the print codes of the set files, those of the sets named by --sets only when it is given."""
+    wanted = {name.strip().upper() for name in arguments.sets.split(",") if name.strip()}
+    codes = []
+    for print_code in sorted(held):
+        match = PRINT_CODE.match(print_code)
+        if match and (not wanted or f"{match.group(1)}-{match.group(2)}" in wanted):
+            codes.append(print_code)
+    return codes
+
+
+def write_summary(folder, name, summary, stopped):
+    if stopped:
+        summary.append(f"Stopped early: {stopped}. Run again: the cache keeps what was read.")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text("\n".join(summary) + "\n", encoding="utf-8")
+    print("\n".join(summary))
+
+
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--contact", required=True, help="an address or a page, written in the User-Agent")
@@ -237,6 +270,9 @@ def parse_arguments():
     parser.add_argument("--sets", default="", help="for example CORI-FR,SD3-FR; else the sets of the audit")
     parser.add_argument("--all-origins", action="store_true",
                         help="also the codes that have a candidate from an earlier copy or YGOPRODeck")
+    parser.add_argument("--verify-sets", action="store_true",
+                        help="ask for the codes that the set files already hold, to compare them (only fills the cache; "
+                             "--sets narrows it); print_code_review.py export then lists the differences")
     parser.add_argument("--limit", type=int, default=200, help="maximum number of requests of this run")
     return parser.parse_args()
 
@@ -252,7 +288,7 @@ def main():
     fetcher = Fetcher(cache_folder, arguments.contact, limit=arguments.limit)
     cache_file = cache_folder / "codes.json"
     cache = read_cache(cache_file)
-    codes = select_codes(arguments, held)
+    codes = select_set_file_codes(arguments, held) if arguments.verify_sets else select_codes(arguments, held)
     pending = [code for code in codes if code not in cache]
 
     summary = [f"Print codes to ask: {len(codes)}, already in the cache: {len(codes) - len(pending)}"]
@@ -269,6 +305,11 @@ def main():
             print(f"{min(start + CODES_PER_REQUEST, len(pending))} / {len(pending)}", flush=True)
     except StopRun as reason:
         stopped = str(reason)
+
+    if arguments.verify_sets:
+        summary += check_set_files(codes, cache, held, name_index, known_konami_ids)
+        write_summary(arguments.output, "yugipedia-set-check.txt", summary, stopped)
+        return
 
     report_rows, completed = [], {}
     statuses = defaultdict(int)
@@ -291,10 +332,7 @@ def main():
     file_count = write_prefilled_files(prefill_folder, completed) if completed else 0
     summary += [f"  {status}: {count}" for status, count in sorted(statuses.items())]
     summary.append(f"Prefilled files written: {file_count}")
-    if stopped:
-        summary.append(f"Stopped early: {stopped}. Run again: the cache keeps what was read.")
-    (arguments.output / "yugipedia-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
-    print("\n".join(summary))
+    write_summary(arguments.output, "yugipedia-summary.txt", summary, stopped)
 
 
 if __name__ == "__main__":

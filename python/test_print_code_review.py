@@ -22,25 +22,22 @@ REPORT = [report_row("A-EN001", "found", "1"),
 
 class ReviewTest(unittest.TestCase):
     def rows(self):
-        collisions = [{"print_code": "DL1-001", "konami_ids": "4740|4205", "english_names": "TER|Penguin"}]
-        return tool.review_rows(REPORT, {"A-EN002": {"title": "Mask Token", "database_id": 9}}, {}, collisions, {},
-                                {"DL1-001": 4205})
+        return tool.review_rows(REPORT, {"A-EN002": {"title": "Mask Token", "database_id": 9}}, {}, {}, {}, set(),
+                                {"A-EN002": [9]})
 
     def test_only_the_codes_needing_a_decision_are_listed(self):
         rows = self.rows()
-        self.assertEqual(sorted(rows), ["A-EN002", "A-EN003", "A-EN004", "DL1-001"])
+        self.assertEqual(sorted(rows), ["A-EN002", "A-EN003", "A-EN004"])
         self.assertEqual((rows["A-EN002"]["yugipedia_id"], rows["A-EN002"]["candidate_id"]), ("9", "2"))
         self.assertEqual(rows["A-EN002"]["link"], "https://yugipedia.com/wiki/Mask_Token")
-        self.assertEqual(rows["DL1-001"]["candidate_id"], "4205|4740")
 
     def test_decisions(self):
         rows = self.rows()
         rows["A-EN002"]["decision"] = "y"
         rows["A-EN004"]["decision"] = "c"
-        rows["DL1-001"]["decision"] = "c"
         accepted, decided, errors = tool.collect_values(REPORT, list(rows.values()))
         self.assertEqual(accepted, {"A-EN001": 1})
-        self.assertEqual(decided, {"A-EN002": 9, "A-EN004": 4, "DL1-001": [4205, 4740]})
+        self.assertEqual(decided, {"A-EN002": 9, "A-EN004": 4})
         self.assertEqual(errors, [])
 
     def test_invalid_decision_is_reported(self):
@@ -55,20 +52,53 @@ class ReviewTest(unittest.TestCase):
             tool.write_manual_files(Path(folder), {"A-EN001": 1}, {"A-EN002": 9})
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"A-EN001": 100, "A-EN002": 9})
 
-    def test_reads_the_differences_with_the_earlier_copies(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "print-code-audit.txt"
-            path.write_text("Codes with another Konami ID: 1\r\n  DL1-002: previous 4310, current 4983\r\n",
-                            encoding="utf-8")
-            self.assertEqual([(row["print_code"], row["konami_ids"]) for row in tool.read_previous_differences(path)],
-                             [("DL1-002", "4983|4310")])
-
     def test_reads_a_file_saved_with_semicolons_or_commas(self):
         with tempfile.TemporaryDirectory() as folder:
             for delimiter in ";,":
                 path = Path(folder) / "review.csv"
                 path.write_text(f"print_code{delimiter}decision\nA-EN001{delimiter}12\n", encoding="utf-8-sig")
                 self.assertEqual(tool.read_csv(path), [{"print_code": "A-EN001", "decision": "12"}])
+
+
+def sources(**values):
+    return {**{name: {} for name in tool.SOURCES if name != "other_language"}, **values}
+
+
+class ConflictTest(unittest.TestCase):
+    def test_a_difference_with_the_set_files_is_a_conflict(self):
+        found = tool.find_conflicts(sources(set_files={"A-EN001": [1], "A-EN002": [2]},
+                                            previous_copy={"A-EN001": [9]}, yugipedia={"A-EN002": [2]}), {})
+        self.assertEqual(found, {"A-EN001": {"set_files": [1], "previous_copy": [9]}})
+
+    def test_two_konami_ids_of_one_card_are_no_conflict(self):
+        self.assertEqual(tool.find_conflicts(sources(set_files={"A-EN001": [1]}, yugipedia={"A-EN001": [2]}),
+                                             {1: 100, 2: 100}), {})
+
+    def test_other_languages_are_compared_for_a_code_that_the_set_files_lack(self):
+        found = tool.find_conflicts(sources(set_files={"A-EN001": [1], "A-DE001": [2]},
+                                            previous_copy={"A-FR001": [1]}), {})
+        self.assertEqual(found, {"A-FR001": {"previous_copy": [1], "other_language": [1, 2]}})
+
+    def test_one_source_naming_several_cards_is_a_conflict(self):
+        found = tool.find_conflicts(sources(ygoprodeck={"A-EN001": [1, 2]}), {})
+        self.assertEqual(found, {"A-EN001": {"ygoprodeck": [1, 2]}})
+
+    def test_decision_names_a_source_or_konami_ids(self):
+        rows = [tool.conflict_row(code, {"set_files": [1], "yugipedia": [9]}, "", {})
+                for code in ("A-EN001", "A-EN002", "A-EN003")]
+        rows[0]["decision"], rows[1]["decision"] = "yugipedia", "1|9"
+        report = [report_row("A-EN003", "found", "9")]
+        self.assertEqual(tool.collect_values(report, [], rows), ({}, {"A-EN001": 9, "A-EN002": [1, 9]}, []))
+
+    def test_a_source_without_value_is_an_invalid_decision(self):
+        row = tool.conflict_row("A-EN001", {"set_files": [1], "yugipedia": [9]}, "", {})
+        row["decision"] = "ygoprodeck"
+        self.assertEqual(len(tool.collect_values([], [], [row])[2]), 1)
+
+    def test_a_decision_of_the_review_file_moves_to_the_conflict(self):
+        conflicts = {"A-EN001": tool.conflict_row("A-EN001", {"set_files": [1]}, "", {})}
+        tool.carry_review_decisions(conflicts, [{"print_code": "A-EN001", "decision": "y", "yugipedia_id": "9"}])
+        self.assertEqual(conflicts["A-EN001"]["decision"], "9")
 
 
 if __name__ == "__main__":

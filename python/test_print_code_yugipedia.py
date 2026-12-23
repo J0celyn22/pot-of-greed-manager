@@ -120,5 +120,17 @@ class FetcherTest(unittest.TestCase):
             self.fetcher([], limit=0).resolve(["A"])
 
 
+class SetCheckTest(unittest.TestCase):
+    def test_compares_the_answers_with_the_set_files(self):
+        held = {"A-EN001": 1, "A-EN002": 2, "A-EN003": 3, "B-FR001": 4}
+        arguments = type("Arguments", (), {"sets": "A-EN"})()
+        codes = tool.select_set_file_codes(arguments, held)
+        self.assertEqual(codes, ["A-EN001", "A-EN002", "A-EN003"])
+        cache = {"A-EN001": {"title": "One", "database_id": 1}, "A-EN002": {"title": "Two", "database_id": 9},
+                 "A-EN003": None}
+        self.assertEqual(tool.check_set_files(codes, cache, held, {}, {1, 9}),
+                         ["  different Konami ID: 1", "  not identified by Yugipedia: 1", "  same card: 1"])
+
+
 if __name__ == "__main__":
     unittest.main()

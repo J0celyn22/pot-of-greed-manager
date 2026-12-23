@@ -166,7 +166,7 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    owner, 22/12/2026):** opening the files one by one is too long; the owner reviews one CSV that
    keeps only the conflicts and the elements to correct, and the final files are generated from it
    (`python/print_code_review.py`: `export`, then `apply`). Listed: the two sources differ, the page states no Konami
-   ID, Yugipedia has no page for a candidate, a candidate that was not asked, a possible collision. Written without
+   ID, Yugipedia has no page for a candidate, a candidate that was not asked. Written without
    review: the values that Yugipedia gives and that no candidate contradicts `[CONFIRM]`. A code without a decision and
    a code with no candidate and no page are left out. Done: the read-only audit
    `python/print_code_audit.py`, which writes prefilled files. **Reading the manual files (confirmed by you,
@@ -185,8 +185,19 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    the phone and rewritten at each load (removing an entry gives the set file value back); an unreadable file or value
    is
    logged and skipped; where one card is expected, the first identifier of the list is used. The Desktop scanner reads
-   text only (no Draw2), so the person picks the card.
+   text only (no Draw2), so the person picks the card. **Conflicts (`[S4-139]`, confirmed by you, 23/12/2026).** Every
+   print code for which the sources name different
+   cards, or one source names several, is listed in `target/print-code-conflicts.csv`, one column per source (set files,
+   manual files, older copy, YGOPRODeck, other language, Yugipedia), and not in the review file. The other languages
+   are compared only for a code that neither the set files nor the manual files hold. The decision names a source or
+   gives the Konami IDs; `apply` carries it to the manual files. An empty decision writes nothing: the value of the set
+   file, when there is one, stays. The audit writes the older copies to `print-code-previous.csv` for this. **Check of
+   the set files (`[S4-140]`, confirmed by you, 23/12/2026).** The codes that the set files already hold are
+   also compared with Yugipedia (`print_code_yugipedia.py --verify-sets`); the differences are conflicts.
 6. Clean up the code of the old card database (the code that the store replaced). Not started; not to be forgotten.
+   **Scope (`[S4-141]`, confirmed by you, 23/12/2026).** Nothing of the old code is kept except what the new code uses.
+   What can be adapted to the new code is adapted, when the result is cleaner. No code is kept as history, to limit the
+   changes, or for compatibility with things no longer used.
 
 ## 8. Code state (18/12/2026) and decisions
 
