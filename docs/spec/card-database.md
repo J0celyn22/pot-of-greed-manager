@@ -140,7 +140,8 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    and are never written by the application; on a different value the manual one wins and the difference is logged.
    Codes deduced from other sources (an older copy of the set files, YGOPRODeck, which holds English codes only, or the
    numbering of another language, which differs for some old structure decks) are candidates for the manual files only:
-   the application never resolves a code from them, and the owner checks every number by hand. A hand edit of a held set
+   the application never resolves a code from them, and the owner checks every number by hand (replaced by `[S4-138]`).
+   A hand edit of a held set
    file is neither read again (a set already in the store is not imported again) nor kept (a file named by a manifest is
    downloaded again), hence the separate folder. All languages are completed, whatever the language of the owner's
    collection (a card that he could buy one day must
@@ -161,7 +162,13 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    tool does not read the set card list pages. Yugipedia redirects a card number to the page of its card, and the tool
    asks for the missing codes by groups of 50, takes the Konami ID that the page states (else the card named by the page
    title), and stops at once when the codes of the set files sent as a control do not give their Konami ID `[CONFIRM]`
-   (a first version searched for the set card list pages and found none of 173, 22/12/2026). Done: the read-only audit
+   (a first version searched for the set card list pages and found none of 173, 22/12/2026). **Review (`[S4-138]`,
+   owner, 22/12/2026):** opening the files one by one is too long; the owner reviews one CSV that
+   keeps only the conflicts and the elements to correct, and the final files are generated from it
+   (`python/print_code_review.py`: `export`, then `apply`). Listed: the two sources differ, the page states no Konami
+   ID, Yugipedia has no page for a candidate, a candidate that was not asked, a possible collision. Written without
+   review: the values that Yugipedia gives and that no candidate contradicts `[CONFIRM]`. A code without a decision and
+   a code with no candidate and no page are left out. Done: the read-only audit
    `python/print_code_audit.py`, which writes prefilled files. **Reading the manual files (confirmed by you,
    22/12/2026).** The folder is `Database/printcode_manual/`, versioned (`[S4-133]`). It is a Git
    submodule: the files live in their own repository, `J0celyn22/pot-of-greed-manager-printcodes`, apart from the code
