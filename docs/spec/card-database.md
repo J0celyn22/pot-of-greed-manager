@@ -193,7 +193,13 @@ same files (`tools/carddata_test`, `run_carddata_test.ps1`). How the Desktop che
    gives the Konami IDs; `apply` carries it to the manual files. An empty decision writes nothing: the value of the set
    file, when there is one, stays. The audit writes the older copies to `print-code-previous.csv` for this. **Check of
    the set files (`[S4-140]`, confirmed by you, 23/12/2026).** The codes that the set files already hold are
-   also compared with Yugipedia (`print_code_yugipedia.py --verify-sets`); the differences are conflicts.
+   also compared with Yugipedia (`print_code_yugipedia.py --verify-sets`); the differences are conflicts. **Number
+   width (`[S4-142]`, confirmed by you, 23/12/2026).** A print code whose number has fewer digits
+   than at least 80 % of the codes of the same set and letters (the letters separate the special cards) is listed with
+   the expected code in `target/print-code-widths.csv`
+   (`print_code_review.py widths`, which rewrites no other file). Some short numbers are genuine, so nothing is written
+   without a decision. **Done (25/12/2026).** The manual files are generated, pushed to the submodule and tried in the
+   application.
 6. Clean up the code of the old card database (the code that the store replaced). Not started; not to be forgotten.
    **Scope (`[S4-141]`, confirmed by you, 23/12/2026).** Nothing of the old code is kept except what the new code uses.
    What can be adapted to the new code is adapted, when the result is cleaner. No code is kept as history, to limit the

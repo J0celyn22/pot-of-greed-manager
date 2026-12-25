@@ -100,6 +100,16 @@ class ConflictTest(unittest.TestCase):
         tool.carry_review_decisions(conflicts, [{"print_code": "A-EN001", "decision": "y", "yugipedia_id": "9"}])
         self.assertEqual(conflicts["A-EN001"]["decision"], "9")
 
+    def test_lists_only_the_outliers_of_a_series(self):
+        codes = [f"A-DE{number:03d}" for number in range(1, 9)] + ["A-DE09", "A-ENSE1", "A-JP000", "A-JPY00",
+                                                                   "A-JPY01", "A-JPY02", "A-JPP02", "B-EN001"] + [
+                    f"B-EN{number:02d}" for number in range(2, 11)]
+        rows = tool.width_rows({"set_files": {code: [9] for code in codes}})
+        self.assertEqual(list(rows), ["A-DE09"])
+        self.assertEqual(rows["A-DE09"]["expected_code"], "A-DE009")
+        rows["A-DE09"]["decision"] = "y"
+        self.assertEqual(tool.width_decisions(list(rows.values())), ({"A-DE009": 9}, []))
+
 
 if __name__ == "__main__":
     unittest.main()

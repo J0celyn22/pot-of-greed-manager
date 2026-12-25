@@ -10,11 +10,16 @@ point 5, [S4-138], [S4-139]).
   separated by |, or nothing (the code is left out).
 A new export keeps the decisions already entered.
 
+`widths` writes target/print-code-widths.csv: the print codes whose number has fewer digits than at least
+80 % of the codes of the same set and letters ([S4-142]), with the expected code. It rewrites no other file. The column "decision" takes y (write
+the Konami ID of the column konami_id under the expected code), a Konami ID, several separated by |, or nothing.
+
 `apply` writes Database/printcode_manual/<set>-<region>.json from the values that need no decision and from the
 decisions of both files. An invalid decision stops it before anything is written.
 
     python python/print_code_audit.py --previous <older set files>
     python python/print_code_review.py export
+    python python/print_code_review.py widths
     python python/print_code_review.py apply
 """
 import argparse
@@ -34,6 +39,8 @@ ACCEPTED_STATUSES = ("confirmed by the earlier candidate", "found", "found by na
 COLUMNS = ["print_code", "reason", "link", "yugipedia_page", "yugipedia_id", "candidate_id", "candidate_name", "origin",
            "decision"]
 SOURCES = ["set_files", "manual", "previous_copy", "ygoprodeck", "other_language", "yugipedia"]
+SERIES_SHARE = 0.8
+WIDTH_COLUMNS = ["print_code", "expected_code", "konami_id", "card_name", "expected_known", "decision"]
 CONFLICT_COLUMNS = ["print_code", "link", *SOURCES, "card_names", "decision"]
 
 def read_csv(path):
@@ -148,6 +155,55 @@ def find_conflicts(sources, pass_codes, extra_codes=()):
         if len(cards) > 1 or any(len(card) > 1 for card in cards):
             conflicts[print_code] = values
     return conflicts
+
+
+def width_rows(sources):
+    """Returns {print code: row} of the outliers of a series: the codes whose number is not as wide as nearly all the
+    numbers of the same set and the same letters ([S4-142]). The letters separate the special cards from the others."""
+    values = defaultdict(dict)
+    for name, source in sources.items():
+        for print_code, konami_ids in source.items():
+            values[print_code][name] = konami_ids
+    widths = defaultdict(lambda: defaultdict(int))
+    for print_code in values:
+        match = PRINT_CODE.match(print_code)
+        if match:
+            widths[match.group(1, 2)][len(match.group(3))] += 1
+    rows = {}
+    for print_code, held in values.items():
+        match = PRINT_CODE.match(print_code)
+        if not match:
+            continue
+        prefix, region, digits = match.groups()
+        counts = widths[(prefix, region)]
+        width = max(counts, key=lambda size: (counts[size], size))
+        expected = f"{prefix}-{region}{int(digits):0{width}d}"
+        if len(digits) >= width or counts[width] < SERIES_SHARE * sum(counts.values()):
+            continue
+        rows[print_code] = {"print_code": print_code, "expected_code": expected,
+                            "konami_id": joined_ids(held.values()), "card_name": "",
+                            "expected_known": joined_ids(values.get(expected, {}).values()), "decision": ""}
+    return rows
+
+
+def joined_ids(id_lists):
+    return "|".join(str(konami_id) for konami_id in dict.fromkeys(i for ids in id_lists for i in ids))
+
+
+def width_decisions(rows):
+    """Returns ({expected print code: value}, errors) of the decisions of the width file."""
+    decided, errors = {}, []
+    for line, row in enumerate(rows, start=2):
+        decision = (row.get("decision") or "").strip()
+        if not decision:
+            continue
+        try:
+            if decision.lower() == "y":
+                decision = row["konami_id"]
+            decided[row["expected_code"]] = to_value({"print_code": row["expected_code"]}, decision)
+        except ValueError as error:
+            errors.append(f"widths line {line}, {row['print_code']}, decision '{row['decision']}': {error}")
+    return decided, errors
 
 
 def conflict_row(print_code, values, title, names):
@@ -333,6 +389,31 @@ def export(arguments):
     print(f"{len(rows)} other print codes to review in {review_file}")
 
 
+def widths(arguments):
+    store_file = arguments.database / "cards.sqlite"
+    set_folder = arguments.database / "ygoresources" / "printcode"
+    set_values = read_values(set_folder)
+    if not store_file.is_file() or not set_values:
+        sys.exit(f"Card store or set files not found in {arguments.database}. Use --database.")
+    cache_file = arguments.output / "yugipedia_cache" / "codes.json"
+    cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.is_file() else {}
+    previous = read_csv(arguments.output / "print-code-previous.csv")
+    rows = width_rows({
+        "set_files": set_values, "manual": read_values(arguments.manual),
+        "previous_copy": {row["print_code"]: [int(row["konami_id"])] for row in previous},
+        "ygoprodeck": read_card_store(store_file)[1],
+        "yugipedia": {code: [int(answer["database_id"])] for code, answer in cache.items()
+                      if answer and answer.get("database_id")}})
+    width_file = arguments.output / "print-code-widths.csv"
+    keep_decisions(rows, read_csv(width_file))
+    names = read_names(store_file)
+    for row in rows.values():
+        row["card_name"] = " | ".join(names.get(i, "") for i in row["konami_id"].split("|"))
+    write_rows(width_file, WIDTH_COLUMNS, [rows[print_code] for print_code in sorted(rows)])
+    unknown = sum(not row["expected_known"] for row in rows.values())
+    print(f"{len(rows)} codes with another width in {width_file}, {unknown} whose expected code is unknown")
+
+
 def apply(arguments):
     report = read_csv(arguments.output / "yugipedia-report.csv")
     review_file = arguments.output / "print-code-review.csv"
@@ -342,6 +423,9 @@ def apply(arguments):
     if not arguments.manual.is_dir():
         sys.exit(f"{arguments.manual} does not exist: add the submodule first.")
     accepted, decided, errors = collect_values(report, read_csv(review_file), read_csv(conflict_file))
+    width_values, width_errors = width_decisions(read_csv(arguments.output / "print-code-widths.csv"))
+    decided.update(width_values)
+    errors += width_errors
     if errors:
         sys.exit("Nothing written.\n" + "\n".join(errors))
     file_count = write_manual_files(arguments.manual, accepted, decided)
@@ -350,12 +434,12 @@ def apply(arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("export", "apply"))
+    parser.add_argument("step", choices=("export", "widths", "apply"))
     parser.add_argument("--database", type=Path, default=Path("Database"))
     parser.add_argument("--manual", type=Path, default=Path("Database/printcode_manual"))
     parser.add_argument("--output", type=Path, default=Path("target"))
     arguments = parser.parse_args()
-    (export if arguments.step == "export" else apply)(arguments)
+    {"export": export, "widths": widths, "apply": apply}[arguments.step](arguments)
 
 
 if __name__ == "__main__":
