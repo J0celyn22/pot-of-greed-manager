@@ -87,15 +87,6 @@ final class RealDatabaseRestart {
                 reloaded.maps().passCodeToOtherPassCodes());
         compareMap(problems, "konamiIdToOtherKonamiIds", built.maps().konamiIdToOtherKonamiIds(),
                 reloaded.maps().konamiIdToOtherKonamiIds());
-        compareMap(problems, "konamiIdToArchetype", built.maps().konamiIdToArchetype(), reloaded.maps().konamiIdToArchetype());
-        List<Integer> builtOrder = new ArrayList<>(built.maps().cardPasscodesList());
-        List<Integer> reloadedOrder = new ArrayList<>(reloaded.maps().cardPasscodesList());
-        builtOrder.sort(null);
-        reloadedOrder.sort(null);
-        if (!builtOrder.equals(reloadedOrder)) {
-            problems.add("cardPasscodesList does not hold the same pass codes (" + builtOrder.size() + " built, "
-                    + reloadedOrder.size() + " read from the store)");
-        }
         return problems;
     }
 

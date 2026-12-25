@@ -20,9 +20,7 @@ class ManualPrintCodesTest {
 
     @AfterEach
     void forgetMaps() {
-        PrintCodeToKonamiId.createKonamiIdPrintCodeMaps(new PrintCodeTable());
-        new PrintCodeToKonamiId().setPrintCodeToKonamiId(null);
-        new PrintCodeToKonamiId().setKonamiIdToPrintCodes(null);
+        PrintCodeToKonamiId.forgetMaps();
     }
 
     @Test

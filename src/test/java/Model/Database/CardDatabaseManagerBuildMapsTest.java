@@ -1,5 +1,6 @@
 package Model.Database;
 
+import Model.Database.Source.CardIndexBuilder;
 import Model.Database.Source.CardInfoReader;
 import Model.Database.Source.CardInfoResult;
 import org.json.JSONArray;
@@ -68,11 +69,16 @@ class CardDatabaseManagerBuildMapsTest {
         return names;
     }
 
+    private static CardDatabaseManager.Maps buildMaps(Map<String, List<Integer>> englishNames, CardInfoResult cardInfo,
+                                                      CardDatabaseManager.KonamiIdResolver resolver) {
+        return CardDatabaseManager.mapsFromBuild(cardInfo, CardIndexBuilder.build(cardInfo, englishNames, null), resolver);
+    }
+
     @Test
     @DisplayName("B1: the konami_id field joins the card even when the name index does not know the name")
     void fieldJoin_withoutNameEntry() {
         Asked asked = new Asked();
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(names(), cardFile(card(100, "Alpha", 4001)), asked::ask);
+        CardDatabaseManager.Maps maps = buildMaps(names(), cardFile(card(100, "Alpha", 4001)), asked::ask);
 
         assertEquals(100, maps.konamiIdToPassCode().get(4001));
         assertEquals(4001, maps.passCodeToKonamiId().get(100));
@@ -84,7 +90,7 @@ class CardDatabaseManagerBuildMapsTest {
     @DisplayName("B2: every Konami ID listed for the name belongs to the card, the field one first")
     void everyKonamiIdOfTheNameBelongsToTheCard() {
         Asked asked = new Asked();
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(
+        CardDatabaseManager.Maps maps = buildMaps(
                 names("Alpha", new int[]{4002, 4001}), cardFile(card(100, "Alpha", 4001)), asked::ask);
 
         assertEquals(100, maps.konamiIdToPassCode().get(4001));
@@ -98,7 +104,7 @@ class CardDatabaseManagerBuildMapsTest {
     @DisplayName("B1: a card without the field still joins by its English name (fallback)")
     void nameFallback_whenNoField() {
         Asked asked = new Asked();
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(
+        CardDatabaseManager.Maps maps = buildMaps(
                 names("Beta", new int[]{5001}),
                 cardFile(card(100, "Alpha", 4001), card(200, "Beta", null)), asked::ask);
 
@@ -110,7 +116,7 @@ class CardDatabaseManagerBuildMapsTest {
     @DisplayName("B3: the network is asked once for each ID no card reaches, never for placeholders")
     void network_onlyForUnreachedIds() {
         Asked asked = new Asked();
-        CardDatabaseManager.buildMaps(
+        buildMaps(
                 names("Alpha", new int[]{4001}, "Ghost", new int[]{9001, -86, 0}),
                 cardFile(card(100, "Alpha", 4001)), asked::ask);
 
@@ -121,7 +127,7 @@ class CardDatabaseManagerBuildMapsTest {
     @DisplayName("B3: a card file without misc_info (asked without misc=yes) gives no network request at all")
     void noMiscInfo_noNetwork() {
         Asked asked = new Asked();
-        CardDatabaseManager.Maps maps = CardDatabaseManager.buildMaps(
+        CardDatabaseManager.Maps maps = buildMaps(
                 names("Alpha", new int[]{4001}, "Beta", new int[]{5001}),
                 cardFile(card(100, "Alpha", null), card(200, "Beta", null)), asked::ask);
 

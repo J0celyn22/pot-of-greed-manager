@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * and there is no timer.
  *
  * <p>Partitions. Same version; new version; cleared by id; cleared entirely; persisted in the card store (fetch_log); no
- * version known yet. The old timestamp format is covered by {@code LegacyStateImportTest}.</p>
+ * version known yet.</p>
  */
 class NotFoundAnswersTest {
 

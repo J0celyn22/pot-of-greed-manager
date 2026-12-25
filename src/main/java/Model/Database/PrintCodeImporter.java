@@ -75,7 +75,10 @@ final class PrintCodeImporter {
     }
 
     static Map<String, Integer> parse(String text) {
-        JSONObject object = new JSONObject(text);
+        return suffixesOf(new JSONObject(text));
+    }
+
+    private static Map<String, Integer> suffixesOf(JSONObject object) {
         Map<String, Integer> suffixes = new HashMap<>();
         for (String suffix : object.keySet()) {
             suffixes.put(suffix, object.getInt(suffix));
@@ -117,10 +120,6 @@ final class PrintCodeImporter {
             return;
         }
         String setCode = fileName.substring(0, fileName.length() - ".json".length());
-        Map<String, Integer> suffixes = new HashMap<>();
-        for (String suffix : content.keySet()) {
-            suffixes.put(suffix, content.getInt(suffix));
-        }
-        store.putPrintCodes(setCode, suffixes);
+        store.putPrintCodes(setCode, suffixesOf(content));
     }
 }

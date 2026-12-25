@@ -58,16 +58,8 @@ public final class CardNameIndex {
      */
     private static void buildNormalizedNameIndex() {
         normalizedNameToKonamiIds = new HashMap<>();
-        List<Map<Integer, String>> languageMaps = List.of(
-                KonamiIdToNames.getKonamiIdToEnNames(),
-                KonamiIdToNames.getKonamiIdToFrNames(),
-                KonamiIdToNames.getKonamiIdToJaNames(),
-                KonamiIdToNames.getKonamiIdToEsNames(),
-                KonamiIdToNames.getKonamiIdToDeNames(),
-                KonamiIdToNames.getKonamiIdToItNames(),
-                KonamiIdToNames.getKonamiIdToPtNames(),
-                KonamiIdToNames.getKonamiIdToKrNames());
-        for (Map<Integer, String> languageMap : languageMaps) {
+        for (String language : CardIndexSync.LANGUAGES) {
+            Map<Integer, String> languageMap = KonamiIdToNames.getNames(language);
             for (Map.Entry<Integer, String> entry : languageMap.entrySet()) {
                 String normalizedName = CardNameUtils.normalizeForCompare(entry.getValue());
                 if (normalizedName.isEmpty()) {

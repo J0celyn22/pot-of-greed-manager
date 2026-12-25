@@ -200,6 +200,10 @@ class RealDatabaseAcceptanceTest {
                 problems.size() + " card(s) lost or damaged by the compact key (the first 20 are shown)");
     }
 
+    private static List<Integer> passcodesOf(CardIndexSync.Prepared prepared) {
+        return prepared.cards().stream().map(card -> Integer.valueOf(card.passcode())).toList();
+    }
+
     @Test
     @Order(5)
     @DisplayName("card-database.md 11 Start: the index saved by one start is read back from cards.sqlite by the next, unchanged")
@@ -219,8 +223,8 @@ class RealDatabaseAcceptanceTest {
         for (String line : RealDatabaseOpenPoints.englishNames(nameIndexes.get("en"))) {
             report(line);
         }
-        for (String line : RealDatabaseOpenPoints.passcodeOrder(result.built().maps().cardPasscodesList(),
-                result.reloaded().maps().cardPasscodesList())) {
+        for (String line : RealDatabaseOpenPoints.passcodeOrder(passcodesOf(result.built()),
+                passcodesOf(result.reloaded()))) {
             report(line);
         }
 

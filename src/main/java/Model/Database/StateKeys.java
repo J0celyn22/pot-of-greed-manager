@@ -1,8 +1,7 @@
 package Model.Database;
 
 /**
- * The {@code meta} keys of the card store that hold the update state (they replace {@code versions.json},
- * {@code revision.txt} and {@code invalidated_paths.txt}).
+ * The {@code meta} keys of the card store that hold the update state.
  */
 final class StateKeys {
 
@@ -21,8 +20,6 @@ final class StateKeys {
      * The files still to fetch, one local path per line.
      */
     static final String STALE_PATHS = "ygoresources.stale_paths";
-
-    static final String LEGACY_IMPORTED = "legacy_state_imported";
 
     private static final char SEPARATOR = '\t';
 

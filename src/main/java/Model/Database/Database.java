@@ -18,13 +18,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static Model.Database.CardDatabaseManager.getKonamiIdToPassCode;
 import static Model.Database.CardDatabaseManager.getPassCodeToKonamiId;
 import static Model.Database.FileFetcher.fetchFile;
-import static Model.Database.KonamiIdToNames.*;
+import static Model.Database.KonamiIdToNames.getEnNamesToKonamiId;
+import static Model.Database.KonamiIdToNames.getNames;
 import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 
 // The Database class currently acts as a static service locator for all card data.
@@ -33,14 +35,19 @@ import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 public class Database {
     private static final Logger logger = LoggerFactory.getLogger(Database.class);
     private static final String CARD_FILE_NAME = StreamedCardFiles.CARD_FILE;
-    private static final List<String> setsList = new ArrayList<>();
     private static final List<Runnable> refreshListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static volatile Map<Integer, Card> allCardsList = new HashMap<>();
     private static volatile Map<String, Card> allPrintedCardsList = new HashMap<>();
 
-    // Static block to initialize the Map
+    /**
+     * The setter of the card name of each language of the name indexes.
+     */
+    private static final Map<String, BiConsumer<Card, String>> NAME_SETTERS = Map.of(
+            "en", Card::setName_EN, "fr", Card::setName_FR, "ja", Card::setName_JA, "es", Card::setName_ES,
+            "de", Card::setName_DE, "it", Card::setName_IT, "pt", Card::setName_PT, "ko", Card::setName_KR);
+
     static {
-        populateJsonContentMap();
+        fetchListedFiles();
     }
 
     /**
@@ -52,19 +59,8 @@ public class Database {
      * @return the parsed JSONObject, or null if not found or readable
      */
     public static JSONObject openJson(String element) {
-        // Attempt to fetch/update the file. A single remote source being unreachable or
-        // rejecting the request (e.g. a 4xx on first-ever fetch, see FileFetcher.fetchFile)
-        // must not crash startup: this method runs inside Database's static initializer for
-        // every entry in addresses.json, and an uncaught exception here would permanently
-        // poison the Database class for the rest of the JVM's life (JLS: a failed static
-        // initializer makes every later use throw NoClassDefFoundError, even once the
-        // transient network condition would otherwise have resolved on retry).
-        try {
-            FileFetcher.fetchFile(element);
-        } catch (RuntimeException e) {
-            logger.warn("Could not fetch '{}': {} -- continuing with whatever local copy (if any) is available.",
-                    element, e.getMessage());
-        }
+        // A failed download must not propagate: see fetchHeldFile.
+        fetchHeldFile(element);
         String[] addresses = DataBaseUpdate.getAddresses(element);
         if (addresses.length > 0) {
             String localPath = addresses[0];
@@ -83,16 +79,8 @@ public class Database {
                 logger.warn("Error reading file {}: {}", localPath, e.getMessage());
                 return null;
             } catch (org.json.JSONException e) {
-                // The local cache file exists but its content isn't valid JSON -- almost
-                // always a corrupted download (a partial/garbage response written over a
-                // previously-good file by a fetch that wasn't validated before saving).
-                // This must never be allowed to propagate: Database's static initializer
-                // calls openJson for every entry in addresses.json, so an uncaught
-                // exception here crashes the entire application at startup, every single
-                // time, until someone manually deletes or fixes the file by hand. Mark it
-                // stale so the next fetchFile() call retries instead of reusing the
-                // broken content, and degrade to "not available" for this element, same
-                // as the IOException case above.
+                // Usually a damaged download. It is marked stale so that the next call downloads it again, and the
+                // element is reported as not available.
                 logger.warn("Corrupted local file for '{}' ({}): {} -- marking stale for re-fetch.",
                         element, localPath, e.getMessage());
                 FileFetcher.addInvalidatedPath(localPath);
@@ -111,14 +99,7 @@ public class Database {
      * @return the content of the file as a list of strings, or null if an error occurs
      */
     public static List<String> openSets(String element) {
-        // See the comment in openJson: this runs inside Database's static initializer too,
-        // so a single unreachable/rejected remote source must not crash it.
-        try {
-            fetchFile(element);
-        } catch (RuntimeException e) {
-            logger.warn("Could not fetch '{}': {} -- continuing with whatever local copy (if any) is available.",
-                    element, e.getMessage());
-        }
+        fetchHeldFile(element);
         String[] addresses = DataBaseUpdate.getAddresses(element);
         if (addresses.length > 0) {
             String localPath = addresses[0];
@@ -131,8 +112,8 @@ public class Database {
                         .map(String::trim)
                         .collect(Collectors.toSet());
                 return new ArrayList<>(setCodesSet);
-            } catch (IOException e) {
-                e.printStackTrace();
+            } catch (IOException exception) {
+                logger.warn("Error reading file {}: {}", localPath, exception.getMessage());
             }
         }
         return null;
@@ -140,64 +121,35 @@ public class Database {
 
 
     /**
-     * Populates the jsonContentMap from the JSON object in the addresses.json file.
-     * This method is called at the start of the program to initialize the map.
-     * If an error occurs while reading the file, it is printed to the console.
+     * Downloads, at the first use of this class, the files that {@code addresses.json} lists by name and that are
+     * absent or stale: the card file, the name indexes and the other JSON and text files.
      */
-    public static void populateJsonContentMap() {
-        try {
-            //String content = new String(Files.readAllBytes(Paths.get("./src/main/java/Model/Database/addresses.json")));
-            byte[] encoded;
-            // Two-path resolution: the dev-time path works when running from source;
-            // the fallback handles the packaged JAR layout where resources are at the root.
-            try {
-                encoded = Files.readAllBytes(Paths.get(Paths.get("./src/main/java/Model/Database/addresses.json").toUri()));
-            } catch (Exception e) {
-                encoded = Files.readAllBytes(Paths.get(Paths.get("resources/addresses.json").toUri()));
+    private static void fetchListedFiles() {
+        JSONObject addresses = DataBaseUpdate.loadAddressesJson();
+        if (addresses != null) {
+            fetchListedFiles(addresses);
+        }
+    }
+
+    private static void fetchListedFiles(JSONObject addresses) {
+        for (String key : addresses.keySet()) {
+            Object value = addresses.get(key);
+            if (value instanceof JSONObject group) {
+                fetchListedFiles(group);
+            } else if (!key.contains("<") && !key.contains(">") && isDownloadedAtStart(key)) {
+                fetchHeldFile(key);
             }
-            String content = new String(encoded, StandardCharsets.UTF_8);
-            JSONObject json = new JSONObject(content);
-            populateMapFromJson(json, "");
-        } catch (IOException e) {
-            e.printStackTrace();
         }
     }
 
     /**
-     * Populates the jsonContentMap and setsList from a given JSON object.
-     * This method is called recursively to traverse the JSON object.
-     * If a JSON object is encountered, the method is called recursively with the JSON object and the path + key + "/".
-     * If a string is encountered and it does not contain "<" or ">", it is added to the jsonContentMap or setsList depending on whether the element ends with ".json" or ".txt".
-     * The jsonContentMap contains the JSON objects with the key being the element without the part before "/" and the "/".
-     * The setsList contains the strings from the JSON array with the key being the element without the part before "/" and the "/".
-     * If an error occurs while reading the file, it is not printed to the console.
-     *
-     * @param json the JSON object to populate the jsonContentMap and setsList from
-     * @param path the current path to append to
+     * Of the streamed files only the card file is downloaded here.
      */
-    private static void populateMapFromJson(JSONObject json, String path) {
-        for (String key : json.keySet()) {
-            Object value = json.get(key);
-            if (value instanceof JSONObject) {
-                populateMapFromJson((JSONObject) value, path + key + "/");
-            } else if (!key.contains("<") && !key.contains(">")) {
-                String element = path + key;
-                // Remove the part of the string before "/" and the "/" if there is one or more
-                String modifiedElement = element.contains("/") ? element.substring(element.lastIndexOf("/") + 1) : element;
-                if (StreamedCardFiles.isStreamed(modifiedElement)) {
-                    if (modifiedElement.equals(CARD_FILE_NAME)) {
-                        fetchHeldCardFile();
-                    }
-                } else if (modifiedElement.endsWith(".json")) {
-                    fetchHeldFile(modifiedElement);
-                } else if (modifiedElement.endsWith(".txt")) {
-                    List<String> setsContent = openSets(modifiedElement);
-                    if (setsContent != null) {
-                        setsList.addAll(setsContent);
-                    }
-                }
-            }
+    private static boolean isDownloadedAtStart(String fileName) {
+        if (StreamedCardFiles.isStreamed(fileName)) {
+            return fileName.equals(CARD_FILE_NAME);
         }
+        return fileName.endsWith(".json") || fileName.endsWith(".txt");
     }
 
     /**
@@ -246,14 +198,9 @@ public class Database {
     }
 
     /**
-     * Downloads the card file when it is absent or stale.
-     */
-    private static void fetchHeldCardFile() {
-        fetchHeldFile(CARD_FILE_NAME);
-    }
-
-    /**
-     * Downloads a file when it is absent or stale and does not read it: a failed download keeps the local copy.
+     * Downloads a file when it is absent or stale and does not read it: a failed download keeps the local copy. It never
+     * throws, because it runs in the static initialiser of this class, and an exception there would make the class
+     * unusable until the next launch.
      */
     private static void fetchHeldFile(String fileName) {
         try {
@@ -271,7 +218,7 @@ public class Database {
      * @return the cards of the file, or {@code null} when it is not available or not readable
      */
     static CardInfoResult readHeldCardInfo() {
-        fetchHeldCardFile();
+        fetchHeldFile(CARD_FILE_NAME);
         String[] addresses = DataBaseUpdate.getAddresses(CARD_FILE_NAME);
         if (addresses.length == 0) {
             return null;
@@ -384,41 +331,22 @@ public class Database {
     }
 
     private static void setNames(Card card, SourceCard sourceCard, Integer imageId, Map<Integer, Integer> passCodeToKonamiId) {
-        String cardId = String.valueOf(passCodeToKonamiId.get(imageId));
-        if (!cardId.equals("null")) {
-            card.setKonamiId(cardId);
-            Integer cardIdInt = Integer.valueOf(cardId);
-            if (getKonamiIdToEnNames().get(cardIdInt) != null) {
-                card.setName_EN(getKonamiIdToEnNames().get(cardIdInt));
-            }
-            if (getKonamiIdToFrNames().get(cardIdInt) != null) {
-                card.setName_FR(getKonamiIdToFrNames().get(cardIdInt));
-            }
-            if (getKonamiIdToJaNames().get(cardIdInt) != null) {
-                card.setName_JA(getKonamiIdToJaNames().get(cardIdInt));
-            }
-            if (getKonamiIdToEsNames().get(cardIdInt) != null) {
-                card.setName_ES(getKonamiIdToEsNames().get(cardIdInt));
-            }
-            if (getKonamiIdToDeNames().get(cardIdInt) != null) {
-                card.setName_DE(getKonamiIdToDeNames().get(cardIdInt));
-            }
-            if (getKonamiIdToItNames().get(cardIdInt) != null) {
-                card.setName_IT(getKonamiIdToItNames().get(cardIdInt));
-            }
-            if (getKonamiIdToPtNames().get(cardIdInt) != null) {
-                card.setName_PT(getKonamiIdToPtNames().get(cardIdInt));
-            }
-            if (getKonamiIdToKrNames().get(cardIdInt) != null) {
-                card.setName_KR(getKonamiIdToKrNames().get(cardIdInt));
+        Integer konamiId = passCodeToKonamiId.get(imageId);
+        if (konamiId != null) {
+            card.setKonamiId(String.valueOf(konamiId));
+            for (Map.Entry<String, BiConsumer<Card, String>> setter : NAME_SETTERS.entrySet()) {
+                String localisedName = getNames(setter.getKey()).get(konamiId);
+                if (localisedName != null) {
+                    setter.getValue().accept(card, localisedName);
+                }
             }
             return;
         }
         String name = sourceCard.name();
         card.setName_EN(name);
-        String englishCardId = String.valueOf(getEnNamesToKonamiId().get(name));
-        if (!englishCardId.equals("null")) {
-            card.setKonamiId(englishCardId);
+        Integer englishKonamiId = getEnNamesToKonamiId().get(name);
+        if (englishKonamiId != null) {
+            card.setKonamiId(String.valueOf(englishKonamiId));
         }
     }
 
@@ -473,11 +401,11 @@ public class Database {
         // Iterate through the print codes
         for (String printCode : printCodeToKonamiId.keySet()) {
             Integer konamiId = Integer.valueOf(printCodeToKonamiId.get(printCode));
-            Integer passCode = null;
+            Integer passCode;
             try {
                 passCode = getKonamiIdToPassCode().get(konamiId);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+            } catch (Exception exception) {
+                throw new RuntimeException(exception);
             }
             Card originalCard = allCards.get(passCode);
 
@@ -487,8 +415,8 @@ public class Database {
                     Card cardCopy = new Card(originalCard.getPassCode());
                     cardCopy.setPrintCode(printCode);
                     built.put(printCode, cardCopy);
-                } catch (Exception e) {
-                    System.err.println("Error creating card copy for print code " + printCode + ": " + e.getMessage());
+                } catch (Exception exception) {
+                    logger.warn("Error creating card copy for print code {}: {}", printCode, exception.getMessage());
                 }
             }
         }

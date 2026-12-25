@@ -34,15 +34,6 @@ public class PrintCodeToKonamiId {
     }
 
     /**
-     * Sets the map of print codes to their corresponding Konami IDs.
-     *
-     * @param printCodeToKonamiId the map of print codes to Konami IDs
-     */
-    public void setPrintCodeToKonamiId(HashMap<String, String> printCodeToKonamiId) {
-        PrintCodeToKonamiId.printCodeToKonamiId = printCodeToKonamiId;
-    }
-
-    /**
      * Retrieves the map of Konami IDs to the lists of their print codes, building it first when needed. Each list is
      * sorted, so that the order does not depend on the order in which the rows were read.
      *
@@ -56,15 +47,6 @@ public class PrintCodeToKonamiId {
     }
 
     /**
-     * Sets the map of Konami IDs to their corresponding print codes.
-     *
-     * @param konamiIdToPrintCodes the map of Konami IDs to lists of print codes
-     */
-    public void setKonamiIdToPrintCodes(HashMap<String, List<String>> konamiIdToPrintCodes) {
-        PrintCodeToKonamiId.konamiIdToPrintCodes = konamiIdToPrintCodes;
-    }
-
-    /**
      * Builds the two maps from the print code table of the card store. The set files the store does not hold are read
      * (and downloaded when absent) first; with every set stored, this is one query and no file is read.
      */
@@ -73,6 +55,15 @@ public class PrintCodeToKonamiId {
         PrintCodeImporter.importMissing(store, Database.openSets("_sets.txt"));
         store.replaceManualPrintCodes(ManualPrintCodes.read(databaseDir.resolve(ManualPrintCodes.DIRECTORY_NAME)));
         createKonamiIdPrintCodeMaps(store.loadPrintCodeTable(), store.loadManualPrintCodes());
+    }
+
+    /**
+     * Drops the built maps, so that the next call builds them again (tests).
+     */
+    static void forgetMaps() {
+        printCodeToKonamiId = null;
+        konamiIdToPrintCodes = null;
+        sharedPrintCodes = Map.of();
     }
 
     /**
@@ -159,16 +150,5 @@ public class PrintCodeToKonamiId {
             names.add(dash > 0 ? code.substring(0, dash) : code);
         }
         return new ArrayList<>(names);
-    }
-
-    /**
-     * Returns a string representation of the mapping of print codes to Konami IDs, one "(printCode, konamiId)" per line.
-     */
-    public String toString() {
-        StringBuilder result = new StringBuilder();
-        for (String key : printCodeToKonamiId.keySet()) {
-            result.append("(").append(key).append(", ").append(printCodeToKonamiId.get(key)).append(")\n");
-        }
-        return result.toString();
     }
 }

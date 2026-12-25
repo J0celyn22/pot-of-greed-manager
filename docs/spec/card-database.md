@@ -217,10 +217,9 @@ from `RealMain.start` once the controller has loaded the database. `CardTextMatc
 pane
 is rebuilt (on the JavaFX thread) when a new card file is published.
 
-Known limits `[CONFIRM]`: the refresh rebuilds `CardDatabaseManager`'s maps and the card list only; `KonamiIdToNames`,
-`PrintCodeToKonamiId` and the archetype lists are not rebuilt until the next launch (they belong to the name and set
-files,
-and to the rework of sections 4 and 5). While the new state is built both the old and the new card file tree are in
+Known limits `[CONFIRM]`: the refresh rebuilds `CardDatabaseManager`'s maps, the card list and the names of
+`KonamiIdToNames`; `PrintCodeToKonamiId`, `CardNameIndex` and the archetype lists are not rebuilt until the next launch
+(read in the code, 25/12/2026). While the new state is built both the old and the new card file tree are in
 memory (the parsed file needs hundreds of MB until B9, streaming, replaces the tree reader). The first load at start-up
 still downloads a stale or missing file on the calling thread (`Database`'s static initialiser), as before. The Desktop
 reads two copies of `addresses.json` (`src/main/java/Model/Database/` in a source run, `resources/` in a package) and
@@ -376,7 +375,7 @@ card gets `overlay.<format>=true`; `cardmarket_price` and `rarity_codes` of an o
 `DataBaseUpdate.VERSIONED_FILES` (one pair each in `versions.json`), are kept in the stale list like the card file, and
 are fetched by `refetchOverlay`, which publishes nothing.
 
-Known limits: `KonamiIdToNames`, `PrintCodeToKonamiId` and the archetype lists are not rebuilt until restart; the first
+Known limits: `PrintCodeToKonamiId`, `CardNameIndex` and the archetype lists are not rebuilt until restart; the first
 load can still download a stale file on the JavaFX thread (`Database` static initialisation); the print code table (4 to
 21 s) may load on the building thread; the copy of this spec in the Android repository is out of date.
 
@@ -387,7 +386,7 @@ Not done here: C (SQLite), D3, D5.
 Code: package `Model.Database.Store` (`SqlExecutor`, `JdbcSqlExecutor`, `CardStoreSql`, `CardStore`, `SqlCardStore`,
 `InMemoryCardStore`, `LanguageNames`, `PrintCodeTable`), and in `Model.Database`: `CardStores` (opens
 `<databaseDir>/cards.sqlite`; a damaged file is moved aside to `cards.sqlite.damaged-<millis>` and recreated; a newer
-schema is refused with a message that asks to update the program), `CardIndexSync`, `LegacyStateImport`, `StateKeys`,
+schema is refused with a message that asks to update the program), `CardIndexSync`, `StateKeys`,
 `PrintCodeImporter`. The schema text is the phone's `CardStoreSql` word for word; the test resource
 `src/test/resources/card-store-schema-v1.sql` is generated from the phone's Kotlin and a test fails when the Java text
 differs (`[S4-93]`). The dependency is `org.xerial:sqlite-jdbc:3.51.1.0`.
@@ -396,13 +395,17 @@ differs (`[S4-93]`). The dependency is `org.xerial:sqlite-jdbc:3.51.1.0`.
 `[S4-121]` The `card_fact` keys of `[S4-99]` are `rarity_codes` (kept) and `cardmarket_price` (was proposed as
 `price_cardmarket`); the table names stay those of the phone. You left the choice of the name to the author; say so if
 you meant the table name `card_fact`. The phone's `SourceReaders` must read `cardmarket_price`.
-`[S4-122]` The four state files move into the store and are imported once, the old files stay on disk
-(`ygoprodeck/versions.json` -> `meta` keys `ygoprodeck.version.*`; `ygoresources/revision.txt` ->
-`ygoresources.revision`;
-`invalidated_paths.txt` -> `ygoresources.stale_paths`; `not_found_cache.json` -> `fetch_log`). `KonamiIdToNames` and
-`PrintCodeToKonamiId` keep their public methods, now fed by the store; the callers and the Views do not change.
+`[S4-122]` The four states live in the store (`meta` keys `ygoprodeck.version.*`, `ygoresources.revision` and
+`ygoresources.stale_paths`; `fetch_log`). The one-time import of the earlier files was removed under `[S4-141]`: the
+files left on disk are not read. `KonamiIdToNames` and `PrintCodeToKonamiId` are fed by the store.
 `[S4-123]` D3 (`20xnull` in the compact key) is deferred: it comes mostly from old saves with a code that was changed
 later, nothing is done for now. D5 needs nothing.
+
+**Cleanup of the old code (`[S4-143]`, confirmed by you, 25/12/2026).** Old code is removed as long as everything it
+allowed stays possible: the JSON files that YGOPRODeck and YGOResources publish with new cards are still read and their
+data stored, and each card name is identified with its language. In the code: `CardDatabaseManager`'s maps come only
+from the card loading (`CardIndexSync`, store or card file); the accessors load the cards when needed.
+`KonamiIdToNames.getNames(language)` gives the names of one language.
 
 **What is in the store.** The index (cards, artworks, Konami IDs in claim order, names per language, set codes, facts
 including `rarity_codes` and `misc_info.konami_id`), the Konami answers of B3 (`konami_answer`), the "not found" answers

@@ -1,7 +1,6 @@
 package Model.Database;
 
 import Model.Database.Source.JsonPullReader;
-import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -9,19 +8,16 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
-import static Model.Database.Database.getAllCardsList;
-import static Model.Database.PrintCodeToKonamiId.getPrintCodeToKonamiId;
 
 public class FileFetcher {
 
@@ -30,7 +26,7 @@ public class FileFetcher {
     // -------------------------------------------------------------------------
     // Invalidated-paths set: persisted to disk so it survives restarts.
     // Files in this set are known to be stale; they are re-fetched on next use
-    // (or eagerly via refetchInvalidatedFiles). The old local copy is kept
+    // (and by the update that runs at startup). The old local copy is kept
     // intact until the new version has been successfully downloaded, so the
     // application continues to work when offline.
     // -------------------------------------------------------------------------
@@ -45,7 +41,7 @@ public class FileFetcher {
      */
     public static void addInvalidatedPath(String path) {
         invalidatedPaths.add(path);
-        persistInvalidatedPaths();
+        persistStalePaths();
     }
     private static final int MAX_REQUESTS_PER_SECOND = 10;
     private static final RequestPacer pacer = new RequestPacer(MAX_REQUESTS_PER_SECOND);
@@ -56,7 +52,7 @@ public class FileFetcher {
      */
     public static void removeInvalidatedPath(String path) {
         invalidatedPaths.remove(path);
-        persistInvalidatedPaths();
+        persistStalePaths();
     }
 
     /** Read-only view of the current stale-path set (used by DataBaseUpdate). */
@@ -124,14 +120,6 @@ public class FileFetcher {
     }
 
     /**
-     * Writes the current stale-path set to the card store so it survives restarts. An empty set clears the entry, which
-     * is correct: there is nothing left to retry.
-     */
-    private static void persistInvalidatedPaths() {
-        persistStalePaths();
-    }
-
-    /**
      * Writes the stale-path set to the card store and tells whether it worked.
      */
     public static boolean persistStalePaths() {
@@ -145,72 +133,6 @@ public class FileFetcher {
         } catch (RuntimeException e) {
             logger.warn("Could not persist invalidated paths: {}", e.getMessage());
             return false;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Re-fetch helpers
-    // ------------------------------------------------------------------
-
-    /**
-     * Tries to re-fetch every file that is currently marked stale.
-     * This is called eagerly from {@link DataBaseUpdate#updateCache()} right
-     * after invalidation so that fresh data is available without waiting for the
-     * next lazy access. If the application is offline the fetch will fail
-     * silently, the old file remains usable, and the path stays in the persisted
-     * set so that the next startup retries automatically.
-     */
-    public static void refetchInvalidatedFiles() {
-        // Snapshot to avoid ConcurrentModificationException (successful fetches
-        // call removeInvalidatedPath which modifies the live set).
-        List<String> snapshot = new ArrayList<>(invalidatedPaths);
-        for (String localPath : snapshot) {
-            // Derive the element name (e.g. "en.json", "LOB-EN.json", "12345.jpg")
-            // from the stored local path — this is what getAddresses() expects.
-            String element = Paths.get(localPath).getFileName().toString();
-            fetchFile(element);
-        }
-    }
-
-    /**
-     * Marks the local file for {@code element} as stale if it is at least
-     * {@code maxAgeDays} days old, or if it does not exist yet.
-     *
-     * <p>This is the update mechanism for databases that have no revision
-     * system (ygoprodeck, mdpro3).  Calling this on every startup means the
-     * file is re-fetched at most once per day when the application is online;
-     * if it is offline the existing file continues to be used and the path
-     * stays in the persisted stale set so the next online startup retries.
-     *
-     * @param element    the filename to look up in {@code addresses.json}
-     *                   (e.g. {@code "cardinfo.json"})
-     * @param maxAgeDays files older than this many days are marked stale
-     */
-    public static void markStaleIfOlderThan(String element, int maxAgeDays) {
-        String[] addresses = DataBaseUpdate.getAddresses(element);
-        if (addresses.length == 0) {
-            logger.warn("markStaleIfOlderThan: element not found in addresses.json: {}", element);
-            return;
-        }
-        String localPath = addresses[0];
-        Path file = Paths.get(localPath);
-
-        if (!Files.exists(file)) {
-            // File has never been downloaded — treat it as maximally stale.
-            addInvalidatedPath(localPath);
-            logger.debug("File absent, marked stale: {}", localPath);
-            return;
-        }
-
-        try {
-            Instant lastModified = Files.getLastModifiedTime(file).toInstant();
-            long ageInDays = ChronoUnit.DAYS.between(lastModified, Instant.now());
-            if (ageInDays >= maxAgeDays) {
-                addInvalidatedPath(localPath);
-                logger.debug("File is {} day(s) old, marked stale: {}", ageInDays, localPath);
-            }
-        } catch (IOException e) {
-            logger.warn("Could not check age of file: {} — {}", localPath, e.getMessage());
         }
     }
 
@@ -241,28 +163,7 @@ public class FileFetcher {
         }
 
         try {
-            if (!Files.exists(localFilePath.getParent())) {
-                Files.createDirectories(localFilePath.getParent());
-            }
-            byte[] fileBytes = fetchRemoteFile(remotePath);
-            if (!isPlausibleContent(element, fileBytes)) {
-                // The server responded (no 4xx/network exception), but the body
-                // doesn't actually look like the file we asked for -- e.g. a rate
-                // limit page, a maintenance/redirect page, or a truncated response.
-                // Writing this over a previously-good local cache file would corrupt
-                // it silently, and since Database.openJson() parses every cached
-                // .json file at application startup, that corruption would crash the
-                // whole app on every future launch until someone noticed and fixed
-                // the file by hand. Keep the existing file (if any) and leave this
-                // path in invalidatedPaths so the next call retries.
-                logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
-                return;
-            }
-            writeFileAtomically(localFilePath, fileBytes);
-            logger.debug("File fetched and saved locally: {}", localPath);
-            PrintCodeImporter.afterFileWritten(localFilePath);
-            // Remove from stale set only after a confirmed successful write.
-            removeInvalidatedPath(localPath);
+            download(element, localPath, remotePath);
         } catch (java.io.FileNotFoundException e) {
             if (Files.exists(localFilePath)) {
                 // The server says the resource no longer exists (a block or a rate limit is a
@@ -281,6 +182,25 @@ public class FileFetcher {
             // in invalidatedPaths so the next call retries.
             logger.error("Error fetching file ({}): {}", element, e.getMessage());
         }
+    }
+
+    /**
+     * Downloads {@code remotePath} over the local file and clears its stale mark. A response that does not look like
+     * the file asked for (a rate limit or maintenance page, a truncated transfer) leaves the local file and the mark
+     * as they are, so that the next call asks again.
+     */
+    private static void download(String element, String localPath, String remotePath) throws IOException {
+        Path localFilePath = Paths.get(localPath);
+        Files.createDirectories(localFilePath.getParent());
+        byte[] fileBytes = fetchRemoteFile(remotePath);
+        if (!isPlausibleContent(element, fileBytes)) {
+            logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
+            return;
+        }
+        writeFileAtomically(localFilePath, fileBytes);
+        logger.debug("File fetched and saved locally: {}", localFilePath);
+        PrintCodeImporter.afterFileWritten(localFilePath);
+        removeInvalidatedPath(localPath);
     }
 
     /**
@@ -324,17 +244,7 @@ public class FileFetcher {
         }
 
         try {
-            if (!Files.exists(localFilePath.getParent())) {
-                Files.createDirectories(localFilePath.getParent());
-            }
-            byte[] fileBytes = fetchRemoteFile(remotePath);
-            if (!isPlausibleContent(element, fileBytes)) {
-                logger.warn("Fetched content for {} doesn't look valid, keeping existing local file", element);
-                return;
-            }
-            writeFileAtomically(localFilePath, fileBytes);
-            logger.debug("File fetched and saved locally: {}", localPath);
-            removeInvalidatedPath(localPath);
+            download(element, localPath, remotePath);
         } catch (Exception e) {
             logger.warn("Error fetching '{}' from '{}'", element, remotePath, e);
         }
@@ -420,76 +330,5 @@ public class FileFetcher {
         // Non-JSON files (images, .txt set lists, etc.): a non-empty response is the
         // best validation available without hardcoding per-format magic bytes.
         return true;
-    }
-
-    /**
-     * Recursively fetches files from a JSON object.
-     */
-    private static void fetchFilesFromJson(JSONObject json) {
-        for (String key : json.keySet()) {
-            Object value = json.get(key);
-            if (value instanceof JSONObject) {
-                fetchFilesFromJson((JSONObject) value);
-            } else if (!key.equals("<passcode>.jpg")
-                    && !key.equals("<printcode>.json")
-                    && !key.equals("<konamiId>.json")) {
-                fetchFile(key);
-            }
-        }
-    }
-
-    /**
-     * Returns a list of all passcodes in the database (as strings).
-     */
-    private static List<String> getPasscodesList() {
-        List<String> returnValue = new ArrayList<>();
-        for (int key : getAllCardsList().keySet()) {
-            returnValue.add(String.valueOf(key));
-        }
-        return returnValue;
-    }
-
-    /**
-     * Returns a list of all printcodes in the database (as strings).
-     */
-    private static List<String> getPrintcodesList() throws URISyntaxException {
-        List<String> returnValue = new ArrayList<>();
-        for (String key : getPrintCodeToKonamiId().keySet()) {
-            returnValue.add(key);
-        }
-        return returnValue;
-    }
-
-    /**
-     * Fetches all files from remote locations specified in the addresses.json file.
-     */
-    public static void fetchAllFiles() {
-        try {
-            byte[] encoded;
-            try {
-                encoded = Files.readAllBytes(Paths.get(
-                        Paths.get("./src/main/java/Model/Database/addresses.json").toUri()));
-            } catch (Exception e) {
-                encoded = Files.readAllBytes(Paths.get(
-                        Paths.get("resources/addresses.json").toUri()));
-            }
-            String content = new String(encoded, StandardCharsets.UTF_8);
-            JSONObject json = new JSONObject(content);
-            fetchFilesFromJson(json);
-
-            // Process <passcode>.jpg files
-            List<String> passcodes = getPasscodesList();
-            for (String passcode : passcodes) {
-                fetchFile(passcode + ".jpg");
-            }
-
-            // Process <printcode>.json files
-            List<String> printcodes = getPrintcodesList();
-            for (String printcode : printcodes) {
-                fetchFile(printcode + ".json");
-            }
-        } catch (Exception e) {
-            logger.warn("Error during fetchAllFiles", e);
-        }
     }
 }

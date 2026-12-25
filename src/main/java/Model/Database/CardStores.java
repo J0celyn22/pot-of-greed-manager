@@ -15,8 +15,7 @@ import static Model.FilePaths.databaseDir;
 
 /**
  * Owns the one card store of the application: the SQLite file {@code <databaseDir>/cards.sqlite}
- * ({@code card-database.md} section 5), opened on first use. The first time a store is opened, the small state files
- * of the earlier versions are imported once ({@link LegacyStateImport}).
+ * ({@code card-database.md} section 5), opened on first use.
  */
 public final class CardStores {
 
@@ -34,7 +33,6 @@ public final class CardStores {
     public static synchronized CardStore shared() {
         if (shared == null) {
             shared = open(databaseDir.resolve(FILE_NAME));
-            LegacyStateImport.run(shared, databaseDir);
         }
         return shared;
     }

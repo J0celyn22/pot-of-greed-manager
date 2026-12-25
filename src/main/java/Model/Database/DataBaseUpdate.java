@@ -637,7 +637,7 @@ public class DataBaseUpdate {
      * Loads {@code addresses.json} from disk on the first call and returns the
      * cached {@link JSONObject} on all subsequent calls.
      */
-    private static JSONObject loadAddressesJson() {
+    static JSONObject loadAddressesJson() {
         if (addressesJson != null) {
             return addressesJson;
         }

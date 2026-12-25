@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -123,7 +124,6 @@ class CardIndexSyncTest {
         assertEquals(built.maps().konamiIdToPassCode(), stored.maps().konamiIdToPassCode());
         assertEquals(built.maps().passCodeToOtherPassCodes(), stored.maps().passCodeToOtherPassCodes());
         assertEquals(built.maps().konamiIdToOtherKonamiIds(), stored.maps().konamiIdToOtherKonamiIds());
-        assertEquals(built.maps().konamiIdToArchetype(), stored.maps().konamiIdToArchetype());
     }
 
     @Test
@@ -168,10 +168,49 @@ class CardIndexSyncTest {
 
         KonamiIdToNames.publish(prepared.index());
 
-        assertEquals("Pot of Greed", KonamiIdToNames.getKonamiIdToEnNames().get(4844));
-        assertEquals("Dragon Tornade", KonamiIdToNames.getKonamiIdToFrNames().get(7523));
+        assertEquals("Pot of Greed", KonamiIdToNames.getNames("en").get(4844));
+        assertEquals("Dragon Tornade", KonamiIdToNames.getNames("fr").get(7523));
         assertEquals(7523, KonamiIdToNames.getEnNamesToKonamiId().get("Tornado Dragon"));
-        assertNull(KonamiIdToNames.getKonamiIdToJaNames().get(4844));
+        assertNull(KonamiIdToNames.getNames("ja").get(4844));
+    }
+
+    @Test
+    @DisplayName("each name index fills the names of its own language (card-database.md section 11, S4-143)")
+    void everyLanguageKeepsItsOwnNames() throws IOException {
+        Map<String, Map<String, List<Integer>>> indexes = new HashMap<>();
+        for (String language : CardIndexSync.LANGUAGES) {
+            String name = language.equals("en") ? "Pot of Greed" : "Pot of Greed (" + language + ")";
+            indexes.put(language, Map.of(name, List.of(4844)));
+        }
+        CardInfoResult cardInfo = cardInfo();
+
+        CardIndexSync.Prepared prepared = CardIndexSync.prepare(new InMemoryCardStore(), () -> cardInfo, () -> indexes,
+                () -> "files-1", printCode -> null, (konamiId, target) -> {
+                });
+        KonamiIdToNames.publish(prepared.index());
+
+        assertEquals("Pot of Greed", KonamiIdToNames.getNames("en").get(4844));
+        for (String language : CardIndexSync.LANGUAGES) {
+            if (!language.equals("en")) {
+                assertEquals("Pot of Greed (" + language + ")", KonamiIdToNames.getNames(language).get(4844));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a card added to a newly downloaded card file reaches the stored index (card-database.md section 11)")
+    void newCardOfANewFileIsStored() throws IOException {
+        CardStore store = new InMemoryCardStore();
+        prepare(store, "files-1", new AtomicInteger(), new AtomicInteger());
+        CardInfoResult newFile = CardInfoReader.read(new StringReader(CARD_FILE.replace("]}]}",
+                "]},{\"id\":222,\"name\":\"New Card\",\"type\":\"Spell Card\","
+                        + "\"card_images\":[{\"id\":222,\"image_url\":\"https://x/222.jpg\"}]}]}")), true);
+
+        CardIndexSync.prepare(store, () -> newFile, CardIndexSyncTest::nameIndexes, () -> "files-2",
+                printCode -> null, (konamiId, target) -> {
+                });
+
+        assertEquals("New Card", store.loadIndex().displayName("222", "en"));
     }
 
     @Test
