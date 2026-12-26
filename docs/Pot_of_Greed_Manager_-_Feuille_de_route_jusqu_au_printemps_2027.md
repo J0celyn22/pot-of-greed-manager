@@ -193,7 +193,7 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
 - [ ] **Mettre à jour le Kanban** : trier selon les quatre catégories **et** rattraper le retard (beaucoup de travail
   fait n'a pas de carte) ; voir la section « Kanban : mise à jour à faire » plus bas et l'invite dédiée.
 - [ ] **Prochaines tâches Desktop (décidées le 12/12, mises à jour le 15/12)** :
-  (a) [x] **retrait du bouton « OuicheList mobile »** (`[S4-81]`) **autorisé le 16/12 (`[S4-92]`)** : le mobile lit
+  (a) [ ] **retrait du bouton « OuicheList mobile »** (`[S4-81]`) **autorisé le 16/12 (`[S4-92]`)** : le mobile lit
   le fichier compact (validé sur le téléphone) ; retirer d'un coup le bouton, `OuicheListMobileExportService`,
   `OuicheListMobileExporter`, `OuicheListMobileExporterTest` et `mobile-export.md` (garder `getMatchedOwnedCopy()` et
   `OuicheListSubstandardMatchTest`) ; (b) [x] **« Loose » renommé « Global »**
@@ -349,9 +349,11 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
       Ancien code de la base **nettoyé** le 25/12 (`[S4-141]`, `[S4-143]`, « Desktop 9 »), à vérifier dans
       l'application avant de pousser. Reste hors de ce nettoyage : la table des printcodes et les listes d'archétypes ne
       sont relus qu'au redémarrage après une mise à jour.
-- [x] **Champ édition du fichier compact (`[S4-91]`, décidé le 16/12)** : quatrième champ optionnel
+- [ ] **Champ édition du fichier compact (`[S4-91]`, décidé le 16/12)** : quatrième champ optionnel
   `[Nx]code[,*N][|condition|rareté|printcode]`, écrit seulement quand une édition précise est exigée ; changer
   `CardElement.toShoppingLine()` ; mettre à jour la grammaire de `ouichelist.md` ; le mobile le lit déjà.
+  Changer ce champ pour faire comme la sauvegarde de la Collection (OwnedCardsCollection) ou éditer celle-ci (si un
+  printCode est présent, il remplace le passCode. On le reconnaît à la présence du tiret ("-").
 - [x] Contrat d'export Desktop → Mobile : brouillon 5 dans le dépôt (`docs/spec/mobile-export.md`, 05/12). Les noms de
   cartes n'en font pas partie.
 - [x] Changement Desktop pour les lignes substandard : fait d'après le brouillon 5 (la ligne garde la copie possédée
@@ -396,6 +398,9 @@ peuvent attendre quelques semaines, avec des sauvegardes des fichiers.
   l'avertissement).
 
 ## À transmettre à la conversation Desktop
+
+- [ ] **Fichier compact : ligne `20xnull`** (fichier du 26/12, section `#Missing`) : 20 exemplaires dont le passcode
+  est le texte « null ». Le téléphone ne peut pas les reconnaître. Trouver d'où viennent ces cartes.
 
 **Mise à jour du 12/12/2026 : cette liste est en grande partie périmée.** Le point 1 (pack de cartes) est **abandonné**
 (`[S4-77]`) ; le point 2 (`card_data_version`) est **caduc** (le bouton disparaît, `[S4-81]`) ; le point 3 (entrées
@@ -523,9 +528,10 @@ Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/
 Fait le 26/12 et vérifié sur le téléphone : nom anglais et codes de rareté vides (`[S4-144]`), fichiers manuels de
 PrintCodes (`[S4-147]`). La livraison précédente (`[S4-M131]` à `[S4-M135]`) est validée dans Git.
 
-1. [ ] **Résultats des contrôles sur téléphone** (benchmark batterie, `scene_log.csv`, test classeur) : corriger
-   seulement ce qui échoue.
-2. [ ] **Proposition de filtres** (`mobile-display.md`, section 8) : la confirmer ou la modifier (spec seulement).
+1. [ ] **Contrôles sur téléphone** : benchmark batterie et test du classeur corrects (26/12). Reste `scene_log.csv` :
+   le fichier reçu ne contient aucune image ; envoyer `scene_log_1.csv` à `scene_log_5.csv`.
+2. [x] **Proposition de filtres** (`mobile-display.md`, section 8) : filtres reportés avec les nouvelles pages
+   (`[S4-M148]` à `[S4-M152]`).
 3. [ ] **Plus tard** : mise à jour des fichiers manuels déjà présents (manifeste ou version) ; choix entre les cartes
    d'un
    PrintCode partagé (aujourd'hui la première).
@@ -570,13 +576,6 @@ au téléchargement des modèles et à la licence.
 
 Stabilisation Desktop, dans l'ordre : recherche par identité ; synchro OuicheList complète ; travail en arrière-plan
 avec barres de progression ; fichier de réglages unique.
-
-- [x] **Recherche par identité** (`[S4-D148]`, « Desktop 10 ») : navigation et « Move to... » agissent sur l'objet
-  choisi ;
-  corrige aussi les déplacements vers et depuis une sous-Box (carte mal placée ou dupliquée). À vérifier à la main.
-- [x] Relecture après mise à jour sans redémarrage (`[S4-D149]`) : listes d'archétypes et tables de printcodes.
-- [ ] Reporté : « Move to... / Add to... » des Decks et miroir de la OuicheList, qui utilisent encore les noms (uniques
-  parmi les Decks et parmi les Collections).
 
 ## Points à vérifier et risques
 
@@ -745,7 +744,8 @@ l'inverse) ; propriété « Is sleeved » (`[S4-114]`).
 - Temps disponible par semaine jusqu'au printemps.
 - Expérience préalable du développement Android (peu, d'après le propriétaire).
 - Disponibilité d'un Mac (obligatoire pour une appli iPhone) et modèle de l'iPhone de l'ami.
-- Chiffres du benchmark batterie et latence du téléphone, toujours absents de cette feuille.
+- Benchmark du 26/12/2026 (Redmi Note 13 Pro+, 15 images/s, carte immobile) : écran seul 211 à 275 mA ; scan à plein
+  régime 997 mA, 530 ms par image analysée ; cadence adaptative 739 mA. Rien à corriger.
 
 **Décisions prises**
 
@@ -841,4 +841,4 @@ l'inverse) ; propriété « Is sleeved » (`[S4-114]`).
 | 25/12/2026 | Correctif après « Desktop 9 » : le nom anglais vient du fichier YGOPRODeck (l'index YGOResources donnait parfois un autre nom, p. ex. « Case of K9 »), codes de rareté vides ignorés, index reconstruit au démarrage (`[S4-144]`). **Reste côté mobile** : même règle à appliquer dans `CardIndex.kt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 26/12/2026 | Scanner : une carte à plusieurs identifiants Konami n'est plus traitée comme un nom ambigu, le printcode est cherché parmi tous les siens (`[S4-145]`). Correctif des noms `[S4-144]` vérifié sur la vraie base.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 26/12/2026 | L'index des noms du scanner est reconstruit à chaque publication des noms (`[S4-146]`) : après une mise à jour sans redémarrage, et entre les tests (cause de l'échec du test du printcode bruité).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| 26/12/2026 | Navigation et « Move to... » agissent sur l'objet choisi, plus sur le premier homonyme (`[S4-D148]`). Archétypes et tables de printcodes relus après une mise à jour sans redémarrage (`[S4-D149]`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 26/12/2026 | Mobile : benchmark batterie et test du classeur corrects, aucun code modifié ; filtres reportés avec les nouvelles pages (`[S4-M148]` à `[S4-M152]`) ; ligne `20xnull` dans le fichier compact, à voir côté Desktop.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
