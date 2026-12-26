@@ -527,13 +527,17 @@ Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/
    proposition de filtres (`mobile-display.md`, section 8) sont introuvables sur `master` du dépôt mobile. Si elles
    existent en local, les valider dans Git avant toute autre modification, et les renuméroter : ces numéros sont
    pris par le Desktop (dernier : `[S4-146]`).
-2. [ ] **Nom anglais et codes de rareté vides (`[S4-144]`)** : `CardIndex.kt` prend encore l'index de noms avant
-   `cardinfo.json` ; `SourceReaders.kt` garde les codes vides ; reconstruire la base déjà présente sur le téléphone
-   (`facts_format`).
+2. [ ] **Nom anglais et codes de rareté vides (`[S4-144]`)** : fait dans le code et testé sur JVM le 26/12 ; à compiler
+   et
+   vérifier sur le téléphone.
 3. [ ] **Résultats des contrôles sur téléphone** (benchmark batterie, `scene_log.csv`, test classeur) : corriger
    seulement ce qui échoue, puis confirmer ou modifier la proposition de filtres (spec seulement).
-4. [ ] **Fichiers manuels de PrintCodes** (`[S4-131]` à `[S4-137]`) : les lire sur le téléphone et gérer un PrintCode
-   partagé par plusieurs cartes.
+4. [ ] **Fichiers manuels de PrintCodes (`[S4-147]`)** : lecture et téléchargement (s'ils sont absents) faits et testés
+   sur
+   JVM le 26/12 ; à vérifier sur le téléphone.
+5. [ ] **Plus tard** : mise à jour des fichiers manuels déjà présents (manifeste ou version) ; choix entre les cartes
+   d'un
+   PrintCode partagé (aujourd'hui la première).
 
 `[S4-145]` (nom + PrintCode) concerne la lecture du nom, hors V1 sur le mobile : à traiter avec le repli de
 reconnaissance.
