@@ -520,27 +520,21 @@ Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/
 - **Non construit** : candidats multiples, détection de l'artwork exposé, repli de
   reconnaissance, option « tout télécharger », service au premier plan, collection sur le téléphone.
 
-### Mobile : reste à faire côté base de cartes et contrôles, dans l'ordre (26/12/2026, ordre proposé, à confirmer)
+### Mobile : reste à faire, dans l'ordre (26/12/2026)
 
-1. [ ] **Retrouver la livraison « contrôles sur téléphone »** : des décisions Mobile notées `[S4-131]` à `[S4-137]` et
-   une
-   proposition de filtres (`mobile-display.md`, section 8) sont introuvables sur `master` du dépôt mobile. Si elles
-   existent en local, les valider dans Git avant toute autre modification, et les renuméroter : ces numéros sont
-   pris par le Desktop (dernier : `[S4-146]`).
-2. [ ] **Nom anglais et codes de rareté vides (`[S4-144]`)** : fait dans le code et testé sur JVM le 26/12 ; à compiler
-   et
-   vérifier sur le téléphone.
-3. [ ] **Résultats des contrôles sur téléphone** (benchmark batterie, `scene_log.csv`, test classeur) : corriger
-   seulement ce qui échoue, puis confirmer ou modifier la proposition de filtres (spec seulement).
-4. [ ] **Fichiers manuels de PrintCodes (`[S4-147]`)** : lecture et téléchargement (s'ils sont absents) faits et testés
-   sur
-   JVM le 26/12 ; à vérifier sur le téléphone.
-5. [ ] **Plus tard** : mise à jour des fichiers manuels déjà présents (manifeste ou version) ; choix entre les cartes
+Fait le 26/12 et vérifié sur le téléphone : nom anglais et codes de rareté vides (`[S4-144]`), fichiers manuels de
+PrintCodes (`[S4-147]`). La livraison précédente (`[S4-M131]` à `[S4-M135]`) est validée dans Git.
+
+1. [ ] **Résultats des contrôles sur téléphone** (benchmark batterie, `scene_log.csv`, test classeur) : corriger
+   seulement ce qui échoue.
+2. [ ] **Proposition de filtres** (`mobile-display.md`, section 8) : la confirmer ou la modifier (spec seulement).
+3. [ ] **Plus tard** : mise à jour des fichiers manuels déjà présents (manifeste ou version) ; choix entre les cartes
    d'un
    PrintCode partagé (aujourd'hui la première).
 
-`[S4-145]` (nom + PrintCode) concerne la lecture du nom, hors V1 sur le mobile : à traiter avec le repli de
-reconnaissance.
+**Numéros de décision (26/12/2026)** : les nouvelles décisions sont notées `[S4-Dn]` (conversation Desktop) ou `[S4-Mn]`
+(conversation Mobile), à partir de 148, chaque côté avec son compteur. Les anciens numéros ne changent pas, sauf les
+décisions Mobile 131 à 135, qui deviennent `[S4-M131]` à `[S4-M135]` car le Desktop avait pris les mêmes numéros.
 
 ## Cartes, images et étiquettes (mesures des 05-13/12/2026)
 

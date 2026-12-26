@@ -420,8 +420,8 @@ transaction. The name index files are no longer parsed at class initialisation (
 
 **Names (`[S4-144]`, confirmed by you, 25/12/2026).** The English name of a card is the one of the card file
 (YGOPRODeck). The English name index is used only when the card file gives none: it can list several names for one
-Konami ID. Empty rarity codes of the card file are ignored. The phone applies the earlier rule (read in `CardIndex.kt`,
-25/12/2026); it is still to change.
+Konami ID. Empty rarity codes of the card file are ignored. The phone applies the same rule (26/12/2026; JVM tests, not
+yet run on the phone).
 
 **Name and print code (`[S4-145]`).** When the scanner reads a card name, the print code is looked up among the print
 codes of all the Konami IDs of that card. Several Konami IDs make a name ambiguous only when they belong to different
