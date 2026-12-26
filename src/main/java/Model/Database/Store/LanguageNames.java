@@ -10,9 +10,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Gives each card its name in each language through its Konami IDs, as the phone does: the name of a card in a language
- * is the name that language's index lists for the first Konami ID of the card that it knows; the English name falls back
- * to the name of the card file.
+ * Gives each card its name in each language. The English name is the name of the card file (YGOPRODeck): a name index
+ * can list several English names for one Konami ID, among them unofficial translations. In every other language, and in
+ * English when the card file gives no name, the name is the one that language's index lists for the first Konami ID of
+ * the card that it knows.
  */
 public final class LanguageNames {
 
@@ -49,15 +50,17 @@ public final class LanguageNames {
             for (String language : languages) {
                 Map<Integer, String> reverse = reverseByLanguage.get(language);
                 String name = null;
-                for (Integer konamiId : card.konamiIds()) {
-                    name = reverse.get(konamiId);
-                    if (name != null) {
-                        break;
-                    }
-                }
-                if (name == null && language.equals("en")) {
+                if (language.equals("en")) {
                     SourceCard source = sourceByPasscode.get(card.passcode());
-                    name = source == null ? null : source.name();
+                    name = source == null || source.name().isBlank() ? null : source.name();
+                }
+                if (name == null) {
+                    for (Integer konamiId : card.konamiIds()) {
+                        name = reverse.get(konamiId);
+                        if (name != null) {
+                            break;
+                        }
+                    }
                 }
                 if (name != null) {
                     names.put(language, name);

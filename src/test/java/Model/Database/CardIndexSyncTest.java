@@ -214,6 +214,15 @@ class CardIndexSyncTest {
     }
 
     @Test
+    @DisplayName("an empty rarity code is ignored, so the store gives back the codes that were read (card-database.md 11)")
+    void emptyRarityCodeIsIgnored() throws IOException {
+        CardInfoResult read = CardInfoReader.read(new StringReader(
+                CARD_FILE.replace("\"set_rarity_code\":\"(SR)\"", "\"set_rarity_code\":\"\"")), true);
+
+        assertEquals(List.of("(UR)"), read.cards().get(0).rarityCodes());
+    }
+
+    @Test
     @DisplayName("without a stored index and without a card file there is nothing to prepare")
     void nothingToPrepare() {
         Object prepared = CardIndexSync.prepare(new InMemoryCardStore(), () -> null, Map::of, () -> "files-1",

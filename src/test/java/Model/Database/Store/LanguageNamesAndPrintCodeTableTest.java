@@ -10,9 +10,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@code card-database.md} section 5 and the phone's {@code CardIndexBuilder} naming rule: a card takes, in each
- * language, the name of the first of its Konami IDs that the language's index knows; English falls back to the name of the
- * card file. The print code table finds the set code by the longest match.
+ * {@code card-database.md} section 11 naming rule ({@code [S4-144]}): the English name is the one of the card file; in
+ * the other languages a card takes the name of the first of its Konami IDs that the language's index knows. The print code table finds the set code by the longest match.
  */
 class LanguageNamesAndPrintCodeTableTest {
 
@@ -26,7 +25,7 @@ class LanguageNamesAndPrintCodeTableTest {
     }
 
     @Test
-    @DisplayName("names: the first Konami ID that the language knows gives the name; English falls back to the card file")
+    @DisplayName("names: English comes from the card file, the other languages from the first Konami ID they know")
     void names_followTheFirstKnownKonamiId() {
         BuildResult result = built(new BuiltCard("1", List.of(10, 11), JoinKind.EXACT_NAME),
                 new BuiltCard("2", List.of(), JoinKind.NONE));
@@ -38,6 +37,18 @@ class LanguageNamesAndPrintCodeTableTest {
         assertEquals("Card One", names.get("1").get("en"));
         assertFalse(names.get("1").containsKey("ja"), "a language without an index gives no name");
         assertEquals(Map.of("en", "Lonely"), names.get("2"), "an unjoined card keeps its English name only");
+    }
+
+    @Test
+    @DisplayName("names: an English name index that lists another name for the card does not replace it (S4-144)")
+    void englishName_isTheOneOfTheCardFile() {
+        BuildResult result = built(new BuiltCard("1", List.of(10), JoinKind.KONAMI_FIELD));
+        List<SourceCard> cards = List.of(card("1", "A Case for K9"));
+
+        Map<String, Map<String, String>> names = LanguageNames.assign(result, cards,
+                Map.of("en", Map.of("Case of K9", List.of(10))), List.of("en"));
+
+        assertEquals("A Case for K9", names.get("1").get("en"));
     }
 
     @Test

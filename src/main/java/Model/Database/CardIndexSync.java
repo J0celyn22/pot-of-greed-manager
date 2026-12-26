@@ -41,7 +41,7 @@ final class CardIndexSync {
     /**
      * Raised when the way the index is built changes, so that an index saved by an older program is built again.
      */
-    private static final int BUILD_VERSION = 1;
+    private static final int BUILD_VERSION = 2;
 
     private static final String IMAGE_URL_PREFIX = "https://images.ygoprodeck.com/images/cards/";
 
@@ -114,7 +114,7 @@ final class CardIndexSync {
         if (englishNames == null) {
             throw new IllegalStateException("The English name index is not available");
         }
-        BuildResult built = Model.Database.Source.CardIndexBuilder.build(cardInfo, englishNames, printCodes);
+        BuildResult built = CardIndexBuilder.build(cardInfo, englishNames, printCodes);
         CardDatabaseManager.Maps maps = CardDatabaseManager.mapsFromBuild(cardInfo, built, resolver);
         Map<String, Map<String, String>> names = LanguageNames.assign(built, cardInfo.cards(), nameIndexes, LANGUAGES);
         // Read now: reading the files may have downloaded newer ones.

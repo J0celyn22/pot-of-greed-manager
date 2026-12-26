@@ -218,7 +218,10 @@ public final class CardInfoReader {
                 if (key.equals("set_code") && isTextOrNumber(source.peek())) {
                     setCodes.add(source.nextString());
                 } else if (key.equals("set_rarity_code") && isTextOrNumber(source.peek())) {
-                    rarityCodes.add(source.nextString());
+                    String rarityCode = source.nextString();
+                    if (!rarityCode.isBlank()) {
+                        rarityCodes.add(rarityCode);
+                    }
                 } else {
                     source.skipValue();
                 }

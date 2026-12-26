@@ -417,7 +417,13 @@ name, size, date, plus a build number) with `meta.index_signature`. When equal, 
 store and neither the card file nor a name index is parsed. Otherwise the join is run and the index saved in one
 transaction. The name index files are no longer parsed at class initialisation (they are only downloaded).
 
-**To confirm `[CONFIRM]`.** (a) Names are kept per card, not per Konami ID: a card takes, in each language, the name of
+**Names (`[S4-144]`, confirmed by you, 25/12/2026).** The English name of a card is the one of the card file
+(YGOPRODeck). The English name index is used only when the card file gives none: it can list several names for one
+Konami ID. Empty rarity codes of the card file are ignored. The phone applies the earlier rule (read in `CardIndex.kt`,
+25/12/2026); it is still to change.
+
+**To confirm `[CONFIRM]`.** (a) Names are kept per card, not per Konami ID: a card takes, in each language other than
+English, the name of
 the first of its Konami IDs that the language's index knows, so the per-Konami-ID name maps of `KonamiIdToNames` can
 differ slightly for a card whose IDs have different localised names. (b) Each English name maps to the first Konami ID
 of its card. (c) `cardPasscodesList` follows the store order (pass code order) instead of the card file order. (d) The
