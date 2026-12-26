@@ -44,6 +44,7 @@ public class OuicheListGenerationService {
      */
     public static void generateOuicheListFunction() {
         try {
+            long stageStart = System.nanoTime();
             if (!CollectionFileIO.isMyCollectionLoaded()) {
                 CollectionFileIO.loadCollectionFile();
             }
@@ -51,18 +52,24 @@ public class OuicheListGenerationService {
             if (!CollectionFileIO.isDecksAndCollectionLoaded()) {
                 CollectionFileIO.loadDecksAndCollectionsDirectory();
             }
+            stageStart = logStage("loading of the source files", stageStart);
 
             CollectionStateTracker.ensureCardPagesGenerated();
+            stageStart = logStage("card pages", stageStart);
 
             setDetailedOuicheList(Model.CardsLists.OuicheList.createDetailedOuicheList(getMyCardsCollection(), CollectionStateTracker.getDecksList()));
+            stageStart = logStage("computation", stageStart);
 
             Files.createDirectories(Paths.get(outputPathLists));
 
             generateOuicheListAsListHtml(getDetailedOuicheList(), outputPathLists, "Detailed OuicheList");
+            stageStart = logStage("list HTML", stageStart);
             generateOuicheListAsMosaicHtml(getDetailedOuicheList(), outputPathLists, "Detailed OuicheList");
+            stageStart = logStage("mosaic HTML", stageStart);
 
             generateHtmlWithOwned(getUnusedCards(), outputPathLists, "Available Cards - Complete", true);
             generateHtmlWithOwned(getUnusedCards(), outputPathLists, "Available Cards", false);
+            stageStart = logStage("available cards HTML", stageStart);
 
             CollectionFileIO.setDetailedOuicheListLoaded(true);
 
@@ -299,5 +306,18 @@ public class OuicheListGenerationService {
         } catch (Exception exception) {
             throw new RuntimeException(exception);
         }
+    }
+
+    /**
+     * Logs how long a stage of the OuicheList generation took.
+     *
+     * @param stageName  what the stage does
+     * @param startNanos the {@link System#nanoTime()} at which the stage started
+     * @return the start time of the next stage
+     */
+    private static long logStage(String stageName, long startNanos) {
+        long endNanos = System.nanoTime();
+        logger.info("OuicheList generation, {}: {} ms", stageName, (endNanos - startNanos) / 1_000_000);
+        return endNanos;
     }
 }
