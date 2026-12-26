@@ -520,6 +520,24 @@ Sur le Redmi Note 13 Pro+ 5G (Android 16, `minSdk` 36). Spécifications : `docs/
 - **Non construit** : candidats multiples, détection de l'artwork exposé, repli de
   reconnaissance, option « tout télécharger », service au premier plan, collection sur le téléphone.
 
+### Mobile : reste à faire côté base de cartes et contrôles, dans l'ordre (26/12/2026, ordre proposé, à confirmer)
+
+1. [ ] **Retrouver la livraison « contrôles sur téléphone »** : des décisions Mobile notées `[S4-131]` à `[S4-137]` et
+   une
+   proposition de filtres (`mobile-display.md`, section 8) sont introuvables sur `master` du dépôt mobile. Si elles
+   existent en local, les valider dans Git avant toute autre modification, et les renuméroter : ces numéros sont
+   pris par le Desktop (dernier : `[S4-146]`).
+2. [ ] **Nom anglais et codes de rareté vides (`[S4-144]`)** : `CardIndex.kt` prend encore l'index de noms avant
+   `cardinfo.json` ; `SourceReaders.kt` garde les codes vides ; reconstruire la base déjà présente sur le téléphone
+   (`facts_format`).
+3. [ ] **Résultats des contrôles sur téléphone** (benchmark batterie, `scene_log.csv`, test classeur) : corriger
+   seulement ce qui échoue, puis confirmer ou modifier la proposition de filtres (spec seulement).
+4. [ ] **Fichiers manuels de PrintCodes** (`[S4-131]` à `[S4-137]`) : les lire sur le téléphone et gérer un PrintCode
+   partagé par plusieurs cartes.
+
+`[S4-145]` (nom + PrintCode) concerne la lecture du nom, hors V1 sur le mobile : à traiter avec le repli de
+reconnaissance.
+
 ## Cartes, images et étiquettes (mesures des 05-13/12/2026)
 
 - **Images** : source 421×614, 163 Ko en moyenne (14 883 images, 2 429 Mo en tout) ; version réduite 168 px environ
