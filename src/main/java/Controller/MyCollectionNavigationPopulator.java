@@ -62,7 +62,7 @@ public final class MyCollectionNavigationPopulator {
                     (dragged, pos) -> handleMyCollectionNavDrop(dragged, box, pos, finalCollection));
             boxItem.setOnLabelClicked(evt -> {
                 SelectionManager.setLastClickedNavigationItem(box);
-                NavigationHelper.navigateToTree(myCollectionTreeView, boxName);
+                NavigationHelper.navigateToData(myCollectionTreeView, box);
             });
 
             // ── Highlight logic ───────────────────────────────────────────────
@@ -111,7 +111,7 @@ public final class MyCollectionNavigationPopulator {
                                     dragged, group, pos, finalCollection));
                     groupItem.setOnLabelClicked(evt -> {
                         SelectionManager.setLastClickedNavigationItem(group);
-                        NavigationHelper.navigateToTree(myCollectionTreeView, boxName, groupName);
+                        NavigationHelper.navigateToData(myCollectionTreeView, group);
                     });
 
                     boolean groupHasUnsorted;
@@ -164,7 +164,7 @@ public final class MyCollectionNavigationPopulator {
                                     dragged, subBox, pos, finalCollection));
                     subBoxItem.setOnLabelClicked(evt -> {
                         SelectionManager.setLastClickedNavigationItem(subBox);
-                        NavigationHelper.navigateToTree(myCollectionTreeView, subBoxName);
+                        NavigationHelper.navigateToData(myCollectionTreeView, subBox);
                     });
 
                     boolean subBoxHasUnsorted;
@@ -219,8 +219,7 @@ public final class MyCollectionNavigationPopulator {
                                             dragged, group, pos, finalCollection));
                             groupItem.setOnLabelClicked(evt -> {
                                 SelectionManager.setLastClickedNavigationItem(group);
-                                NavigationHelper.navigateToTree(
-                                        myCollectionTreeView, subBoxName, groupName);
+                                NavigationHelper.navigateToData(myCollectionTreeView, group);
                             });
 
                             boolean groupHasUnsorted;

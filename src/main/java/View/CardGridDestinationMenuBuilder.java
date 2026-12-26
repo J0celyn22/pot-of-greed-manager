@@ -1,9 +1,6 @@
 package View;
 
-import Controller.CardGroupRegistry;
-import Controller.MenuActionHandler;
-import Controller.SelectionManager;
-import Controller.UserInterfaceFunctions;
+import Controller.*;
 import Model.CardsLists.*;
 import Utils.CardCollectionQuery;
 import Utils.CardNameUtils;
@@ -116,18 +113,18 @@ final class CardGridDestinationMenuBuilder {
         final Box capturedCurrentBox = currentGroupBox;
         final CardsGroup capturedCurrentGroup = currentGroup;
 
-        BiFunction<String, String, MenuItem> makeMoveItem = (displayName, handlerTarget) -> {
+        BiFunction<String, OwnedDestination, MenuItem> makeMoveItem = (displayName, destination) -> {
             MenuItem menuItem = new MenuItem(displayName);
             menuItem.setOnAction(moveEvent -> {
                 try {
                     List<CardElement> elementsToMove = cell.getEffectiveMiddleElements();
                     if (elementsToMove.size() > 1) {
-                        MenuActionHandler.handleBulkMove(new ArrayList<>(elementsToMove), handlerTarget);
+                        MenuActionHandler.handleBulkMove(new ArrayList<>(elementsToMove), destination);
                     } else {
-                        MenuActionHandler.handleMove(cell.getItem(), handlerTarget);
+                        MenuActionHandler.handleMove(cell.getItem(), destination);
                     }
                 } catch (Throwable moveError) {
-                    logger.debug("Move action failed for target {}", handlerTarget, moveError);
+                    logger.debug("Move action failed for target {}", displayName, moveError);
                 }
             });
             return menuItem;
@@ -142,7 +139,7 @@ final class CardGridDestinationMenuBuilder {
                 boxName = "(Unnamed box)";
             }
 
-            moveToMenu.getItems().add(makeMoveItem.apply(boxName, boxName));
+            moveToMenu.getItems().add(makeMoveItem.apply(boxName, new OwnedDestination(box, null)));
 
             if (box.getContent() != null) {
                 for (CardsGroup group : box.getContent()) {
@@ -165,8 +162,7 @@ final class CardGridDestinationMenuBuilder {
                         continue;
                     }
                     String display = boxName + " / " + groupName;
-                    String handlerTarget = boxName + "/" + groupName;
-                    moveToMenu.getItems().add(makeMoveItem.apply(display, handlerTarget));
+                    moveToMenu.getItems().add(makeMoveItem.apply(display, new OwnedDestination(box, group)));
                 }
             }
 
@@ -180,7 +176,7 @@ final class CardGridDestinationMenuBuilder {
                     if (subBoxName.isEmpty()) {
                         subBoxName = "(Unnamed sub-box)";
                     }
-                    moveToMenu.getItems().add(makeMoveItem.apply(subBoxName, subBoxName));
+                    moveToMenu.getItems().add(makeMoveItem.apply(subBoxName, new OwnedDestination(subBox, null)));
 
                     if (subBox.getContent() != null) {
                         for (CardsGroup group : subBox.getContent()) {
@@ -200,8 +196,8 @@ final class CardGridDestinationMenuBuilder {
                                 continue;
                             }
                             String display = subBoxName + " / " + groupName;
-                            String handlerTarget = subBoxName + "/" + groupName;
-                            moveToMenu.getItems().add(makeMoveItem.apply(display, handlerTarget));
+                            moveToMenu.getItems().add(
+                                    makeMoveItem.apply(display, new OwnedDestination(subBox, group)));
                         }
                     }
                 }
@@ -458,7 +454,7 @@ final class CardGridDestinationMenuBuilder {
                 return;
             }
 
-            java.util.Collection<Card> cardsToAdd;
+            Collection<Card> cardsToAdd;
             if (cell.isMiddleMultiSelectActive()) {
                 cardsToAdd = SelectionManager.getSelectedCards();
             } else {
@@ -467,7 +463,7 @@ final class CardGridDestinationMenuBuilder {
 
             String[] pathParts = path.split("\\s*/\\s*");
             String lastPart = pathParts[pathParts.length - 1].trim()
-                    .toLowerCase(java.util.Locale.ROOT);
+                    .toLowerCase(Locale.ROOT);
             boolean isExclusion = lastPart.equals("exclusion list")
                     || lastPart.equals("cards not to add");
 
@@ -544,8 +540,8 @@ final class CardGridDestinationMenuBuilder {
                     if (needsMore || qualityUpgrade) {
                         String target = CardNameUtils.sanitize(
                                 themeCollection.getName());
-                        boolean existsInOwned = locationExistsInOwned(
-                                themeCollection.getName(), ownedCollection);
+                        boolean existsInOwned = OwnedDestination.named(
+                                ownedCollection, themeCollection.getName()) != null;
                         proposedTargets.put(target, existsInOwned);
                         if (qualityUpgrade) {
                             upgradeOnlyTargets.add(target);
@@ -588,8 +584,6 @@ final class CardGridDestinationMenuBuilder {
                 if (rawTarget == null || rawTarget.trim().isEmpty()) {
                     continue;
                 }
-                final String handlerTarget = rawTarget;
-
                 // Strip "/Main Deck" etc. from the visible label.
                 String displayTarget = rawTarget;
                 if (displayTarget.endsWith("/Main Deck")
@@ -625,8 +619,9 @@ final class CardGridDestinationMenuBuilder {
                     menuItem.setOnAction(ev ->
                             MenuActionHandler.handleAddCategoryAndMove(clickedElement, catName));
                 } else if (!itemLabel.startsWith("Swap")) {
+                    OwnedDestination destination = proposedDestination(ownedCollection, rawTarget);
                     menuItem.setOnAction(ev ->
-                            MenuActionHandler.handleMove(clickedElement, handlerTarget));
+                            MenuActionHandler.handleMove(clickedElement, destination));
                 }
                 items.add(menuItem);
             }
@@ -634,6 +629,18 @@ final class CardGridDestinationMenuBuilder {
             logger.debug("buildDecksAndCollectionsProposals failed", buildError);
         }
         return items;
+    }
+
+    /**
+     * The place of My Collection a proposal such as {@code "Name"} or {@code "Name/Main Deck"} stands for.
+     */
+    private static OwnedDestination proposedDestination(OwnedCardsCollection owned, String target) {
+        int separator = target.lastIndexOf('/');
+        if (separator >= 0 && target.endsWith(" Deck")) {
+            return OwnedDestination.deckSection(
+                    owned, target.substring(0, separator), target.substring(separator + 1));
+        }
+        return OwnedDestination.named(owned, target);
     }
 
     /**
@@ -666,7 +673,7 @@ final class CardGridDestinationMenuBuilder {
             return;
         }
 
-        boolean existsInOwned = locationExistsInOwned(deck.getName(), ownedCollection);
+        boolean existsInOwned = OwnedDestination.named(ownedCollection, deck.getName()) != null;
         String deckName = CardNameUtils.sanitize(deck.getName());
 
         if (countMain > 0 && Utils.DeckCompatibility.isCompatibleWith(card, "Main Deck")
@@ -706,7 +713,7 @@ final class CardGridDestinationMenuBuilder {
                 return items;
             }
 
-            Set<String> desiredFrenchCategories = new java.util.LinkedHashSet<>();
+            Set<String> desiredFrenchCategories = new LinkedHashSet<>();
             String cardType = card.getCardType() == null ? "" : card.getCardType().trim();
             List<String> cardProperties = card.getCardProperties();
             Set<String> propertySet = new HashSet<>();
@@ -806,84 +813,19 @@ final class CardGridDestinationMenuBuilder {
                 return items;
             }
 
-            // Build a map from sanitised name → raw location strings.
-            Map<String, List<String>> categoryToLocations = new LinkedHashMap<>();
-            for (Box box : ownedCollection.getOwnedCollection()) {
-                String rawBoxName = box.getName() == null ? "" : box.getName();
-                String sanitisedBox = CardNameUtils.sanitize(rawBoxName).toLowerCase();
-                categoryToLocations.computeIfAbsent(sanitisedBox, k -> new ArrayList<>())
-                        .add(rawBoxName);
-                if (box.getContent() != null) {
-                    for (CardsGroup group : box.getContent()) {
-                        String rawGroupName = group.getName() == null ? "" : group.getName();
-                        String sanitisedGroup = CardNameUtils.sanitize(rawGroupName).toLowerCase();
-                        categoryToLocations
-                                .computeIfAbsent(sanitisedGroup, k -> new ArrayList<>())
-                                .add(rawBoxName + "/" + rawGroupName);
-                    }
-                }
-            }
-
+            Map<String, List<OwnedDestination>> categoryToLocations = locationsByName(ownedCollection);
             for (String desired : desiredFrenchCategories) {
-                if (desired == null || desired.trim().isEmpty()) {
-                    continue;
-                }
                 String desiredSanitised = CardNameUtils.sanitize(desired).toLowerCase();
-                List<String> locations = categoryToLocations.get(desiredSanitised);
-                if (locations == null || locations.isEmpty()) {
-                    continue;
-                }
-
-                for (String rawLocation : locations) {
-                    String[] locationParts = rawLocation.split("/", 2);
-                    String boxRaw = locationParts.length > 0 ? locationParts[0] : "";
-                    String groupRaw = locationParts.length > 1 ? locationParts[1] : null;
-
-                    // Skip if the card is already in this location.
-                    boolean alreadyThere = false;
-                    for (Box box : ownedCollection.getOwnedCollection()) {
-                        if (!CardNameUtils.sanitize(box.getName()).equalsIgnoreCase(
-                                CardNameUtils.sanitize(boxRaw))) {
-                            continue;
-                        }
-                        if (groupRaw == null) {
-                            if (box.getContent() != null) {
-                                for (CardsGroup group : box.getContent()) {
-                                    if (CardCollectionQuery.countCardInList(group.getCardList(), card) > 0) {
-                                        alreadyThere = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        } else {
-                            if (box.getContent() != null) {
-                                for (CardsGroup group : box.getContent()) {
-                                    if (CardNameUtils.sanitize(group.getName())
-                                            .equalsIgnoreCase(CardNameUtils.sanitize(groupRaw))) {
-                                        if (CardCollectionQuery.countCardInList(group.getCardList(), card) > 0) {
-                                            alreadyThere = true;
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        if (alreadyThere) {
-                            break;
-                        }
-                    }
-                    if (alreadyThere) {
+                for (OwnedDestination location : categoryToLocations.getOrDefault(desiredSanitised, List.of())) {
+                    if (holdsCard(location, card)) {
                         continue;
                     }
-
-                    String displayBox = CardNameUtils.sanitize(boxRaw);
-                    String displayTarget = groupRaw == null
+                    String displayBox = CardNameUtils.sanitize(location.box().getName());
+                    String displayTarget = location.group() == null
                             ? displayBox
-                            : displayBox + "/" + CardNameUtils.sanitize(groupRaw);
-                    final String handlerTarget = displayTarget;
-
+                            : displayBox + "/" + CardNameUtils.sanitize(location.group().getName());
                     MenuItem menuItem = new MenuItem(displayTarget);
-                    menuItem.setOnAction(ev -> MenuActionHandler.handleMove(clickedElement, handlerTarget));
+                    menuItem.setOnAction(ev -> MenuActionHandler.handleMove(clickedElement, location));
                     items.add(menuItem);
                 }
             }
@@ -893,29 +835,41 @@ final class CardGridDestinationMenuBuilder {
         return items;
     }
 
-    private static boolean locationExistsInOwned(String name, OwnedCardsCollection owned) {
-        if (name == null || name.trim().isEmpty() || owned == null
-                || owned.getOwnedCollection() == null) {
-            return false;
-        }
-        String targetSan = CardNameUtils.sanitize(name).toLowerCase();
-        for (Box box : owned.getOwnedCollection()) {
-            if (box == null) {
-                continue;
-            }
-            if (CardNameUtils.sanitize(box.getName()).toLowerCase().equals(targetSan)) {
-                return true;
-            }
+    /**
+     * Every Box, sub-Box and category of the collection under its sanitised lower-case name.
+     */
+    private static Map<String, List<OwnedDestination>> locationsByName(OwnedCardsCollection owned) {
+        Map<String, List<OwnedDestination>> locations = new LinkedHashMap<>();
+        Deque<Box> pending = new ArrayDeque<>(owned.getOwnedCollection());
+        while (!pending.isEmpty()) {
+            Box box = pending.removeFirst();
+            addLocation(locations, box.getName(), new OwnedDestination(box, null));
             if (box.getContent() != null) {
                 for (CardsGroup group : box.getContent()) {
-                    if (group != null && CardNameUtils.sanitize(group.getName())
-                            .toLowerCase().equals(targetSan)) {
-                        return true;
-                    }
+                    addLocation(locations, group.getName(), new OwnedDestination(box, group));
+                }
+            }
+            if (box.getSubBoxes() != null) {
+                for (int i = box.getSubBoxes().size() - 1; i >= 0; i--) {
+                    pending.addFirst(box.getSubBoxes().get(i));
                 }
             }
         }
-        return false;
+        return locations;
+    }
+
+    private static void addLocation(Map<String, List<OwnedDestination>> locations, String rawName,
+                                    OwnedDestination destination) {
+        locations.computeIfAbsent(CardNameUtils.sanitize(rawName).toLowerCase(), key -> new ArrayList<>())
+                .add(destination);
+    }
+
+    private static boolean holdsCard(OwnedDestination location, Card card) {
+        if (location.group() != null) {
+            return CardCollectionQuery.countCardInList(location.group().getCardList(), card) > 0;
+        }
+        return location.box().getContent() != null && location.box().getContent().stream()
+                .anyMatch(group -> CardCollectionQuery.countCardInList(group.getCardList(), card) > 0);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -925,7 +879,7 @@ final class CardGridDestinationMenuBuilder {
     private static OwnedCardsCollection loadOwnedCollection() {
         OwnedCardsCollection owned = null;
         try {
-            owned = Model.CardsLists.OuicheList.getMyCardsCollection();
+            owned = OuicheList.getMyCardsCollection();
         } catch (Throwable ignored) {
         }
         if (owned == null) {
@@ -934,7 +888,7 @@ final class CardGridDestinationMenuBuilder {
             } catch (Throwable ignored) {
             }
             try {
-                owned = Model.CardsLists.OuicheList.getMyCardsCollection();
+                owned = OuicheList.getMyCardsCollection();
             } catch (Throwable ignored) {
             }
         }

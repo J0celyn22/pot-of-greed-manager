@@ -219,7 +219,7 @@ public class OuicheListController {
     /**
      * Refreshes the OuicheList tab's content in place when possible, instead of paying
      * for {@link #displayOuicheListUnified()}'s full pane/tree rebuild (which recreates
-     * every collection/deck's {@link View.DataTreeItem}s, {@code GridView}s, and
+     * every collection/deck's {@link DataTreeItem}s, {@code GridView}s, and
      * card-image nodes from scratch, and rescans the whole card database for missing
      * artwork). Falls back to the full rebuild whenever it can't safely skip it:
      *
@@ -338,7 +338,7 @@ public class OuicheListController {
      * changed — by calling {@link #displayOuicheListUnified()}. The caller is responsible for
      * also calling {@link #populateOuicheListMenu()} when this returns {@code true}, since the
      * nav menu is driven by the same membership predicate and only needs rebuilding in that
-     * case; {@link Controller.TabSwitchCoordinator} orchestrates this alongside the compact-view
+     * case; {@link TabSwitchCoordinator} orchestrates this alongside the compact-view
      * refresh, which runs whenever {@code affectedOwners} is non-empty regardless of membership
      * (its own counts always changed).
      *
@@ -409,7 +409,7 @@ public class OuicheListController {
 
                 collectionNavItem.setOnLabelClicked(evt -> {
                     SelectionManager.setLastClickedNavigationItem(collection);
-                    NavigationHelper.navigateToTree(ouicheListTreeView, collection.getName());
+                    NavigationHelper.navigateToData(ouicheListTreeView, collection);
                 });
 
                 if (collection.getLinkedDecks() != null) {
@@ -429,8 +429,7 @@ public class OuicheListController {
                                     "This deck has missing cards.");
                             deckNavItem.setOnLabelClicked(evt -> {
                                 SelectionManager.setLastClickedNavigationItem(deck);
-                                NavigationHelper.navigateToTree(ouicheListTreeView,
-                                        collection.getName(), "Decks", deck.getName());
+                                NavigationHelper.navigateToData(ouicheListTreeView, deck);
                             });
                             collectionNavItem.addSubItem(deckNavItem);
                         }
@@ -455,7 +454,7 @@ public class OuicheListController {
                         "This deck has missing cards.");
                 deckNavItem.setOnLabelClicked(evt -> {
                     SelectionManager.setLastClickedNavigationItem(deck);
-                    NavigationHelper.navigateToTree(ouicheListTreeView, deck.getName());
+                    NavigationHelper.navigateToData(ouicheListTreeView, deck);
                 });
                 navigationMenu.addItem(deckNavItem);
             }
@@ -689,8 +688,8 @@ public class OuicheListController {
             if (isSubstandard) {
                 // Always show condition: OWNED_SUBSTANDARD cards failed the quality
                 // check, so the effective minimum (GOOD when unset) is always relevant.
-                Model.CardsLists.CardCondition condition = cardElement.getEffectiveCondition();
-                Model.CardsLists.CardRarity rarity = cardElement.getRarity();
+                CardCondition condition = cardElement.getEffectiveCondition();
+                CardRarity rarity = cardElement.getRarity();
 
                 Label condLabel = new Label("Req. condition: " + condition.getDisplayName());
                 condLabel.setStyle("-fx-text-fill: #EB9E34; -fx-font-size: 11;");

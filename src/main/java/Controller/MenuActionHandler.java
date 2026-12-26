@@ -121,14 +121,12 @@ public final class MenuActionHandler {
     // ── Move ──────────────────────────────────────────────────────────────────
 
     /**
-     * Public entry point for "move" menu items. Delegates to {@link CardMoveHandler}.
-     *
-     * @param clickedElement the {@link CardElement} to move (may be {@code null})
-     * @param handlerTarget  canonical target string, e.g. {@code "Box"},
-     *                       {@code "Box/Group"}, {@code "Deck/Main Deck"}
+     * Moves one card to a place of My Collection; see {@link CardMoveHandler}.
      */
-    public static void handleMove(CardElement clickedElement, String handlerTarget) {
-        CardMoveHandler.handleMove(clickedElement, handlerTarget);
+    public static void handleMove(CardElement clickedElement, OwnedDestination destination) {
+        if (clickedElement != null) {
+            CardMoveHandler.handleMove(List.of(clickedElement), destination);
+        }
     }
 
     // ── Add copy to owned collection ────────────────────────────────────────────
@@ -206,46 +204,32 @@ public final class MenuActionHandler {
 
     static SourceLocation findSource(CardElement clickedElement,
                                      OwnedCardsCollection owned) {
-        if (owned == null || owned.getOwnedCollection() == null) {
+        if (clickedElement == null) {
             return null;
         }
-        if (clickedElement != null) {
-            // Try exact instance match first
-            for (Box box : owned.getOwnedCollection()) {
-                if (box == null || box.getContent() == null) {
+        List<Box> boxes = OwnedDestination.allBoxes(owned);
+        SourceLocation exact = findSource(boxes, element -> element == clickedElement);
+        Card targetCard = clickedElement.getCard();
+        if (exact != null || targetCard == null) {
+            return exact;
+        }
+        // Fallback: match by card identity
+        return findSource(boxes, element -> element != null && cardsMatch(element.getCard(), targetCard));
+    }
+
+    private static SourceLocation findSource(List<Box> boxes, java.util.function.Predicate<CardElement> matches) {
+        for (Box box : boxes) {
+            if (box.getContent() == null) {
+                continue;
+            }
+            for (CardsGroup cardsGroup : box.getContent()) {
+                if (cardsGroup == null || cardsGroup.getCardList() == null) {
                     continue;
                 }
-                for (CardsGroup cardsGroup : box.getContent()) {
-                    if (cardsGroup == null || cardsGroup.getCardList() == null) {
-                        continue;
-                    }
-                    List<CardElement> list = cardsGroup.getCardList();
-                    for (int i = 0; i < list.size(); i++) {
-                        CardElement cardElement = list.get(i);
-                        if (cardElement == clickedElement) {
-                            return new SourceLocation(box, cardsGroup, cardElement, i);
-                        }
-                    }
-                }
-            }
-            // Fallback: match by card identity
-            Card targetCard = clickedElement.getCard();
-            if (targetCard != null) {
-                for (Box box : owned.getOwnedCollection()) {
-                    if (box == null || box.getContent() == null) {
-                        continue;
-                    }
-                    for (CardsGroup cardsGroup : box.getContent()) {
-                        if (cardsGroup == null || cardsGroup.getCardList() == null) {
-                            continue;
-                        }
-                        List<CardElement> list = cardsGroup.getCardList();
-                        for (int i = 0; i < list.size(); i++) {
-                            CardElement cardElement = list.get(i);
-                            if (cardElement != null && cardsMatch(cardElement.getCard(), targetCard)) {
-                                return new SourceLocation(box, cardsGroup, cardElement, i);
-                            }
-                        }
+                List<CardElement> list = cardsGroup.getCardList();
+                for (int i = 0; i < list.size(); i++) {
+                    if (matches.test(list.get(i))) {
+                        return new SourceLocation(box, cardsGroup, list.get(i), i);
                     }
                 }
             }
@@ -294,7 +278,7 @@ public final class MenuActionHandler {
         // 2) Create the new category and append it to that box
         CardsGroup newGroup = new CardsGroup(categoryName);
         if (lastBox.getContent() == null) {
-            lastBox.setContent(new java.util.ArrayList<>());
+            lastBox.setContent(new ArrayList<>());
         }
         lastBox.getContent().add(newGroup);
         logger.debug("doAddCategoryAndMove: created category '{}' in box '{}'",
@@ -500,34 +484,10 @@ public final class MenuActionHandler {
     }
 
     /**
-     * Moves each element in {@code elements} to the group identified by
-     * {@code handlerTarget}. Equivalent to calling {@link #handleMove} for each
-     * element, but dispatched as a single batch on the FX thread.
-     *
-     * @param elements      the elements to move
-     * @param handlerTarget canonical target string
+     * Moves each element in {@code elements} to {@code destination}.
      */
-    public static void handleBulkMove(List<CardElement> elements, String handlerTarget) {
-        if (elements == null || elements.isEmpty() || handlerTarget == null) {
-            return;
-        }
-        try {
-            if (Platform.isFxApplicationThread()) {
-                for (CardElement element : elements) {
-                    CardMoveHandler.doMove(element, handlerTarget);
-                }
-            } else {
-                final List<CardElement> copy = new ArrayList<>(elements);
-                Platform.runLater(() -> {
-                    for (CardElement element : copy) {
-                        CardMoveHandler.doMove(element, handlerTarget);
-                    }
-                });
-            }
-            UserInterfaceFunctions.refreshOwnedCollectionView();
-        } catch (Throwable throwable) {
-            logger.debug("handleBulkMove failed for target {}", handlerTarget, throwable);
-        }
+    public static void handleBulkMove(List<CardElement> elements, OwnedDestination destination) {
+        CardMoveHandler.handleMove(elements, destination);
     }
 
     /**

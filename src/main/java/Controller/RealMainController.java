@@ -722,16 +722,9 @@ public class RealMainController {
     private boolean unsortedMarkingChangedSinceSuspend;
 
     /**
-     * FXML entry point — called by the FX loader after field injection.
-     *
-     * <p>Must stay in this class because {@code main_layout.fxml} has
-     * {@code fx:controller="Controller.RealMainController"}.
+     * Builds the archetype lists from the cards in use, and gives each card the archetypes found by its name.
      */
-    @FXML
-    private void initialize() {
-        UserInterfaceFunctions.readPathsFromFile();
-
-        // ── 1. Warm up the archetype index ───────────────────────────────────
+    private void buildArchetypeIndex() {
         try {
             Map<Integer, Card> allCards = Model.Database.Database.getAllCardsList();
             if (allCards != null && !allCards.isEmpty()) {
@@ -747,12 +740,29 @@ public class RealMainController {
                         + "archetypes not initialised now.");
             }
         } catch (Exception exception) {
-            logger.warn("Failed to initialise SubListCreator archetypes at startup", exception);
+            logger.warn("Failed to initialise SubListCreator archetypes", exception);
         }
+    }
+
+    /**
+     * FXML entry point — called by the FX loader after field injection.
+     *
+     * <p>Must stay in this class because {@code main_layout.fxml} has
+     * {@code fx:controller="Controller.RealMainController"}.
+     */
+    @FXML
+    private void initialize() {
+        UserInterfaceFunctions.readPathsFromFile();
+
+        // ── 1. Warm up the archetype index ───────────────────────────────────
+        buildArchetypeIndex();
 
         // A card file downloaded while the application runs is put in use by the database; the right pane
-        // lists the cards it holds, so it is rebuilt then.
-        Model.Database.Database.addRefreshListener(() -> Platform.runLater(this::updateCardsDisplay));
+        // lists the cards it holds, so it is rebuilt then, after the archetype lists.
+        Model.Database.Database.addRefreshListener(() -> Platform.runLater(() -> {
+            buildArchetypeIndex();
+            updateCardsDisplay();
+        }));
 
         // ── 2. Build tab containers ───────────────────────────────────────────
         myCollectionTab = new SharedCollectionTab(TabType.MY_COLLECTION);

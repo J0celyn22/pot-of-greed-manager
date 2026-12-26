@@ -218,8 +218,10 @@ pane
 is rebuilt (on the JavaFX thread) when a new card file is published.
 
 Known limits `[CONFIRM]`: the refresh rebuilds `CardDatabaseManager`'s maps, the card list and the names of
-`KonamiIdToNames`; `PrintCodeToKonamiId` and the archetype lists are not rebuilt until the next launch (read in the
-code, 25/12/2026). `[S4-146]` `CardNameIndex` is rebuilt whenever names are published. While the new state is built both
+`KonamiIdToNames`. `[S4-D149]` The archetype lists are rebuilt with it, and the print code tables are built again at
+the end of every update run, if they were already built. A run that changes `archetypes.json` without a new card file
+does not rebuild the lists, and an Archetypes view already open keeps its content until rebuilt. `[S4-146]`
+`CardNameIndex` is rebuilt whenever names are published. While the new state is built both
 the old and the new card file tree are in
 memory (the parsed file needs hundreds of MB until B9, streaming, replaces the tree reader). The first load at start-up
 still downloads a stale or missing file on the calling thread (`Database`'s static initialiser), as before. The Desktop
@@ -376,7 +378,7 @@ card gets `overlay.<format>=true`; `cardmarket_price` and `rarity_codes` of an o
 `DataBaseUpdate.VERSIONED_FILES` (one pair each in `versions.json`), are kept in the stale list like the card file, and
 are fetched by `refetchOverlay`, which publishes nothing.
 
-Known limits: `PrintCodeToKonamiId` and the archetype lists are not rebuilt until restart; the first
+Known limits: the first
 load can still download a stale file on the JavaFX thread (`Database` static initialisation); the print code table (4 to
 21 s) may load on the building thread; the copy of this spec in the Android repository is out of date.
 
@@ -420,8 +422,8 @@ transaction. The name index files are no longer parsed at class initialisation (
 
 **Names (`[S4-144]`, confirmed by you, 25/12/2026).** The English name of a card is the one of the card file
 (YGOPRODeck). The English name index is used only when the card file gives none: it can list several names for one
-Konami ID. Empty rarity codes of the card file are ignored. The phone applies the same rule (26/12/2026; JVM tests, not
-yet run on the phone).
+Konami ID. Empty rarity codes of the card file are ignored. The phone applies the earlier rule (read in `CardIndex.kt`,
+25/12/2026); it is still to change.
 
 **Name and print code (`[S4-145]`).** When the scanner reads a card name, the print code is looked up among the print
 codes of all the Konami IDs of that card. Several Konami IDs make a name ambiguous only when they belong to different

@@ -158,8 +158,8 @@ proposals" when appropriate.
    marks a candidate that sits in a deck-named group and for which the clicked
    copy would be an upgrade.
 
-Open bug: destinations are resolved by name, so two Boxes/Categories sharing a
-name can send the card to the wrong one (see the kanban "A confirmer" card).
+Sort card proposals that rest on a name (a category named after a Deck or Collection, the type categories) use an
+exact name, sub-Boxes included, resolved when the menu is built.
 
 ### Target: buttons replace context menus; right-click becomes a quick move
 
@@ -275,11 +275,10 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
   expansion (default collapsed).
 - **Click:** selects/scrolls to the matching node in the main pane tree and records it as the "last clicked navigation
   entry" (used by Ctrl+V and quick-add). No double-click action.
-- **Lookup is by display name, depth-first, first match** (`[S4-53]` a navigation click calls
-  `NavigationHelper.navigateToTree`, a name path, first result; `NavigationHelper.findTreeItemByData` (object identity)
-  exists but is only used to scroll after an add, commit `4b97df0`, 22/08/2026) (root cause of the wrong-target bugs).
-  Path segments can be skipped, so a standalone deck named like an earlier collection, or a box named like an earlier
-  category, resolves to the wrong node. The Decks path also compares the raw name while the label may be sanitized.
+- **Exact target (confirmed by you, `[S4-D148]`):** navigation clicks and Move to... act on the exact object chosen,
+  never on the first object with the same name. A navigation click on My Collection, Decks and Collections and
+  OuicheList selects the node holding that object (`NavigationHelper.navigateToData`). Archetypes are still looked
+  up by name, their names being unique.
 
 ### Right-click menus (My Collection)
 
@@ -353,7 +352,6 @@ Every behavior below is `[CONFIRM]` unless stated. OuicheList and Archetypes ent
 
 ### Known defects found (not investigated)
 
-- Name-based lookup collisions (above).
 - Dead code: `NavigationItem.highlighted` is never set; `NavigationDragDrop.moveBoxToTopLevel` / `moveDeckToStandalone`
   unused (menus have duplicates); first `setOnLabelClicked` calls for collections are overwritten; a stray first set of
   drop handlers is overwritten by the second.
@@ -607,18 +605,14 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
           an unknown value is **refused**. Today an unrecognised text is silently stored as "not set" (code differs).
         - `[S4-39]` **Confirmed by you:** "available options" = the rarities listed **for this card in the database, if
           and when available**; **until then, the full rarity list**. A refused value **blocks OK and shows a message**.
-- **Move to...** (CardMoveHandler): destinations are found **by name** (accent- and case-insensitive, with progressively
-  looser fallbacks including substring matching). The moved copy is **appended at the end** of the destination group.
-  Known cause of the wrong-destination bug (kanban `dTZGxEfY`).
+- **Move to...** (CardMoveHandler): the menu passes the destination Box or category itself (`[S4-D148]`). The moved
+  copy is **appended at the end** of the destination; a Box without an unnamed category gets one. If the card or the
+  destination is no longer in the collection, **nothing moves**.
 
 ### Known defects found while inventorying (not forensically investigated)
 
 - `CardGridCellDropHandler` is dead code (never instantiated; duplicates `CardGridCell`'s drop logic with less
   behavior).
-- `CardMoveHandler.doMove`: if the source copy is not found or its removal fails, it still adds to the destination
-  (possible duplicate); it always marks *My Collection* dirty even when the destination is a deck; the UI refresh runs
-  even if the move failed. `[S4-10]` The dirty mark is correct: this move only touches My Collection (callers: the Move
-  to... menu in `MenuActionHandler`, not drag and drop). The two other points hold (Trello `jGCdWjTs`).
 - `CardTreeCell`: `getSortingPropositionsFor`, `findElementLocation` and `isFirstTabSelected` / `isInArchetypesTreeView`
   are unused; temporary `[PERF-DIAG]` instrumentation is still present. `[S4-11]` Only in `CardTreeCell` (six lines),
   none in `CardGridCell`; `findElementLocation` and `isFirstTabSelected` are private methods of `CardTreeCell` (Trello

@@ -11,19 +11,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Tests for {@link CardMoveHandler#doMove}, backing the "Move to..." menu action (e.g. moving an
- * owned card from My Collection straight into a Deck's Main/Extra/Side list).
- * <p>
- * {@code doMove}/{@code findDestinationGroup} never call {@link Utils.DeckCompatibility}
- * anywhere — confirmed by inspection, there are zero references to it in {@code
- * CardMoveHandler.java}. It resolves a destination purely by matching the path string against
- * the owned collection's Box/CardsGroup structure and drops the card there unconditionally. This
- * is the exact same class of defect as {@code CardAddToListHandler.doAddToDeck}, just reached via
- * "Move" instead of "Add".
- * <p>
- * Same try/catch rationale and single-mutation-before-Platform-calls ordering as the other test
- * classes in this suite: the destination-list mutation happens before {@code
- * triggerTabDirtyIndicatorUpdate()}'s unconditional {@code Platform.runLater}.
+ * Deck-compatibility redirection of {@link CardMoveHandler#doMove}: a Main or Extra Deck destination takes only
+ * the cards that belong in it. The single-mutation-before-Platform-calls ordering of the other test classes
+ * applies.
  */
 class CardMoveHandlerDeckCompatibilityTest {
 
@@ -46,11 +36,7 @@ class CardMoveHandlerDeckCompatibilityTest {
     }
 
     /**
-     * Builds a standalone Deck plus the synthetic Box/CardsGroup mirror that {@code
-     * CardMoveHandler.findDestinationGroup} actually searches (it resolves "Deck / Section"
-     * destinations against {@code OwnedCardsCollection.getOwnedCollection()}, a {@code List<Box>},
-     * not against {@code Deck.getMainDeck()} directly) and wires both into the shared statics
-     * {@code doMove} reads from.
+     * Builds a standalone Deck, the Box named after it with its three section categories, and a source category.
      */
     private static Deck deckWithMirroredOwnedCollectionBox(String deckName) {
         Deck deck = new Deck();
@@ -66,7 +52,9 @@ class CardMoveHandlerDeckCompatibilityTest {
         deckBox.setContent(new ArrayList<>(List.of(mainGroup, extraGroup, sideGroup)));
 
         OwnedCardsCollection owned = new OwnedCardsCollection();
-        owned.setOwnedCollection(new ArrayList<>(List.of(deckBox)));
+        Box sourceBox = new Box("Source");
+        sourceBox.setContent(new ArrayList<>(List.of(new CardsGroup("Loose cards", new ArrayList<>()))));
+        owned.setOwnedCollection(new ArrayList<>(List.of(deckBox, sourceBox)));
         OuicheList.setMyCardsCollection(owned);
 
         return deck;
@@ -87,11 +75,16 @@ class CardMoveHandlerDeckCompatibilityTest {
     }
 
     /**
-     * Calls doMove, tolerating the FX-toolkit-not-initialized failure — see class javadoc.
+     * Puts the card in the source category and moves it to "Deck / Section".
      */
-    private static void move(Card card, String handlerTarget) {
+    private static void move(Card card, String target) {
+        CardElement element = new CardElement(card);
+        sectionGroup("Source", "Loose cards").getCardList().add(element);
+        String[] names = target.split(" / ");
+        OwnedDestination destination =
+                OwnedDestination.deckSection(OuicheList.getMyCardsCollection(), names[0], names[1]);
         try {
-            CardMoveHandler.doMove(new CardElement(card), handlerTarget);
+            CardMoveHandler.doMove(element, destination);
         } catch (Throwable ignored) {
             // Expected in this headless test JVM; the list mutation already happened.
         }

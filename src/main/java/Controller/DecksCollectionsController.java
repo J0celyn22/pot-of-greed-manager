@@ -378,10 +378,6 @@ public class DecksCollectionsController {
             NavigationHelper.applyNavigationItemHighlight(collectionNavItem, highlight,
                     highlightMessage);
 
-            collectionNavItem.setOnLabelClicked(evt ->
-                    NavigationHelper.navigateToTree(
-                            decksAndCollectionsTreeView, collection.getName()));
-
             boolean wasExpanded = expandedState.getOrDefault(collection, false);
             collectionNavItem.setExpanded(wasExpanded);
 
@@ -401,8 +397,7 @@ public class DecksCollectionsController {
 
             collectionNavItem.setOnLabelClicked(evt -> {
                 SelectionManager.setLastClickedNavigationItem(collection);
-                NavigationHelper.navigateToTree(
-                        decksAndCollectionsTreeView, collection.getName());
+                NavigationHelper.navigateToData(decksAndCollectionsTreeView, collection);
             });
         }
     }
@@ -453,8 +448,7 @@ public class DecksCollectionsController {
                 collectionNavItem.addSubItem(deckSubItem);
                 deckSubItem.setOnLabelClicked(evt -> {
                     SelectionManager.setLastClickedNavigationItem(linkedDeck);
-                    NavigationHelper.navigateToTree(decksAndCollectionsTreeView,
-                            collection.getName(), "Decks", linkedDeck.getName());
+                    NavigationHelper.navigateToData(decksAndCollectionsTreeView, linkedDeck);
                 });
             }
         }
@@ -479,9 +473,6 @@ public class DecksCollectionsController {
                 navItem.getLabel().setText("* " + CardNameUtils.sanitize(deck.getName()));
             }
 
-            navItem.setOnLabelClicked(evt ->
-                    NavigationHelper.navigateToTree(decksAndCollectionsTreeView, deck.getName()));
-
             ContextMenu deckContextMenu =
                     DecksNavMenuBuilder.forDecksDeck(deck, decksCollection);
             navItem.setOnContextMenuRequested(event -> {
@@ -492,7 +483,7 @@ public class DecksCollectionsController {
             navigationMenu.addItem(navItem);
             navItem.setOnLabelClicked(evt -> {
                 SelectionManager.setLastClickedNavigationItem(deck);
-                NavigationHelper.navigateToTree(decksAndCollectionsTreeView, deck.getName());
+                NavigationHelper.navigateToData(decksAndCollectionsTreeView, deck);
             });
         }
     }

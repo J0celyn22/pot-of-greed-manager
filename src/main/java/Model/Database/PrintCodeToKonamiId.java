@@ -58,6 +58,22 @@ public class PrintCodeToKonamiId {
     }
 
     /**
+     * After an update run: builds the maps again when they were already built, so that the set files and manual
+     * print codes it brought are used without a restart. The old maps stay in place until the new ones are ready.
+     */
+    static void reloadIfBuilt() {
+        if (printCodeToKonamiId == null) {
+            return;
+        }
+        try {
+            createKonamiIdPrintCodeMaps();
+            CardNameIndex.forget();
+        } catch (Exception exception) {
+            logger.warn("The print code tables could not be read again; the previous ones stay", exception);
+        }
+    }
+
+    /**
      * Drops the built maps, so that the next call builds them again (tests).
      */
     static void forgetMaps() {

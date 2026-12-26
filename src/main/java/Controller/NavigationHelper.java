@@ -271,22 +271,38 @@ public final class NavigationHelper {
             return;
         }
 
-        TreeItem<String> found = findTreeItemByPath(root, path, 0);
-        if (found != null) {
-            TreeItem<String> parent = found.getParent();
-            while (parent != null) {
-                parent.setExpanded(true);
-                parent = parent.getParent();
-            }
-            final TreeItem<String> toSelect = found;
-            Platform.runLater(() -> {
-                treeView.getSelectionModel().select(toSelect);
-                int row = treeView.getRow(toSelect);
-                if (row >= 0) {
-                    treeView.scrollTo(row);
-                }
-            });
+        reveal(treeView, findTreeItemByPath(root, path, 0));
+    }
+
+    /**
+     * Expands the ancestors of, selects and scrolls to the node holding {@code data} itself ({@code [S4-D148]}).
+     * Does nothing when no node holds it.
+     *
+     * @param treeView the tree to navigate in
+     * @param data     the model object of the wanted node
+     */
+    public static void navigateToData(TreeView<String> treeView, Object data) {
+        if (treeView != null) {
+            reveal(treeView, findTreeItemByData(treeView.getRoot(), data));
         }
+    }
+
+    private static void reveal(TreeView<String> treeView, TreeItem<String> found) {
+        if (found == null) {
+            return;
+        }
+        TreeItem<String> parent = found.getParent();
+        while (parent != null) {
+            parent.setExpanded(true);
+            parent = parent.getParent();
+        }
+        Platform.runLater(() -> {
+            treeView.getSelectionModel().select(found);
+            int row = treeView.getRow(found);
+            if (row >= 0) {
+                treeView.scrollTo(row);
+            }
+        });
     }
 
     /**

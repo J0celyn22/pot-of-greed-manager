@@ -64,7 +64,9 @@ public class DataBaseUpdate {
      * @return what the run did; never throws
      */
     public static DatabaseUpdateRun.Report updateCache(java.util.function.Consumer<String> notice) {
-        return new DatabaseUpdateRun(new ProductionEnvironment(), notice).run();
+        DatabaseUpdateRun.Report report = new DatabaseUpdateRun(new ProductionEnvironment(), notice).run();
+        PrintCodeToKonamiId.reloadIfBuilt();
+        return report;
     }
 
     /**
