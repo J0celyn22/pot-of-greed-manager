@@ -218,8 +218,9 @@ pane
 is rebuilt (on the JavaFX thread) when a new card file is published.
 
 Known limits `[CONFIRM]`: the refresh rebuilds `CardDatabaseManager`'s maps, the card list and the names of
-`KonamiIdToNames`; `PrintCodeToKonamiId`, `CardNameIndex` and the archetype lists are not rebuilt until the next launch
-(read in the code, 25/12/2026). While the new state is built both the old and the new card file tree are in
+`KonamiIdToNames`; `PrintCodeToKonamiId` and the archetype lists are not rebuilt until the next launch (read in the
+code, 25/12/2026). `[S4-146]` `CardNameIndex` is rebuilt whenever names are published. While the new state is built both
+the old and the new card file tree are in
 memory (the parsed file needs hundreds of MB until B9, streaming, replaces the tree reader). The first load at start-up
 still downloads a stale or missing file on the calling thread (`Database`'s static initialiser), as before. The Desktop
 reads two copies of `addresses.json` (`src/main/java/Model/Database/` in a source run, `resources/` in a package) and
@@ -375,7 +376,7 @@ card gets `overlay.<format>=true`; `cardmarket_price` and `rarity_codes` of an o
 `DataBaseUpdate.VERSIONED_FILES` (one pair each in `versions.json`), are kept in the stale list like the card file, and
 are fetched by `refetchOverlay`, which publishes nothing.
 
-Known limits: `PrintCodeToKonamiId`, `CardNameIndex` and the archetype lists are not rebuilt until restart; the first
+Known limits: `PrintCodeToKonamiId` and the archetype lists are not rebuilt until restart; the first
 load can still download a stale file on the JavaFX thread (`Database` static initialisation); the print code table (4 to
 21 s) may load on the building thread; the copy of this spec in the Android repository is out of date.
 
@@ -421,6 +422,10 @@ transaction. The name index files are no longer parsed at class initialisation (
 (YGOPRODeck). The English name index is used only when the card file gives none: it can list several names for one
 Konami ID. Empty rarity codes of the card file are ignored. The phone applies the earlier rule (read in `CardIndex.kt`,
 25/12/2026); it is still to change.
+
+**Name and print code (`[S4-145]`).** When the scanner reads a card name, the print code is looked up among the print
+codes of all the Konami IDs of that card. Several Konami IDs make a name ambiguous only when they belong to different
+cards.
 
 **To confirm `[CONFIRM]`.** (a) Names are kept per card, not per Konami ID: a card takes, in each language other than
 English, the name of

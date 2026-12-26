@@ -20,9 +20,16 @@ import java.util.*;
  */
 public final class CardNameIndex {
 
-    private static Map<String, Set<Integer>> normalizedNameToKonamiIds;
+    private static volatile Map<String, Set<Integer>> normalizedNameToKonamiIds;
 
     private CardNameIndex() {
+    }
+
+    /**
+     * Drops the index, so that the next lookup builds it from the names published last.
+     */
+    static void forget() {
+        normalizedNameToKonamiIds = null;
     }
 
     /**
@@ -40,10 +47,12 @@ public final class CardNameIndex {
      * @return the matching Konami IDs, never {@code null}, possibly empty
      */
     public static Set<Integer> getKonamiIdsForName(String rawName) {
-        if (normalizedNameToKonamiIds == null) {
-            buildNormalizedNameIndex();
+        Map<String, Set<Integer>> index = normalizedNameToKonamiIds;
+        if (index == null) {
+            index = buildNormalizedNameIndex();
+            normalizedNameToKonamiIds = index;
         }
-        Set<Integer> matches = normalizedNameToKonamiIds.get(CardNameUtils.normalizeForCompare(rawName));
+        Set<Integer> matches = index.get(CardNameUtils.normalizeForCompare(rawName));
         return matches != null ? matches : Set.of();
     }
 
@@ -56,8 +65,8 @@ public final class CardNameIndex {
      * preserved and detectable instead of one language's entry silently
      * overwriting another's.
      */
-    private static void buildNormalizedNameIndex() {
-        normalizedNameToKonamiIds = new HashMap<>();
+    private static Map<String, Set<Integer>> buildNormalizedNameIndex() {
+        Map<String, Set<Integer>> index = new HashMap<>();
         for (String language : CardIndexSync.LANGUAGES) {
             Map<Integer, String> languageMap = KonamiIdToNames.getNames(language);
             for (Map.Entry<Integer, String> entry : languageMap.entrySet()) {
@@ -65,11 +74,12 @@ public final class CardNameIndex {
                 if (normalizedName.isEmpty()) {
                     continue;
                 }
-                normalizedNameToKonamiIds
+                index
                         .computeIfAbsent(normalizedName, unusedKey -> new LinkedHashSet<>())
                         .add(entry.getKey());
             }
         }
+        return index;
     }
 
     /**

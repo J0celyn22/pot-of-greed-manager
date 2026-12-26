@@ -44,6 +44,15 @@ public class KonamiIdToNames {
     }
 
     /**
+     * Drops the names, so that the next getter reads them from the card store again (tests).
+     */
+    static void forget() {
+        namesByLanguage = null;
+        enNamesToKonamiId = null;
+        CardNameIndex.forget();
+    }
+
+    /**
      * Makes the names of the stored index the ones the getters return: for each language, the name of a card is given
      * to each of its Konami IDs, and each English name to the first Konami ID of its card. A {@code null} index gives
      * empty maps.
@@ -73,5 +82,6 @@ public class KonamiIdToNames {
         }
         namesByLanguage = byLanguage;
         enNamesToKonamiId = englishToKonamiId;
+        CardNameIndex.forget();
     }
 }

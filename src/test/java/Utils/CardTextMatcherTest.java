@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -555,6 +556,19 @@ class CardTextMatcherTest {
                 CardTextMatcher.matchCandidates(List.of(realName, noisyPrintCode));
 
         assertTrue(result.isPresent(), "a real name plus a one-character-off print code should still resolve");
-        assertEquals(CardTextMatcher.MatchField.NAME_AND_PRINT_CODE, result.get().getMatchedField());
+        assertEquals(CardTextMatcher.MatchField.NAME_AND_PRINT_CODE, result.get().getMatchedField(),
+                "name \"" + realName + "\", print code " + samplePrintedCard.getKey() + ", Konami IDs of the name "
+                        + Model.Database.CardNameIndex.getKonamiIdsForName(realName));
+    }
+
+    @Test
+    void namesOneCard_severalKonamiIdsOfOneCard_isNotAmbiguous() {
+        Map<Integer, Integer> passCodes = Map.of(1, 100, 2, 100, 3, 200);
+
+        assertTrue(CardTextMatcher.namesOneCard(Set.of(1), passCodes));
+        assertTrue(CardTextMatcher.namesOneCard(Set.of(1, 2), passCodes));
+        assertFalse(CardTextMatcher.namesOneCard(Set.of(1, 3), passCodes));
+        assertFalse(CardTextMatcher.namesOneCard(Set.of(1, 9), passCodes));
+        assertFalse(CardTextMatcher.namesOneCard(Set.of(), passCodes));
     }
 }

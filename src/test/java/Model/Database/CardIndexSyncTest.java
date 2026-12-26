@@ -5,15 +5,13 @@ import Model.Database.Source.CardInfoResult;
 import Model.Database.Source.SourceCard;
 import Model.Database.Store.CardStore;
 import Model.Database.Store.InMemoryCardStore;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.StringReader;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -220,6 +218,29 @@ class CardIndexSyncTest {
                 CARD_FILE.replace("\"set_rarity_code\":\"(SR)\"", "\"set_rarity_code\":\"\"")), true);
 
         assertEquals(List.of("(UR)"), read.cards().get(0).rarityCodes());
+    }
+
+    /**
+     * These tests publish made-up names; later test classes must not see them.
+     */
+    @AfterEach
+    void forgetPublishedNames() {
+        KonamiIdToNames.forget();
+    }
+
+    @Test
+    @DisplayName("the scanner's name index follows the names published last (card-database.md section 11, S4-146)")
+    void nameIndexFollowsThePublishedNames() throws IOException {
+        CardInfoResult cardInfo = cardInfo();
+        for (String name : List.of("First Name", "Second Name")) {
+            CardIndexSync.Prepared prepared = CardIndexSync.prepare(new InMemoryCardStore(), () -> cardInfo,
+                    () -> Map.of("en", Map.of("Pot of Greed", List.of(4844)), "fr", Map.of(name, List.of(4844))), () -> name, printCode -> null,
+                    (konamiId, target) -> {
+                    });
+            KonamiIdToNames.publish(prepared.index());
+
+            assertEquals(Set.of(4844), CardNameIndex.getKonamiIdsForName(name));
+        }
     }
 
     @Test

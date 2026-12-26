@@ -290,7 +290,7 @@ public final class CardTextMatcher {
     }
 
     /**
-     * Tries to narrow {@code konamiId} to one specific print code by running every candidate
+     * Tries to narrow {@code konamiIds}, the Konami IDs of one card, to one specific print code by running every candidate
      * other than {@code nameCandidate} itself through {@link CardNameIndex#matchPrintCode},
      * keeping whichever produces the closest (lowest edit-distance) match across all of them.
      *
@@ -299,7 +299,7 @@ public final class CardTextMatcher {
      */
     private static Optional<MatchResult> tryNarrowByPrintCode(
 
-            Integer konamiId, String nameCandidate, List<String> recognizedCandidates) {
+            Set<Integer> konamiIds, String nameCandidate, List<String> recognizedCandidates) {
         try {
             CardNameIndex.PrintCodeMatch bestMatch = null;
             for (String otherCandidate : recognizedCandidates) {
@@ -307,7 +307,7 @@ public final class CardTextMatcher {
                     continue;
                 }
                 List<CardNameIndex.PrintCodeMatch> matches =
-                        CardNameIndex.matchPrintCode(otherCandidate, Set.of(konamiId));
+                        CardNameIndex.matchPrintCode(otherCandidate, konamiIds);
                 if (!matches.isEmpty()
                         && (bestMatch == null || matches.get(0).getEditDistance() < bestMatch.getEditDistance())) {
                     bestMatch = matches.get(0);
@@ -325,6 +325,33 @@ public final class CardTextMatcher {
             return Optional.of(result);
         } catch (URISyntaxException uriSyntaxException) {
             throw new RuntimeException(uriSyntaxException);
+        }
+    }
+
+    /**
+     * Whether the Konami IDs found for a name all belong to the same card. A card can have several Konami IDs, so
+     * several IDs are not enough to call a name ambiguous ({@code card-database.md} section 11, {@code [S4-145]}).
+     */
+    static boolean namesOneCard(Set<Integer> konamiIds, Map<Integer, Integer> konamiIdToPassCode) {
+        if (konamiIds.size() <= 1) {
+            return konamiIds.size() == 1;
+        }
+        Set<Integer> passCodes = new HashSet<>();
+        for (Integer konamiId : konamiIds) {
+            Integer passCode = konamiIdToPassCode.get(konamiId);
+            if (passCode == null) {
+                return false;
+            }
+            passCodes.add(passCode);
+        }
+        return passCodes.size() == 1;
+    }
+
+    private static Map<Integer, Integer> konamiIdToPassCode() {
+        try {
+            return CardDatabaseManager.getKonamiIdToPassCode();
+        } catch (Exception exception) {
+            throw new RuntimeException(exception);
         }
     }
 
@@ -948,13 +975,14 @@ public final class CardTextMatcher {
     private static Optional<Resolution> matchByFuzzyNameAndPrintCode(List<String> recognizedCandidates) {
         for (String nameCandidate : recognizedCandidates) {
             Set<Integer> konamiIds = CardNameIndex.getKonamiIdsForName(nameCandidate);
-            if (konamiIds.size() != 1) {
+            // The pass codes are read only when there are several IDs to compare: most candidates match no name at all.
+            if (konamiIds.isEmpty() || (konamiIds.size() > 1 && !namesOneCard(konamiIds, konamiIdToPassCode()))) {
                 continue;
             }
             Integer konamiId = konamiIds.iterator().next();
 
             Optional<MatchResult> printCodeNarrowed =
-                    tryNarrowByPrintCode(konamiId, nameCandidate, recognizedCandidates);
+                    tryNarrowByPrintCode(konamiIds, nameCandidate, recognizedCandidates);
             if (printCodeNarrowed.isPresent()) {
                 Resolution resolution = printCodeNarrowed.get();
                 return Optional.of(resolution);
