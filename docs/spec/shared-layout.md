@@ -39,7 +39,8 @@ they're legacy; the real layout is the structure above.
 ## Right pane (inventory from `RealMainController`, `CardsListCell`, `CardsMosaicRowCell`, `CardSorter`)
 
 Status: all `[CONFIRM]` unless stated. One shared FilterPane and one right pane are re-injected into each tab (the
-filter state therefore persists across tabs).
+filter state therefore persists across tabs). **Confirmed by you (27/12/2026), `[S4-D153]`:** filters are shared by all
+tabs on purpose; there are no separate filters per tab (card `ZMmoJEG0`; card `QCTlUN2M` is abandoned).
 
 - **Top bar:** `List`/`Mosaic` toggle, `Printed`/`Unique` toggle, then sort buttons `AZ`, `ATK↓`, `DEF↓`, `LVL↓`. Toggle
   labels show the mode you would switch *to*. Defaults: **Mosaic, Unique, sorted ATK↓**. `[S4-110]` **Confirmed by you (
@@ -497,13 +498,10 @@ The tree is built from `TreeItem`s; each is rendered by `CardTreeCell` according
   expand state and is not remembered: every rebuild expands the group again.
 - **Lazy loading, confirmed target (`[S4-108]`):** same rule as the right pane (images load when visible or near, unload
   when too far, no freeze). You say the main pane already does something similar but "does not work perfectly".
-  **Today (re-checked in code on `master`, 19/12/2026):** `CardCellViewportRegistry` lets a `CardGridCell` load its
-  image
-  only while its row is inside the `TreeView` viewport plus a margin, and releases it when far away (debounced sweeps on
-  scroll, resize and zoom; decode size follows the zoom tier, see `[S4-109]`). The rows and grids themselves are still
-  built
-  eagerly, even for collapsed groups (`CardTreeCell`), and the class comment records a past case of cells stuck on the
-  placeholder. `[CONFIRM]` which defects remain: they need a repro before being listed here.
+  **Today (re-checked in code on `master` at `ce422c8`, 27/12/2026): not active.** `[S4-D154]` Viewport-gated loading
+  was rolled back (commit `376609c`, images not appearing): `CardGridCell.updateItem` asks `CardImageLoader` for the
+  image of every cell it is given, and no cell registers with `CardCellViewportRegistry`, so its sweeps have nothing to
+  load or release. The rows and grids are still built eagerly, even for collapsed groups (`CardTreeCell`).
 - "Hide owned cards" (OuicheList) blanks the cell of an owned card (no image, border or tooltip).
 
 ### Card cell
