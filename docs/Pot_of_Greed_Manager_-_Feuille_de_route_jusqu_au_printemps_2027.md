@@ -588,14 +588,20 @@ des Decks et Collections, la liste en mémoire est identique à une génération
   0,1 à 0,3 s ; chaque export HTML moins de 1 s. La cause des « plusieurs minutes » reste à mesurer sur le PC.
 - [x] Livraison 17 bis : une image déjà présente dans le dossier d'export n'est plus recopiée. Chez toi, les exports
   HTML prenaient 221 s sur 225 s, le calcul 0,4 s. Vérifié chez toi (27/12/2026) : génération beaucoup plus rapide.
-- [ ] Livraison 18 : après une modification, rejouer la génération pour les seules cartes touchées (vérifié par
-  prototype : même résultat que la génération complète) ; analyse partitionnelle dans les deux sens (vers la
-  OuicheList, et depuis la OuicheList vers les Decks et Collections).
+- [x] Livraison 18 (`[S4-D153]`) : après une modification, la génération n’est rejouée que pour les cartes touchées ;
+  0 divergence sur les tests d’équivalence et 2 400 modifications enchaînées aléatoires. Environ 30 ms par mise à jour
+  sur 8 000 cartes possédées (bac à sable). Liste importée par Friend’s : non recalculée. À vérifier à la main.
+- [x] Livraison 18 bis : lenteur et double rafraîchissement corrigés (seules les sections modifiées sont redessinées,
+  rien tant que l’onglet est caché). Fluidité du scanner à vérifier à la main.
+- [ ] Cartes qui disparaissent à l’écran dans My Collection : à reproduire et corriger.
 - [ ] Règles de priorité : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord
   (`[S4-D150]`), livraison séparée après la 18. Les cartes d'une Collection Global ne sont pas marquées `+` par défaut
   (déjà le cas).
 - [ ] Priorité à la catégorie de même nom (`[S4-D152]`), livraison séparée ; deux points à confirmer dans la spec.
-- [ ] Livraison 19 : supprimer le code devenu inutile (`OuicheListUpdater`) en gardant ses capacités.
+- [ ] Livraison 19 : supprimer `OuicheListUpdater` et ses appels `onOwnedCard…` / `onDeckCard…`, et porter ses tests.
+  À décider avant : la liste importée par Friend’s n’a plus alors aucune mise à jour.
+- [ ] À trancher : archétypes (la génération ne les lit pas) ; rechargement de My Collection (`[S4-111]`, Load ne fait
+  rien une fois la collection chargée).
 - [ ] `[S4-44]` : un artwork spécifique accepte encore un autre artwork hors Collections Global.
 - [ ] Hors périmètre : première visite de Friend's, portée de « Hide owned ». Une liste importée par le Load de
   Friend's n'est pas recalculée.

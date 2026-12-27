@@ -1,6 +1,7 @@
 package Controller;
 
 import Model.CardsLists.DecksAndCollectionsList;
+import Model.CardsLists.OuicheList;
 import Model.FormatList.CardToHtml;
 import Model.FormatList.HtmlGenerator;
 
@@ -46,10 +47,12 @@ public class CollectionStateTracker {
         if (deckOrCollection != null) {
             dirtyDecksAndCollections.add(deckOrCollection);
         }
+        OuicheList.requestSynchronisation();
     }
 
     public static void markMyCollectionDirty() {
         myCollectionDirty = true;
+        OuicheList.requestSynchronisation();
     }
 
     public static boolean isDirty(Object deckOrCollection) {
@@ -123,6 +126,8 @@ public class CollectionStateTracker {
         if (decksAndCollectionsList == null) {
             return;
         }
+        // Removing the last Deck or Collection leaves nothing to mark below.
+        OuicheList.requestSynchronisation();
         if (decksAndCollectionsList.getDecks() != null) {
             decksAndCollectionsList.getDecks().forEach(deck -> {
                 if (deck != null) {

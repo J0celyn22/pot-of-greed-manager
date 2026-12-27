@@ -183,14 +183,11 @@ Decided by you (12/12/2026):
 
 ## OuicheList sync
 
-- **Card-level edits** in a Deck or Collection (add, remove, move) update the OuicheList incrementally and refresh its
-  view, but only once the OuicheList has been generated.
-- **Changing Global** (`[S4-83]`) regenerates the OuicheList in full once it has been generated.
-- **The other structural edits** (create, rename, move, delete a deck or collection; add/remove an archetype) do
-  **not** update the OuicheList; it catches up at the next regeneration (the OuicheList tab rebuilds it the first time
-  it is opened, or with its Generate buttons). **Not intended (confirmed by you):** creating, renaming, moving and
-  deleting a Deck or Collection must update the OuicheList (code differs). Same for **adding/removing an archetype**
-  (confirmed by you).
+- Every edit of a Deck or Collection, card-level or structural (create, rename, move, delete, make Global), updates the
+  OuicheList once it has been generated (`ouichelist.md`, "Synchronisation", `[S4-D153]`).
+- **Archetypes:** the generation does not read a Collection's archetypes or its "Not to add" cards, so adding or
+  removing one changes nothing in the OuicheList. `[CONFIRM]` whether your earlier answer (adding or removing an
+  archetype must update the OuicheList) expects something the generation does not do today.
 
 ## Known defects found (not investigated)
 
@@ -215,8 +212,7 @@ Decided by you (12/12/2026):
   file already exists, or a failed file operation, is refused with a message and nothing changes. Deleting a file
   asks for confirmation first, naming the file; an item without a file keeps the former confirmation (asked only when
   it is not empty). `[CONFIRM]` the exact wording of that confirmation. Tested by `DecksFolderFilesTest` and
-  `DecksFolderActionsTest`. Not covered: the OuicheList is still not updated by a rename or a removal (see "OuicheList
-  sync"), and a Deck or Collection renamed from the OuicheList tab is not a supported path.
+  `DecksFolderActionsTest`. Not covered: a Deck or Collection renamed from the OuicheList tab is not a supported path.
 - **Fixed (`[S4-70]`):** linked-deck groups were split at load: `A`, `B`, `##`, `C` was read back as `[A] [B] [] [C]`,
   so
   the "maximum per group" rule stopped applying after a reload. The reader now keeps the decks between two `##` in one

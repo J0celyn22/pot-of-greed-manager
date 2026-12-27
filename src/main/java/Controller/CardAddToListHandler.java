@@ -155,7 +155,7 @@ final class CardAddToListHandler {
             try {
                 String parentCollectionName = findCollectionNameForDeck(targetDeck, decksAndCollections);
                 OuicheList.onDeckCardAdded(newElement, targetDeck.getName(), sectionName, parentCollectionName);
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             } catch (Throwable throwable) {
                 logger.error("OuicheList update failed after adding '{}' to deck '{}'",
                         card.getName_EN(), handlerTarget, throwable);
@@ -308,7 +308,7 @@ final class CardAddToListHandler {
         if (OuicheList.isGenerated()) {
             try {
                 OuicheList.onDeckCardAdded(newElement, null, null, foundCollection.getName());
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             } catch (Throwable throwable) {
                 logger.error("OuicheList update failed after adding '{}' to collection '{}'",
                         card.getName_EN(), collectionName, throwable);

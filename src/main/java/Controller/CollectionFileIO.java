@@ -1,9 +1,6 @@
 package Controller;
 
-import Model.CardsLists.CardElement;
-import Model.CardsLists.DecksAndCollectionsList;
-import Model.CardsLists.OuicheListIO;
-import Model.CardsLists.OwnedCardsCollection;
+import Model.CardsLists.*;
 import Model.FormatList.DeckToHtml;
 import Model.FormatList.OwnedCardsCollectionToHtml;
 import javafx.scene.control.TextField;
@@ -203,6 +200,7 @@ public class CollectionFileIO {
             setMyCardsCollection(new OwnedCardsCollection(filePathStr));
 
             myCollectionIsLoaded = true;
+            OuicheList.requestSynchronisation();
             PrintCodeChoicePrompt.askAfterLoading(getMyCardsCollection());
         }
     }

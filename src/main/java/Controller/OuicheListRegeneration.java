@@ -28,6 +28,7 @@ final class OuicheListRegeneration {
         try {
             OuicheList.setDetailedOuicheList(OuicheList.createDetailedOuicheList(
                     OuicheList.getMyCardsCollection(), CollectionStateTracker.getDecksList()));
+            OuicheList.startTracking(OuicheList.getMyCardsCollection(), CollectionStateTracker.getDecksList());
             CollectionStateTracker.markOuicheListDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshOuicheListView();

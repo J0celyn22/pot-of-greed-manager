@@ -58,6 +58,7 @@ public class OuicheListGenerationService {
             stageStart = logStage("card pages", stageStart);
 
             setDetailedOuicheList(Model.CardsLists.OuicheList.createDetailedOuicheList(getMyCardsCollection(), CollectionStateTracker.getDecksList()));
+            Model.CardsLists.OuicheList.startTracking(getMyCardsCollection(), CollectionStateTracker.getDecksList());
             stageStart = logStage("computation", stageStart);
 
             Files.createDirectories(Paths.get(outputPathLists));

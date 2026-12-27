@@ -118,7 +118,7 @@ final class MiddleSelectionActionHandler {
         if (element == null) {
             return null;
         }
-        OwnedCardsCollection ownedCollection = Model.CardsLists.OuicheList.getMyCardsCollection();
+        OwnedCardsCollection ownedCollection = OuicheList.getMyCardsCollection();
         if (ownedCollection == null) {
             return null;
         }
@@ -407,7 +407,7 @@ final class MiddleSelectionActionHandler {
                         logger.error("OuicheList update failed after paste into box", throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
 
         } else if (modelObj instanceof CardsGroup group) {
@@ -434,7 +434,7 @@ final class MiddleSelectionActionHandler {
                         logger.error("OuicheList update failed after paste into group", throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
 
         } else {
@@ -580,7 +580,7 @@ final class MiddleSelectionActionHandler {
                                 deck.getName(), throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
 
         } else if (modelObj instanceof ThemeCollection collection) {
@@ -622,7 +622,7 @@ final class MiddleSelectionActionHandler {
                                 collection.getName(), throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
         }
     }

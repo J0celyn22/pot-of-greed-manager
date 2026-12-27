@@ -80,7 +80,7 @@ final class CardCopyHandler {
         if (OuicheList.isGenerated()) {
             try {
                 OuicheList.onOwnedCardAdded(newElement);
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             } catch (Throwable throwable) {
                 logger.error("OuicheList update failed after adding owned card '{}'",
                         card.getName_EN(), throwable);

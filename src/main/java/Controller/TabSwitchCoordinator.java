@@ -33,6 +33,13 @@ public class TabSwitchCoordinator {
     private final SharedCollectionTab decksTab;
 
     private boolean ouicheListLoaded = false;
+    private static final int OUICHE_LIST_TAB_INDEX = 2;
+    private final Set<Object> ouicheListPendingOwners = new java.util.LinkedHashSet<>();
+    /**
+     * The OuicheList tab is redrawn when it is shown, not while it is hidden.
+     */
+    private boolean ouicheListTabShown = false;
+    private boolean ouicheListFullRefreshPending = false;
     private boolean decksLoaded = false;
 
     public TabSwitchCoordinator(RealMainController coordinator,
@@ -81,6 +88,12 @@ public class TabSwitchCoordinator {
         if (!ouicheListLoaded) {
             return;
         }
+        if (!ouicheListTabShown) {
+            ouicheListFullRefreshPending = true;
+            return;
+        }
+        ouicheListFullRefreshPending = false;
+        ouicheListPendingOwners.clear();
         try {
             ouicheListController.refreshOuicheListContentInPlace();
             ouicheListController.populateOuicheListMenu();
@@ -99,6 +112,10 @@ public class TabSwitchCoordinator {
      */
     private void runOuicheListAffectedGroupsRefresh(Set<Object> affectedOwners) {
         if (!ouicheListLoaded || affectedOwners == null || affectedOwners.isEmpty()) {
+            return;
+        }
+        if (!ouicheListTabShown) {
+            ouicheListPendingOwners.addAll(affectedOwners);
             return;
         }
         try {
@@ -249,6 +266,7 @@ public class TabSwitchCoordinator {
 
         coordinator.injectSharedRightPanel(coordinator.getSharedTabAt(selectedIndex));
         coordinator.updateMiddlePaneDisplay();
+        ouicheListTabShown = selectedIndex == OUICHE_LIST_TAB_INDEX;
 
         switch (selectedIndex) {
             case 1 -> handleDecksTabSelected();
@@ -301,6 +319,12 @@ public class TabSwitchCoordinator {
             } catch (Exception exception) {
                 logger.error("Error displaying OuicheList", exception);
             }
+        } else if (ouicheListFullRefreshPending) {
+            runOuicheListRefresh();
+        } else if (!ouicheListPendingOwners.isEmpty()) {
+            Set<Object> owners = new java.util.LinkedHashSet<>(ouicheListPendingOwners);
+            ouicheListPendingOwners.clear();
+            runOuicheListAffectedGroupsRefresh(owners);
         }
     }
 

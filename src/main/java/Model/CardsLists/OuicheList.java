@@ -30,6 +30,8 @@ public class OuicheList {
      * Told after each incremental update, so the application can mark the OuicheList as modified.
      */
     private static Runnable changeListener;
+    private static Runnable synchronisationScheduler = OuicheList::synchronise;
+    private static boolean structureChangedByLastSynchronisation;
 
     private static List<CardElement> thirdPartyList;
     private static List<CardElement> thirdPartyCardsINeedList;
@@ -363,6 +365,7 @@ public class OuicheList {
         listsIntersection = new ArrayList<>();
         if (detailedOuicheList == null) {
             createDetailedOuicheList(ownedCardsCollection, decksList);
+            startTracking(ownedCardsCollection, decksList);
         }
 
         maOuicheList = new LinkedHashMap<>();
@@ -402,13 +405,121 @@ public class OuicheList {
      *         if nothing was filled (the card became/stayed an "Available card" —
      *         no OuicheList-visible grid changed)
      */
+
+    /**
+     * Keeps the list just generated or loaded up to date with its sources from now on.
+     */
+    public static void startTracking(OwnedCardsCollection owned, DecksAndCollectionsList wanted) {
+        myCardsCollection = owned;
+        OuicheListSynchronizer.track(owned, wanted);
+    }
+
+    public static void stopTracking() {
+        OuicheListSynchronizer.stopTracking();
+    }
+
+    /**
+     * Says how a requested synchronisation is run. The default runs it at once; the application defers it to the
+     * end of the current user action.
+     */
+    public static void setSynchronisationScheduler(Runnable scheduler) {
+        synchronisationScheduler = scheduler == null ? OuicheList::synchronise : scheduler;
+    }
+
+    /**
+     * To be called after any modification of My Collection or of the Decks and Collections. Does nothing when no
+     * list is being tracked.
+     */
+    public static void requestSynchronisation() {
+        if (OuicheListSynchronizer.isTracking()) {
+            synchronisationScheduler.run();
+        }
+    }
+
+    /**
+     * Applies the pending modifications, and marks the list as modified when anything in it changed.
+     *
+     * @return {@code true} when what the list shows changed, so the view has to be refreshed
+     */
+    public static boolean synchronise() {
+        OuicheListSynchronizer.Outcome outcome = OuicheListSynchronizer.synchronise(
+                myCardsCollection, OuicheListSynchronizer.trackedSources());
+        if (outcome != OuicheListSynchronizer.Outcome.UNCHANGED) {
+            notifyChanged();
+        }
+        structureChangedByLastSynchronisation = outcome == OuicheListSynchronizer.Outcome.STRUCTURE;
+        return structureChangedByLastSynchronisation || outcome == OuicheListSynchronizer.Outcome.SECTIONS;
+    }
+
+    /**
+     * @return whether the last synchronisation added, removed or renamed a Collection or a Deck
+     */
+    public static boolean isStructureChangedByLastSynchronisation() {
+        return structureChangedByLastSynchronisation;
+    }
+
+    /**
+     * @return the sections whose display the last synchronisation changed
+     */
+    public static List<ChangedSection> getSectionsChangedByLastSynchronisation() {
+        return OuicheListSynchronizer.changedSections();
+    }
+
+    public static boolean isTracking() {
+        return OuicheListSynchronizer.isTracking();
+    }
+
+    static void rebuildCompactLists() {
+        if (maOuicheList == null) {
+            return;
+        }
+        maOuicheList = new LinkedHashMap<>();
+        maOuicheListCounts = new LinkedHashMap<>();
+        buildCompactMapForStatus(OwnershipStatus.MISSING, maOuicheList, maOuicheListCounts);
+        maOuicheListSubstandard = new LinkedHashMap<>();
+        maOuicheListSubstandardCounts = new LinkedHashMap<>();
+        buildCompactMapForStatus(
+                OwnershipStatus.OWNED_SUBSTANDARD, maOuicheListSubstandard, maOuicheListSubstandardCounts);
+    }
+
     public static OuicheListSlotFill onOwnedCardAdded(CardElement addedCard) {
         if (detailedOuicheList == null || addedCard == null) {
+            return null;
+        }
+        if (OuicheListSynchronizer.isTracking()) {
+            requestSynchronisation();
             return null;
         }
         OuicheListSlotFill slotFill = OuicheListUpdater.onOwnedCardAdded(addedCard);
         notifyChanged();
         return slotFill;
+    }
+
+    /**
+     * Call after a card is removed from the {@link OwnedCardsCollection} (My Collection tab).
+     *
+     * <p><b>Must be called after</b> {@code removedCard} has actually been removed from
+     * {@link #myCardsCollection} — the category-name lookup performed by
+     * {@link OuicheListUpdater#onOwnedCardRemoved} reflects the post-removal state of the
+     * owned collection.
+     *
+     * <p>Looks up the detailed OuicheList for the last owned/substandard occurrence of
+     * this card and either unmarks it (back to MISSING) or skips it if another owned
+     * copy still covers it, per the rules described in
+     * {@link OuicheListUpdater#onOwnedCardRemoved}.
+     *
+     * @param removedCard the {@link CardElement} that was just removed from My Collection
+     */
+    public static void onOwnedCardRemoved(CardElement removedCard) {
+        if (detailedOuicheList == null || removedCard == null) {
+            return;
+        }
+        if (OuicheListSynchronizer.isTracking()) {
+            requestSynchronisation();
+            return;
+        }
+        OuicheListUpdater.onOwnedCardRemoved(removedCard);
+        notifyChanged();
     }
 
     /**
@@ -433,54 +544,6 @@ public class OuicheList {
             this.deckSection = deckSection;
             this.collection = collection;
         }
-    }
-
-    /**
-     * Call after a card is removed from the {@link OwnedCardsCollection} (My Collection tab).
-     *
-     * <p><b>Must be called after</b> {@code removedCard} has actually been removed from
-     * {@link #myCardsCollection} — the category-name lookup performed by
-     * {@link OuicheListUpdater#onOwnedCardRemoved} reflects the post-removal state of the
-     * owned collection.
-     *
-     * <p>Looks up the detailed OuicheList for the last owned/substandard occurrence of
-     * this card and either unmarks it (back to MISSING) or skips it if another owned
-     * copy still covers it, per the rules described in
-     * {@link OuicheListUpdater#onOwnedCardRemoved}.
-     *
-     * @param removedCard the {@link CardElement} that was just removed from My Collection
-     */
-    public static void onOwnedCardRemoved(CardElement removedCard) {
-        if (detailedOuicheList == null || removedCard == null) {
-            return;
-        }
-        OuicheListUpdater.onOwnedCardRemoved(removedCard);
-        notifyChanged();
-    }
-
-    /**
-     * Call after a card is added to a {@link Deck} or {@link ThemeCollection#getCardsList()}
-     * (Decks and Collections tab).
-     *
-     * <p>Locates the corresponding deck (or collection) inside the detailed OuicheList by
-     * name, inserts the new slot there, then attempts to satisfy it from
-     * {@link #unusedCards} (marking it OWNED or OWNED_SUBSTANDARD and removing the consumed
-     * copy from the available list) or leaves it MISSING.
-     *
-     * @param addedCard      the new wanted-card slot (a fresh, {@link OwnershipStatus#MISSING}
-     *                       {@link CardElement}, not yet inserted into the detailed OuicheList)
-     * @param deckName       the name of the deck the card was added to, or {@code null} if added
-     *                       directly to a {@link ThemeCollection#getCardsList()}
-     * @param section        {@code "main"}, {@code "extra"}, or {@code "side"} when
-     *                       {@code deckName} is non-{@code null}; ignored otherwise
-     * @param collectionName the name of the {@link ThemeCollection} that owns the deck named
-     *                       {@code deckName} (or that the card was added to directly when
-     *                       {@code deckName} is {@code null}), or {@code null} for a standalone
-     *                       deck
-     */
-    public static void onDeckCardAdded(CardElement addedCard, String deckName, String section,
-                                       String collectionName) {
-        onDeckCardAdded(addedCard, deckName, section, collectionName, Integer.MAX_VALUE);
     }
 
     /**
@@ -511,8 +574,37 @@ public class OuicheList {
         if (detailedOuicheList == null || addedCard == null) {
             return;
         }
+        if (OuicheListSynchronizer.isTracking()) {
+            requestSynchronisation();
+            return;
+        }
         OuicheListUpdater.onDeckCardAdded(addedCard, deckName, section, collectionName, insertionIndex);
         notifyChanged();
+    }
+
+    /**
+     * Call after a card is added to a {@link Deck} or {@link ThemeCollection#getCardsList()}
+     * (Decks and Collections tab).
+     *
+     * <p>Locates the corresponding deck (or collection) inside the detailed OuicheList by
+     * name, inserts the new slot there, then attempts to satisfy it from
+     * {@link #unusedCards} (marking it OWNED or OWNED_SUBSTANDARD and removing the consumed
+     * copy from the available list) or leaves it MISSING.
+     *
+     * @param addedCard      the new wanted-card slot (a fresh, {@link OwnershipStatus#MISSING}
+     *                       {@link CardElement}, not yet inserted into the detailed OuicheList)
+     * @param deckName       the name of the deck the card was added to, or {@code null} if added
+     *                       directly to a {@link ThemeCollection#getCardsList()}
+     * @param section        {@code "main"}, {@code "extra"}, or {@code "side"} when
+     *                       {@code deckName} is non-{@code null}; ignored otherwise
+     * @param collectionName the name of the {@link ThemeCollection} that owns the deck named
+     *                       {@code deckName} (or that the card was added to directly when
+     *                       {@code deckName} is {@code null}), or {@code null} for a standalone
+     *                       deck
+     */
+    public static void onDeckCardAdded(CardElement addedCard, String deckName, String section,
+                                       String collectionName) {
+        onDeckCardAdded(addedCard, deckName, section, collectionName, Integer.MAX_VALUE);
     }
 
     /**
@@ -543,6 +635,10 @@ public class OuicheList {
     public static void onDeckCardRemoved(CardElement removedCard, String deckName, String section,
                                          String collectionName, int sourceIndex) {
         if (detailedOuicheList == null || removedCard == null) {
+            return;
+        }
+        if (OuicheListSynchronizer.isTracking()) {
+            requestSynchronisation();
             return;
         }
         OuicheListUpdater.onDeckCardRemoved(removedCard, deckName, section, collectionName, sourceIndex);
@@ -586,8 +682,19 @@ public class OuicheList {
         if (detailedOuicheList == null || movedCard == null) {
             return;
         }
+        if (OuicheListSynchronizer.isTracking()) {
+            requestSynchronisation();
+            return;
+        }
         OuicheListUpdater.onDeckCardMoved(movedCard, deckName, section, collectionName, newIndex, sourceIndex);
         notifyChanged();
+    }
+
+    /**
+     * One section of the list: a Deck with {@code "main"}, {@code "extra"} or {@code "side"}, or a Collection's
+     * cards with a {@code null} part.
+     */
+    public record ChangedSection(Object owner, String part) {
     }
 
     /**

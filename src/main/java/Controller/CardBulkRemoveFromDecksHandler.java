@@ -163,7 +163,7 @@ final class CardBulkRemoveFromDecksHandler {
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
             if (ouicheListGenerated) {
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
         }
     }
@@ -309,7 +309,7 @@ final class CardBulkRemoveFromDecksHandler {
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
             if (ouicheListGenerated) {
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
         }
     }

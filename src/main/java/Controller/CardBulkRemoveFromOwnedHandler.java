@@ -72,7 +72,7 @@ final class CardBulkRemoveFromOwnedHandler {
             if (removeElementFromBox(targetElement, box)) {
                 if (OuicheList.isGenerated()) {
                     OuicheList.onOwnedCardRemoved(targetElement);
-                    UserInterfaceFunctions.refreshOuicheListView();
+                    UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
                 }
                 return;
             }

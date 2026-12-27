@@ -114,8 +114,8 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
 - Closing the window with unsaved tabs: dialog "Unsaved Changes" / "The following tabs have unsaved changes:" listing
   the tabs, buttons **Save**, **Don't Save**, **Cancel**. Save saves the dirty tabs then exits; on failure an error
   dialog "Save Error" ("Could not save all changes.") is shown and the app stays open.
-- Loading, saving or editing My Collection does **not** regenerate the OuicheList; it is regenerated from the OuicheList
-  tab.
+- Editing My Collection updates a generated OuicheList for the touched cards, without regenerating it (`ouichelist.md`,
+  "Synchronisation", `[S4-D153]`).
 
 ## Known defects found (not investigated)
 

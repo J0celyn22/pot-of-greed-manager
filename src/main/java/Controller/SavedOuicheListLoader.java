@@ -3,12 +3,14 @@ package Controller;
 import Model.CardsLists.OuicheList;
 import Model.CardsLists.OuicheListIO;
 import Model.CardsLists.SavedOuicheListFreshness;
+import javafx.application.Platform;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static Model.FilePaths.outputPath;
 
@@ -34,6 +36,23 @@ public final class SavedOuicheListLoader {
      * offers to save it on closing. Call once.
      */
     public static void registerChangeTracking() {
+        AtomicBoolean pending = new AtomicBoolean();
+        OuicheList.setSynchronisationScheduler(() -> {
+            if (pending.compareAndSet(false, true)) {
+                Platform.runLater(() -> {
+                    pending.set(false);
+                    if (!OuicheList.synchronise()) {
+                        return;
+                    }
+                    if (OuicheList.isStructureChangedByLastSynchronisation()) {
+                        UserInterfaceFunctions.refreshOuicheListView();
+                    } else {
+                        UserInterfaceFunctions.refreshOuicheListViewForAffectedGroups(
+                                CardGroupRegistry.ownerKeys(OuicheList.getSectionsChangedByLastSynchronisation()));
+                    }
+                });
+            }
+        });
         OuicheList.setChangeListener(() -> {
             CollectionStateTracker.markOuicheListDirty();
             ViewRefreshCoordinator.triggerTabDirtyIndicatorUpdate();
@@ -56,7 +75,10 @@ public final class SavedOuicheListLoader {
             List<Path> sources = new ArrayList<>();
             sources.add(CollectionFileIO.filePath.toPath());
             sources.add(CollectionFileIO.folderPath.toPath());
-            if (!SavedOuicheListFreshness.isUsable(savedFile, sources)) {
+            // The date rule cannot see modifications that are not saved yet.
+            if (CollectionStateTracker.isMyCollectionDirty()
+                    || CollectionStateTracker.isAnyDeckOrCollectionDirty()
+                    || !SavedOuicheListFreshness.isUsable(savedFile, sources)) {
                 return false;
             }
             if (!CollectionFileIO.isMyCollectionLoaded()) {
@@ -69,6 +91,7 @@ public final class SavedOuicheListLoader {
             if (!OuicheListIO.loadSavedOuicheList(savedFile.toString())) {
                 return false;
             }
+            OuicheList.startTracking(OuicheList.getMyCardsCollection(), CollectionStateTracker.getDecksList());
             CollectionStateTracker.ensureCardPagesGenerated();
             CollectionFileIO.setDetailedOuicheListLoaded(true);
             logger.info("OuicheList loaded from {} in {} ms", savedFile,

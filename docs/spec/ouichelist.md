@@ -210,21 +210,24 @@ format line (the ygoprodeck `last_update` of the card data used), ignored by rea
 phone can warn when its artwork numbers may differ from the Desktop's. Planned with the version check (`checkDBVer.php`,
 A4), which is where the Desktop learns that date.
 
-## Synchronisation (inventory from `OuicheListUpdater`)
+## Synchronisation
 
-**Forward (My Collection / Decks and Collections → OuicheList)**, only once the list is generated, incremental:
+**Rule (`[S4-D153]`, definition proposed 26/12/2026, confirmed by you 27/12/2026 with the delivery request):** after
+any modification of My Collection or of the Decks and Collections, the list in memory is identical to a generation,
+without generating it in full: the generation is run again only for the cards (Konami ID) the modification touched, and
+their statuses and available copies are carried into the list.
 
-- Owned card **added**: fills the first eligible MISSING slot (OWNED first, then OWNED_SUBSTANDARD); otherwise kept in
-  the spare pool.
-- Owned card **removed**: removed from the spare pool, otherwise the last slot it fills is freed (for a normal
-  Collection/Deck only if no category named like it still holds the card).
-- Deck card **added / removed / moved**: slot inserted or removed, satisfied from or returned to the spare pool;
-  **reordered** within a section: statuses are swapped between same-card slots.
-- **Not covered:** edits of an owned copy's condition or rarity, owned card moves and reorders, renames of
-  Decks/Collections, structural changes (see `decks-and-collections.md`). Removing a card does not undo free
-  within-group sharing: siblings stay OWNED until the next full regeneration. There is no automatic full-regeneration
-  fallback.
-- Identical duplicate slots are told apart by a `sourceIndex`.
+**Today (`OuicheListSynchronizer`, delivery 18):** a list that was generated, or loaded from
+`OuicheListDetailed.txt`, is followed. Every "modified" mark of My Collection, a Deck or a Collection requests a
+synchronisation, run once at the end of the user action. For each card, what the generation reads (wanted slots and
+owned copies, in order) is compared with the previous synchronisation. The Collection, Deck and section objects of the
+list are kept. The list is marked unsaved when a slot or the available cards change. The duration is logged. A list
+imported by the Friend's Load is not followed: it keeps the previous card-by-card update (`OuicheListUpdater`,
+`[CONFIRM]`). The saved file is no longer used while My Collection or a Deck or Collection has unsaved changes,
+because its date rule cannot see them (`[CONFIRM]`).
+
+**Screen:** only the sections whose display changed are redrawn; the whole view is redrawn only when a Collection or a
+Deck appears, disappears or is renamed. While the OuicheList tab is hidden, nothing is redrawn until it is shown.
 
 **Reverse (OuicheList → Decks and Collections):** the tab shows a deep copy. In the **mosaic** view, dropping cards
 redirects to the real Deck/Collection group and card (found by name and index), applies the change there, and the
@@ -249,8 +252,8 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
 ## Known defects found (not investigated)
 
 - Generate buttons do not obviously refresh the displayed tree.
-- Owned-card edits (condition, rarity), moves and reorders do not update the OuicheList (confirmed as wrong by you).
-- Removing cards leaves free-shared siblings OWNED until regeneration.
+- Fixed (`[S4-D153]`): owned-card edits, moves and reorders now update the OuicheList, and removing a card no longer
+  leaves freely shared siblings OWNED.
 - Fixed (`[S4-72]`, confirmed by you 06/12/2026: no data transformed): a saved OuicheList came back with decorated names
   (`Hero========`), the Collection's own cards in a bogus deck `Collection----------`, and the standalone Decks in a
   bogus Collection named `Decks==============`. The import now removes the header decorations it knows, reads
@@ -274,7 +277,7 @@ removes the real Deck/Collection card only (never an owned card). Other editing 
 1. **OWNED_SUBSTANDARD and "Hide owned cards":** such a card (owned but below the required quality) stays visible
    (confirmed by you, matches the code).
 2. **Owned-card edits** (condition, rarity), moves and reorders must update the OuicheList **incrementally** (confirmed
-   by you). Today they do not: bug / missing feature.
+   by you). Done (`[S4-D153]`, "Synchronisation").
 3. **Unset required condition = Good** makes a Played copy "substandard" for an unconstrained slot. Consistent with your
    principle. **Confirmed by you: intended**, including for slots whose condition was never chosen: a Played copy does
    not satisfy a slot without a stated condition (it becomes OWNED_SUBSTANDARD).

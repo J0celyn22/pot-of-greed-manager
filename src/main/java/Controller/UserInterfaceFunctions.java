@@ -393,6 +393,19 @@ public class UserInterfaceFunctions {
     }
 
     /**
+     * To be called instead of {@link #refreshOuicheListView()} after a modification of My Collection or of the
+     * Decks and Collections. A followed list refreshes, once synchronised, only what changed; refreshing it here
+     * as well would redraw every grid a first time, before the change reached the list.
+     */
+    public static void refreshOuicheListViewAfterEdit() {
+        if (Model.CardsLists.OuicheList.isTracking()) {
+            Model.CardsLists.OuicheList.requestSynchronisation();
+        } else {
+            refreshOuicheListView();
+        }
+    }
+
+    /**
      * Scoped counterpart to {@link #refreshOuicheListView()}: refreshes only the OuicheList
      * grids for the {@link CardGroupRegistry} owners in {@code affectedOwners},
      * instead of rebuilding/sweeping the whole OuicheList tab. See

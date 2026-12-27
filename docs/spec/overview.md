@@ -23,7 +23,7 @@ targets, and computing what's still needed.
 2. **Decks and Collections** — `DecksAndCollectionsList`: `ThemeCollection`s
    and standalone Decks.
 3. **OuicheList** — computed from My Collection + Decks and Collections.
-   `OuicheListUpdater` keeps it in sync from both sides (implemented); the
+   `OuicheListSynchronizer` keeps it identical to a generation (`[S4-D153]`); the
    reverse direction (editing the OuicheList updates Decks/Collections) is
    also implemented, with known bugs still open.
 4. **Archetypes** — read-only archetype card lists; one "Generate Archetype

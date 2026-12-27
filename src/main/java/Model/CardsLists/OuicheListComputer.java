@@ -18,6 +18,30 @@ final class OuicheListComputer {
     private OuicheListComputer() { /* static utility */ }
 
     /**
+     * Creates a detailed OuicheList by making the difference between owned cards and the given decks and collections.
+     *
+     * <p>This method initializes a new {@link DecksAndCollectionsList} for the detailed OuicheList and
+     * populates it with cards from the provided decksList. It then removes all cards that are already
+     * owned from this list by comparing with the ownedCardsCollection. The comparisons are performed
+     * using artwork and Konami Ids, with certain exceptions considered.
+     *
+     * <p>The method processes both collections and decks within the decksList, iterating over each
+     * main, extra, and side deck. The owned cards are updated after each comparison operation to
+     * ensure accurate removal of duplicates.
+     *
+     * @param ownedCardsCollection the OwnedCardsCollection representing the user's card collection
+     * @param decksList            the DecksAndCollectionsList representing the user's decks
+     * @return the created detailed OuicheList
+     */
+    public static DecksAndCollectionsList createDetailedOuicheList(OwnedCardsCollection ownedCardsCollection, DecksAndCollectionsList decksList) {
+        OuicheList.setListsIntersection(new ArrayList<>());
+        Computation computation = compute(ownedCardsCollection.toList(), decksList);
+        OuicheList.setDetailedOuicheList(computation.detailedList());
+        OuicheList.setUnusedCards(computation.unusedCards());
+        return computation.detailedList();
+    }
+
+    /**
      * Populates {@code targetMap} / {@code targetCounts} with entries from the
      * detailed OuicheList whose {@link OwnershipStatus} equals {@code targetStatus}.
      *
@@ -209,29 +233,18 @@ final class OuicheListComputer {
     }
 
     /**
-     * Creates a detailed OuicheList by making the difference between owned cards and the given decks and collections.
+     * The generation itself, without reading or writing the state of {@link OuicheList}, so that it can also be
+     * run on a part of the cards.
      *
-     * <p>This method initializes a new {@link DecksAndCollectionsList} for the detailed OuicheList and
-     * populates it with cards from the provided decksList. It then removes all cards that are already
-     * owned from this list by comparing with the ownedCardsCollection. The comparisons are performed
-     * using artwork and Konami Ids, with certain exceptions considered.
-     *
-     * <p>The method processes both collections and decks within the decksList, iterating over each
-     * main, extra, and side deck. The owned cards are updated after each comparison operation to
-     * ensure accurate removal of duplicates.
-     *
-     * @param ownedCardsCollection the OwnedCardsCollection representing the user's card collection
-     * @param decksList            the DecksAndCollectionsList representing the user's decks
-     * @return the created detailed OuicheList
+     * @param ownedCards every owned copy available, in collection order
+     * @param decksList  the Decks and Collections that want cards
+     * @return the detailed list and the owned copies no slot took
      */
-    public static DecksAndCollectionsList createDetailedOuicheList(OwnedCardsCollection ownedCardsCollection, DecksAndCollectionsList decksList) {
-        OuicheList.setListsIntersection(new ArrayList<>());
-
-        OuicheList.setDetailedOuicheList(new DecksAndCollectionsList());
-
+    static Computation compute(List<CardElement> ownedCards, DecksAndCollectionsList decksList) {
+        DecksAndCollectionsList detailedList = new DecksAndCollectionsList();
         // -----------------------------------------------------------------------
         // Deep-copy phase — non-Global collections first, then standalone decks,
-        // then Global Collections. This ordering means OuicheList.getDetailedOuicheList().toList()
+        // then Global Collections. This ordering means detailedList.toList()
         // and the UI display already present Global Collections last with no extra work.
         // -----------------------------------------------------------------------
 
@@ -261,7 +274,7 @@ final class OuicheListComputer {
                     }
                 }
                 collectionCopy.setCardsList(OuicheList.copyCardElements(originalCollection.getCardsList()));
-                OuicheList.getDetailedOuicheList().addCollection(collectionCopy);
+                detailedList.addCollection(collectionCopy);
             }
         }
 
@@ -272,7 +285,7 @@ final class OuicheListComputer {
                 deckCopy.setMainDeck(OuicheList.copyCardElements(originalDeck.getMainDeck()));
                 deckCopy.setExtraDeck(OuicheList.copyCardElements(originalDeck.getExtraDeck()));
                 deckCopy.setSideDeck(OuicheList.copyCardElements(originalDeck.getSideDeck()));
-                OuicheList.getDetailedOuicheList().addDeck(deckCopy);
+                detailedList.addDeck(deckCopy);
             }
         }
 
@@ -301,14 +314,14 @@ final class OuicheListComputer {
                     }
                 }
                 collectionCopy.setCardsList(OuicheList.copyCardElements(originalCollection.getCardsList()));
-                OuicheList.getDetailedOuicheList().addCollection(collectionCopy);
+                detailedList.addCollection(collectionCopy);
             }
         }
 
         // -----------------------------------------------------------------------
         // Ownership-removal phase.
         //
-        // OuicheList.getUnusedCards() starts as a fresh copy of the entire owned collection.
+        // availableCards starts as a fresh copy of the entire owned collection.
         // The whole phase runs TWICE:
         //   Round 1 (qualityRequired = true,  status = OWNED):
         //     A pool card is only accepted when it meets the wanted slot's
@@ -327,17 +340,17 @@ final class OuicheListComputer {
         //       (c) Bug 4: dontRemove passes (artwork then KonamiId, independent per deck)
         //       (d) Bug 3 + cardsList passes (non-dontRemove then dontRemove)
         //   (2) Standalone decks: non-dontRemove then dontRemove (artwork then KonamiId)
-        //   (3) Global Collections: globalOwnedPool first, then OuicheList.getUnusedCards() fallback
+        //   (3) Global Collections: globalOwnedPool first, then availableCards fallback
         // -----------------------------------------------------------------------
-        OuicheList.setUnusedCards(OuicheList.copyCardElements(ownedCardsCollection.toList()));
-        OuicheListPoolIndex unusedPool = new OuicheListPoolIndex(OuicheList.getUnusedCards());
+        List<CardElement> availableCards = OuicheList.copyCardElements(ownedCards);
+        OuicheListPoolIndex unusedPool = new OuicheListPoolIndex(availableCards);
 
         for (OwnershipStatus roundStatus : new OwnershipStatus[]{OwnershipStatus.OWNED, OwnershipStatus.OWNED_SUBSTANDARD}) {
             boolean qualityRequired = (roundStatus == OwnershipStatus.OWNED);
 
             // --- (1) Non-Global collections ---
-            if (OuicheList.getDetailedOuicheList().getCollections() != null) {
-                for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
+            if (detailedList.getCollections() != null) {
+                for (ThemeCollection col : detailedList.getCollections()) {
                     if (col.isGlobal()) {
                         continue;
                     }
@@ -367,8 +380,8 @@ final class OuicheListComputer {
             }
 
             // --- (2) Standalone decks ---
-            if (OuicheList.getDetailedOuicheList().getDecks() != null) {
-                for (Deck deck : OuicheList.getDetailedOuicheList().getDecks()) {
+            if (detailedList.getDecks() != null) {
+                for (Deck deck : detailedList.getDecks()) {
                     applyNonDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
                     applyDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
                 }
@@ -377,15 +390,15 @@ final class OuicheListComputer {
             // --- (3) Global Collections ---
             // Each Global Collection validates against a fresh full-ownership pool first
             // (globalOwnedPool). Cards still unvalidated after that fall back to the
-            // depleted OuicheList.getUnusedCards() from passes 1-2. Both pools shrink as they are used.
+            // depleted availableCards from passes 1-2. Both pools shrink as they are used.
             //
             // Unlike non-Global passes, matched slots are REPLACED by the actual owned
             // CardElement instance from the pool, preserving the identity link to the
             // original owned card so CreateOuicheList can deduplicate by instance.
-            OuicheListPoolIndex globalOwnedPool = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCardsCollection.toList()));
+            OuicheListPoolIndex globalOwnedPool = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCards));
 
-            if (OuicheList.getDetailedOuicheList().getCollections() != null) {
-                for (ThemeCollection col : OuicheList.getDetailedOuicheList().getCollections()) {
+            if (detailedList.getCollections() != null) {
+                for (ThemeCollection col : detailedList.getCollections()) {
                     if (!col.isGlobal()) {
                         continue;
                     }
@@ -407,9 +420,13 @@ final class OuicheListComputer {
             }
         }
 
-        OuicheList.setUnusedCards(unusedPool.toList());
+        return new Computation(detailedList, unusedPool.toList());
+    }
 
-        return OuicheList.getDetailedOuicheList();
+    /**
+     * Result of one generation.
+     */
+    record Computation(DecksAndCollectionsList detailedList, List<CardElement> unusedCards) {
     }
 
     /**

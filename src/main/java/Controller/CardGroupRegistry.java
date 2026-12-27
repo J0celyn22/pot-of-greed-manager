@@ -1289,7 +1289,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
                 return;
             }
         } else if (owner instanceof ThemeCollection collection
@@ -1306,7 +1306,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             return;
         }
 
@@ -1368,6 +1368,19 @@ public final class CardGroupRegistry {
      * {@link Deck} cannot be used by itself since each deck has three independently-registered
      * {@link CardsGroup}s (one per section) in {@link #DECK_SECTION_GROUPS}.
      */
+    /**
+     * @return the owner keys that {@link #refreshGridViewsForAffectedGroups} expects for these sections
+     */
+    static Set<Object> ownerKeys(List<OuicheList.ChangedSection> sections) {
+        Set<Object> owners = new LinkedHashSet<>();
+        for (OuicheList.ChangedSection section : sections) {
+            owners.add(section.owner() instanceof Deck deck
+                    ? new DeckSectionOwner(deck, section.part())
+                    : section.owner());
+        }
+        return owners;
+    }
+
     private record DeckSectionOwner(Deck deck, String section) {
     }
 
@@ -1416,7 +1429,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
                 return;
             }
         } else if (owner instanceof ThemeCollection collection
@@ -1430,7 +1443,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             return;
         }
 
@@ -1443,7 +1456,7 @@ public final class CardGroupRegistry {
                         throwable);
             }
         }
-        UserInterfaceFunctions.refreshOuicheListView();
+        UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
     }
 
     /**
@@ -1499,7 +1512,7 @@ public final class CardGroupRegistry {
                                 deck.getName(), sectionKey, throwable);
                     }
                 }
-                UserInterfaceFunctions.refreshOuicheListView();
+                UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             }
             return;
         } else if (owner instanceof ThemeCollection collection
@@ -1518,7 +1531,7 @@ public final class CardGroupRegistry {
                             collection.getName(), throwable);
                 }
             }
-            UserInterfaceFunctions.refreshOuicheListView();
+            UserInterfaceFunctions.refreshOuicheListViewAfterEdit();
             return;
         }
 

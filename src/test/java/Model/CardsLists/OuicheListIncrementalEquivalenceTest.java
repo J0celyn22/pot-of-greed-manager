@@ -1,7 +1,7 @@
 package Model.CardsLists;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -9,14 +9,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Checks that the incrementally updated OuicheList equals a full recompute, over a partition of the input space
- * (ouichelist.md, "Points to validate" 2; decks-and-collections.md, "OuicheList sync").
+ * Checks that the synchronised OuicheList equals a full recompute, over a partition of the input space
+ * (ouichelist.md, "Synchronisation"), and that it still mirrors the Decks and Collections.
  * <p>
  * Each test is one operation on one kind of container and runs every combination of: section, competing
  * container, number of owned copies against the demand, required condition, owned conditions, "don't remove"
@@ -24,66 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * <p>
  * The reference is the generation as it is today, not the specification: where the generation itself differs from
  * it ([S4-44]: a specific artwork accepts another artwork outside Global Collections), so does the reference.
- * <p>
- * {@link #KNOWN_DIVERGENCES} records how many cases of each test diverge today. A test with that number is reported
- * as skipped; any other number fails, so that a regression is seen and the record is kept current. Run with
- * {@code -Dpogm.syncStrict=true} to see the divergences as failures.
  */
 class OuicheListIncrementalEquivalenceTest {
-
-    private static final Map<String, Integer> KNOWN_DIVERGENCES = Map.ofEntries(
-            Map.entry("DECK_DELETE GLOBAL_DECK", 1728),
-            Map.entry("DECK_DELETE LINKED_DECK", 1728),
-            Map.entry("DECK_DELETE LINKED_DECK_GROUP", 1728),
-            Map.entry("DECK_DELETE STANDALONE_DECK", 1728),
-            Map.entry("OWNED_ADD COLLECTION_CARDS", 144),
-            Map.entry("OWNED_ADD GLOBAL_CARDS", 856),
-            Map.entry("OWNED_ADD GLOBAL_DECK", 2568),
-            Map.entry("OWNED_ADD LINKED_DECK", 432),
-            Map.entry("OWNED_ADD LINKED_DECK_GROUP", 1314),
-            Map.entry("OWNED_ADD STANDALONE_DECK", 432),
-            Map.entry("OWNED_CONDITION_EDIT COLLECTION_CARDS", 756),
-            Map.entry("OWNED_CONDITION_EDIT GLOBAL_CARDS", 788),
-            Map.entry("OWNED_CONDITION_EDIT GLOBAL_DECK", 2364),
-            Map.entry("OWNED_CONDITION_EDIT LINKED_DECK", 2268),
-            Map.entry("OWNED_CONDITION_EDIT LINKED_DECK_GROUP", 2268),
-            Map.entry("OWNED_CONDITION_EDIT STANDALONE_DECK", 2268),
-            Map.entry("OWNED_REMOVE COLLECTION_CARDS", 384),
-            Map.entry("OWNED_REMOVE GLOBAL_CARDS", 232),
-            Map.entry("OWNED_REMOVE GLOBAL_DECK", 696),
-            Map.entry("OWNED_REMOVE LINKED_DECK", 1152),
-            Map.entry("OWNED_REMOVE LINKED_DECK_GROUP", 1674),
-            Map.entry("OWNED_REMOVE STANDALONE_DECK", 1152),
-            Map.entry("WANTED_ADD_AT_END COLLECTION_CARDS", 64),
-            Map.entry("WANTED_ADD_AT_END GLOBAL_CARDS", 190),
-            Map.entry("WANTED_ADD_AT_END GLOBAL_DECK", 570),
-            Map.entry("WANTED_ADD_AT_END LINKED_DECK", 192),
-            Map.entry("WANTED_ADD_AT_END LINKED_DECK_GROUP", 393),
-            Map.entry("WANTED_ADD_AT_END STANDALONE_DECK", 192),
-            Map.entry("WANTED_ADD_AT_FRONT COLLECTION_CARDS", 360),
-            Map.entry("WANTED_ADD_AT_FRONT GLOBAL_CARDS", 232),
-            Map.entry("WANTED_ADD_AT_FRONT GLOBAL_DECK", 696),
-            Map.entry("WANTED_ADD_AT_FRONT LINKED_DECK", 1080),
-            Map.entry("WANTED_ADD_AT_FRONT LINKED_DECK_GROUP", 1152),
-            Map.entry("WANTED_ADD_AT_FRONT STANDALONE_DECK", 1080),
-            Map.entry("WANTED_CONDITION_EDIT COLLECTION_CARDS", 576),
-            Map.entry("WANTED_CONDITION_EDIT GLOBAL_CARDS", 516),
-            Map.entry("WANTED_CONDITION_EDIT GLOBAL_DECK", 1548),
-            Map.entry("WANTED_CONDITION_EDIT LINKED_DECK", 1728),
-            Map.entry("WANTED_CONDITION_EDIT LINKED_DECK_GROUP", 1728),
-            Map.entry("WANTED_CONDITION_EDIT STANDALONE_DECK", 1728),
-            Map.entry("WANTED_REMOVE COLLECTION_CARDS", 296),
-            Map.entry("WANTED_REMOVE GLOBAL_CARDS", 142),
-            Map.entry("WANTED_REMOVE GLOBAL_DECK", 426),
-            Map.entry("WANTED_REMOVE LINKED_DECK", 888),
-            Map.entry("WANTED_REMOVE LINKED_DECK_GROUP", 924),
-            Map.entry("WANTED_REMOVE STANDALONE_DECK", 888),
-            Map.entry("WANTED_REORDER COLLECTION_CARDS", 192),
-            Map.entry("WANTED_REORDER GLOBAL_CARDS", 48),
-            Map.entry("WANTED_REORDER GLOBAL_DECK", 144),
-            Map.entry("WANTED_REORDER LINKED_DECK", 576),
-            Map.entry("WANTED_REORDER LINKED_DECK_GROUP", 495),
-            Map.entry("WANTED_REORDER STANDALONE_DECK", 576));
 
     static Stream<Arguments> operationsAndContainers() {
         List<Arguments> arguments = new ArrayList<>();
@@ -222,6 +163,7 @@ class OuicheListIncrementalEquivalenceTest {
     private static void recompute(World world) {
         OuicheList.setMyCardsCollection(world.owned);
         OuicheList.setDetailedOuicheList(OuicheList.createDetailedOuicheList(world.owned, world.wanted));
+        OuicheList.startTracking(world.owned, world.wanted);
     }
 
     /**
@@ -248,6 +190,7 @@ class OuicheListIncrementalEquivalenceTest {
                     CardElement edited = ownedCards.get(0);
                     edited.setCondition(edited.getCondition() == CardCondition.PLAYED
                             ? CardCondition.MINT : CardCondition.PLAYED);
+                    OuicheList.requestSynchronisation();
                 }
             }
             case WANTED_ADD_AT_END, WANTED_ADD_AT_FRONT -> {
@@ -268,6 +211,7 @@ class OuicheListIncrementalEquivalenceTest {
             case WANTED_CONDITION_EDIT -> {
                 CardElement edited = world.target.get(0);
                 edited.setCondition(edited.getCondition() == null ? CardCondition.NEAR_MINT : null);
+                OuicheList.requestSynchronisation();
             }
             case DECK_DELETE -> {
                 if (world.collection == null) {
@@ -276,6 +220,54 @@ class OuicheListIncrementalEquivalenceTest {
                     world.collection.getLinkedDecks().forEach(unit -> unit.remove(world.deck));
                     world.collection.getLinkedDecks().removeIf(List::isEmpty);
                 }
+                OuicheList.requestSynchronisation();
+            }
+            case WANTED_ARTWORK_EDIT -> {
+                CardElement edited = world.target.get(0);
+                boolean specific = !Boolean.TRUE.equals(edited.getSpecificArtwork());
+                edited.setSpecificArtwork(specific);
+                edited.setArtwork(specific ? 1 : 0);
+                OuicheList.requestSynchronisation();
+            }
+            case WANTED_DONT_REMOVE_TOGGLE -> {
+                CardElement edited = world.target.get(0);
+                edited.setDontRemove(!Boolean.TRUE.equals(edited.getDontRemove()));
+                OuicheList.requestSynchronisation();
+            }
+            case WANTED_MOVE_TO_OTHER_DECK -> {
+                Deck other = deckNamed("Elsewhere");
+                world.wanted.addDeck(other);
+                other.getMainDeck().add(world.target.remove(0));
+                OuicheList.requestSynchronisation();
+            }
+            case CONTAINER_ADD -> {
+                ThemeCollection added = new ThemeCollection();
+                added.setName("Added");
+                added.getCardsList().add(wantedSlot(scenario));
+                world.wanted.getCollections().add(0, added);
+                OuicheList.requestSynchronisation();
+            }
+            case CONTAINER_RENAME -> {
+                if (world.deck != null) {
+                    world.deck.setName("Renamed");
+                } else {
+                    world.collection.setName("Renamed");
+                }
+                OuicheList.requestSynchronisation();
+            }
+            case OWNED_LOAD_AGAIN -> {
+                OwnedCardsCollection reloaded = new OwnedCardsCollection();
+                Box box = new Box("Box");
+                CardsGroup group = new CardsGroup("Binder");
+                if (!ownedCards.isEmpty()) {
+                    group.getCardList().addAll(ownedCards.subList(1, ownedCards.size()));
+                }
+                group.getCardList().add(ownedCopy(scenario, 1));
+                box.getContent().add(group);
+                reloaded.getOwnedCollection().add(box);
+                world.owned = reloaded;
+                OuicheList.setMyCardsCollection(reloaded);
+                OuicheList.requestSynchronisation();
             }
         }
     }
@@ -323,50 +315,69 @@ class OuicheListIncrementalEquivalenceTest {
         }
     }
 
+    /**
+     * Where each wanted card sits, which is what an edit made on the OuicheList tab relies on to find the real
+     * card. Global Collections come last in the OuicheList.
+     */
+    private static String shape(DecksAndCollectionsList list) {
+        StringBuilder text = new StringBuilder();
+        for (boolean global : new boolean[]{false, true}) {
+            for (ThemeCollection collection : list.getCollections()) {
+                if (collection.isGlobal() != global) {
+                    continue;
+                }
+                text.append('[').append(collection.getName()).append(' ');
+                collection.getLinkedDecks().forEach(unit -> unit.forEach(deck -> appendShape(text, deck)));
+                collection.getCardsList().forEach(slot -> text.append(slot.getCard().getKonamiId()).append(' '));
+                text.append(']');
+            }
+        }
+        list.getDecks().forEach(deck -> appendShape(text, deck));
+        return text.toString();
+    }
+
+    private static void appendShape(StringBuilder text, Deck deck) {
+        text.append('{').append(deck.getName()).append(' ');
+        for (List<CardElement> cards : List.of(deck.getMainDeck(), deck.getExtraDeck(), deck.getSideDeck())) {
+            cards.forEach(slot -> text.append(slot.getCard().getKonamiId()).append(' '));
+            text.append('|');
+        }
+        text.append('}');
+    }
+
+    @BeforeEach
+    void runSynchronisationsAtOnce() {
+        OuicheList.setSynchronisationScheduler(null);
+    }
+
     @AfterEach
     void resetStaticState() {
         OuicheList.setDetailedOuicheList(null);
         OuicheList.setUnusedCards(null);
         OuicheList.setMyCardsCollection(null);
+        OuicheList.stopTracking();
     }
 
     @ParameterizedTest(name = "{0} on {1}")
     @MethodSource("operationsAndContainers")
     void incrementalUpdateEqualsFullRecompute(Operation operation, Container container) {
-        int scenarioCount = 0;
-        int divergenceCount = 0;
-        String firstDivergence = null;
         for (Scenario scenario : scenarios(operation, container)) {
             World world = build(scenario, container);
             recompute(world);
             apply(operation, world, scenario);
             String incremental = snapshot();
+            assertEquals(shape(world.wanted), shape(OuicheList.getDetailedOuicheList()),
+                    () -> "The list does not mirror the Decks and Collections: " + scenario);
             recompute(world);
-            String full = snapshot();
-            scenarioCount++;
-            if (!incremental.equals(full)) {
-                divergenceCount++;
-                if (firstDivergence == null) {
-                    firstDivergence = scenario + "\nincremental: " + incremental + "\nfull:        " + full;
-                }
-            }
-        }
-        String key = operation + " " + container;
-        String report = key + ": " + divergenceCount + " of " + scenarioCount + " cases diverge\n" + firstDivergence;
-        if (Boolean.getBoolean("pogm.syncStrict")) {
-            assertEquals(0, divergenceCount, report);
-        } else {
-            int known = KNOWN_DIVERGENCES.getOrDefault(key, 0);
-            assertEquals(known, divergenceCount, "The number of divergences changed (update KNOWN_DIVERGENCES if "
-                    + "it went down). " + report);
-            Assumptions.assumeTrue(known == 0, "Known divergences, " + report);
+            assertEquals(snapshot(), incremental, () -> operation + " " + container + " " + scenario);
         }
     }
 
     private enum Operation {
         OWNED_ADD, OWNED_REMOVE, OWNED_CONDITION_EDIT,
         WANTED_ADD_AT_END, WANTED_ADD_AT_FRONT, WANTED_REMOVE, WANTED_REORDER, WANTED_CONDITION_EDIT,
-        DECK_DELETE
+        WANTED_ARTWORK_EDIT, WANTED_DONT_REMOVE_TOGGLE, WANTED_MOVE_TO_OTHER_DECK, CONTAINER_ADD, CONTAINER_RENAME,
+        OWNED_LOAD_AGAIN, DECK_DELETE
     }
 
     private enum Container {
@@ -394,7 +405,7 @@ class OuicheListIncrementalEquivalenceTest {
      * The source model and the places the operations act on.
      */
     private static final class World {
-        final OwnedCardsCollection owned = new OwnedCardsCollection();
+        OwnedCardsCollection owned = new OwnedCardsCollection();
         final DecksAndCollectionsList wanted = new DecksAndCollectionsList();
         final CardsGroup category;
         List<CardElement> target;
