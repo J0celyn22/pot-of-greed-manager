@@ -34,6 +34,24 @@ public class HtmlGenerator {
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
+     * Copies a card image into the export folder unless the file already there has the same size and is not older.
+     *
+     * @param source the image in the application's image folder
+     * @param target the image in the export folder
+     * @return {@code true} if the image was copied
+     * @throws IOException if the source cannot be read or the target cannot be written
+     */
+    static boolean copyImageIfOutdated(Path source, Path target) throws IOException {
+        if (Files.exists(target)
+                && Files.size(target) == Files.size(source)
+                && Files.getLastModifiedTime(target).compareTo(Files.getLastModifiedTime(source)) >= 0) {
+            return false;
+        }
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        return true;
+    }
+
+    /**
      * Clears all per-session state accumulated during an export run.
      * Must be called once before starting a new export so that image copies
      * are not silently skipped because of a previous run.
@@ -417,7 +435,7 @@ public class HtmlGenerator {
      * Computes advancement statistics for a list of {@link CardElement} objects.
      * A card is considered missing when its ownership status is not OWNED.
      * OWNED_SUBSTANDARD cards still need attention and are therefore counted as missing.
-     * Price is read from {@link Model.CardsLists.Card#getPrice()}.
+     * Price is read from {@link Card#getPrice()}.
      *
      * @param cardsList The list of card elements to analyse.
      * @return An {@link AdvancementStats} describing the list's completion state.
@@ -1048,7 +1066,7 @@ public class HtmlGenerator {
             }
             Path targetPath = targetDirPath.resolve(imageFileName);
             if (copiedImages.add(imageFileName)) {
-                Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                copyImageIfOutdated(sourcePath, targetPath);
             }
         }
 
@@ -1134,7 +1152,7 @@ public class HtmlGenerator {
             }
             Path targetPath = targetDirPath.resolve(imageFileName);
             if (copiedImages.add(imageFileName)) {
-                Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                copyImageIfOutdated(sourcePath, targetPath);
             }
         }
 
@@ -1289,15 +1307,14 @@ public class HtmlGenerator {
         String imageFileName = "";
         String cardName = card.getNameOrNumber();
         if (imagePath != null && !imagePath.isEmpty()) {
-            java.nio.file.Path sourcePath = java.nio.file.Paths.get(imagePath);
+            Path sourcePath = Paths.get(imagePath);
             imageFileName = sourcePath.getFileName().toString();
-            java.nio.file.Path targetDirPath = java.nio.file.Paths.get(imagesDirPath);
-            if (!java.nio.file.Files.exists(targetDirPath)) {
-                java.nio.file.Files.createDirectories(targetDirPath);
+            Path targetDirPath = Paths.get(imagesDirPath);
+            if (!Files.exists(targetDirPath)) {
+                Files.createDirectories(targetDirPath);
             }
             if (copiedImages.add(imageFileName)) {
-                java.nio.file.Files.copy(sourcePath, targetDirPath.resolve(imageFileName),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                copyImageIfOutdated(sourcePath, targetDirPath.resolve(imageFileName));
             }
         }
 
@@ -1352,15 +1369,14 @@ public class HtmlGenerator {
         String imageFileName = "";
         String cardName = card.getNameOrNumber();
         if (imagePath != null && !imagePath.isEmpty()) {
-            java.nio.file.Path sourcePath = java.nio.file.Paths.get(imagePath);
+            Path sourcePath = Paths.get(imagePath);
             imageFileName = sourcePath.getFileName().toString();
-            java.nio.file.Path targetDirPath = java.nio.file.Paths.get(imagesDirPath);
-            if (!java.nio.file.Files.exists(targetDirPath)) {
-                java.nio.file.Files.createDirectories(targetDirPath);
+            Path targetDirPath = Paths.get(imagesDirPath);
+            if (!Files.exists(targetDirPath)) {
+                Files.createDirectories(targetDirPath);
             }
             if (copiedImages.add(imageFileName)) {
-                java.nio.file.Files.copy(sourcePath, targetDirPath.resolve(imageFileName),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                copyImageIfOutdated(sourcePath, targetDirPath.resolve(imageFileName));
             }
         }
 

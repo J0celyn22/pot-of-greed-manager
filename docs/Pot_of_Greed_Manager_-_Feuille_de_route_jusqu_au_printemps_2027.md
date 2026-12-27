@@ -586,13 +586,19 @@ des Decks et Collections, la liste en mémoire est identique à une génération
   journal.
 - Mesure sur une reconstitution des données (printcodes associés au hasard, sans images ni pages de cartes) : calcul
   0,1 à 0,3 s ; chaque export HTML moins de 1 s. La cause des « plusieurs minutes » reste à mesurer sur le PC.
-- [ ] Livraison 18 (à valider) : après une modification, rejouer la génération pour les seules cartes touchées (vérifié
-  par prototype : même résultat que la génération complète). Sinon : plus de mise à jour automatique, un
-  marqueur « liste pas à jour » et un bouton de génération.
+- [x] Livraison 17 bis : une image déjà présente dans le dossier d'export n'est plus recopiée. Chez toi, les exports
+  HTML prenaient 221 s sur 225 s, le calcul 0,4 s. Vérifié chez toi (27/12/2026) : génération beaucoup plus rapide.
+- [ ] Livraison 18 : après une modification, rejouer la génération pour les seules cartes touchées (vérifié par
+  prototype : même résultat que la génération complète) ; analyse partitionnelle dans les deux sens (vers la
+  OuicheList, et depuis la OuicheList vers les Decks et Collections).
+- [ ] Règles de priorité : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord
+  (`[S4-D150]`), livraison séparée après la 18. Les cartes d'une Collection Global ne sont pas marquées `+` par défaut
+  (déjà le cas).
+- [ ] Priorité à la catégorie de même nom (`[S4-D152]`), livraison séparée ; deux points à confirmer dans la spec.
 - [ ] Livraison 19 : supprimer le code devenu inutile (`OuicheListUpdater`) en gardant ses capacités.
 - [ ] `[S4-44]` : un artwork spécifique accepte encore un autre artwork hors Collections Global.
-- [ ] Hors périmètre : actions faites depuis l'onglet OuicheList (`[S4-19]`, `[S4-20]`), première visite de Friend's,
-  portée de « Hide owned ». Une liste importée par le Load de Friend's n'est pas recalculée.
+- [ ] Hors périmètre : première visite de Friend's, portée de « Hide owned ». Une liste importée par le Load de
+  Friend's n'est pas recalculée.
 
 ## Points à vérifier et risques
 

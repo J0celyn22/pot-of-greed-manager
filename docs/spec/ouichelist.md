@@ -72,6 +72,24 @@ No dialogs: errors and results go to the log only.
   **no specific artwork is requested**. Today: for non-Global Collections and Decks, an artwork slot that finds no
   artwork match falls back to Konami ID matching (`OuicheListComputer`, KonamiId sub-pass); Global Collections have no
   such fallback (code differs for the non-Global case).
+- **Matching priority (target, confirmed by you 27/12/2026; code differs).** `[S4-D150]` A slot with a **print code**
+  is validated **only by a copy with that print code**, as a slot with a specific artwork is only by that artwork
+  (`[S4-44]`). Slots are served from the most to the least demanding, so that a generic slot does not take the copy a
+  specific one needs: "don't remove" slots before the others; within each of these two groups, specific artwork first
+  (among them, those with a print code first), then print code alone, then neither. This order applies **across the
+  whole list** (not Deck by Deck), inside each of the two quality rounds: the round requiring the quality is complete
+  before the other starts. Today: print codes are not used to match, and "don't remove" slots are served after the
+  others.
+- **Category priority (target, confirmed by you 27/12/2026; code differs).** `[S4-D152]` A copy in a category named
+  like a Deck or Collection is validated **there first**: with a single copy, it goes to that Deck or Collection, even
+  if another one comes earlier in the list. This holds for further copies as long as the category still has copies to
+  validate. Today the category is not considered by the generation. To confirm: whether a generic slot of the
+  same-named Deck or Collection keeps a copy that a specific artwork or print code slot elsewhere also needs (proposed:
+  yes), and whether a substandard copy of the category comes before a copy of sufficient quality from elsewhere
+  (proposed: no, the quality round comes first).
+- **Global Collections and "don't remove" (confirmed by you 27/12/2026):** their cards are **not** tagged `+` by
+  default, so a copy that validates a Global slot can also validate a slot elsewhere. A card tagged `+` needs its own
+  copy (rule of `decks-and-collections.md`, "Global Collections").
 - **Compact lists:** per card key (artwork, print code, condition, rarity), counts: maximum within a deck group, sum
   across groups, a Collection's own card list shares with its decks (maximum), standalone decks count one per slot,
   Global Collections only add cards not already listed.
