@@ -103,6 +103,9 @@ Notées comme à faire par des conversations précédentes, sans résultat enreg
 
 Synchro de l'OuicheList : après toute modification, la liste en mémoire doit être identique à une génération.
 
+- [ ] Cartes absentes à l'écran (hauteur correcte, modèle correct) : la liste affichée d'un groupe n'était pas
+  prévenue des écritures directes dans le modèle. Rattrapage au rafraîchissement livré (« Desktop 13 »), à vérifier à
+  la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
 - [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`).
 - [ ] Priorité à la catégorie de même nom (`[S4-D152]`).

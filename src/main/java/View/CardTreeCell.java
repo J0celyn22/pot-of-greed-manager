@@ -770,6 +770,7 @@ public class CardTreeCell extends TreeCell<String> {
             }
 
             if (group != null) {
+                CardGroupRegistry.repairStaleFilteredList(group);
                 if (group == lastRenderedGroup && Objects.equals(missingForThisGroup, lastRenderedMissingSet)) {
                     // Same group, same missing-set as last time this cell was actually
                     // rebuilt: the GridView already showing here is bound to this

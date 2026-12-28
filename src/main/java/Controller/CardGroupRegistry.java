@@ -712,6 +712,51 @@ public final class CardGroupRegistry {
     }
 
     /**
+     * Re-filters {@code group}'s {@link FilteredList} when it no longer matches the group's card
+     * list. That list is kept from one rebuild of the row to the next and only follows changes
+     * made through {@link #observableListFor}: a card written straight into the model list is
+     * never notified to it, and stays off screen.
+     *
+     * @param group the group about to be shown
+     */
+    public static void repairStaleFilteredList(CardsGroup group) {
+        WeakReference<FilteredList<CardElement>> filteredListReference = GROUP_FILTERED_LISTS.get(group);
+        FilteredList<CardElement> filteredList =
+                filteredListReference == null ? null : filteredListReference.get();
+        if (filteredList == null || matchesCardList(filteredList, group.getCardList())) {
+            return;
+        }
+        logger.warn("Displayed cards of group '{}' were out of date ({} shown, {} in the list): "
+                        + "the list was changed without going through observableListFor",
+                group.getName(), filteredList.size(), group.getCardList().size());
+        GridViewDetachment detachment = detachGridViewForGroup(group);
+        // The first call forces a re-filter even when the real predicate is already set.
+        filteredList.setPredicate(element -> true);
+        filteredList.setPredicate(buildCombinedPredicate(activeMiddleFilter));
+        if (detachment != null) {
+            detachment.gridView.setItems(filteredList);
+        }
+        resyncGridViewHeightForGroup(group);
+    }
+
+    private static boolean matchesCardList(FilteredList<CardElement> filteredList, List<CardElement> cardList) {
+        Predicate<? super CardElement> predicate = filteredList.getPredicate();
+        int shownCount = 0;
+        for (CardElement element : cardList) {
+            if (predicate != null && !predicate.test(element)) {
+                continue;
+            }
+            if (shownCount >= filteredList.size()
+                    || filteredList.getSourceIndex(shownCount) >= cardList.size()
+                    || filteredList.get(shownCount) != element) {
+                return false;
+            }
+            shownCount++;
+        }
+        return shownCount == filteredList.size();
+    }
+
+    /**
      * Detaches {@code group}'s live {@link GridView} (if any) from its {@link FilteredList} by
      * swapping in a fresh empty list, so it stops reacting to an about-to-happen change that
      * could shrink the list while its cells are still attached.

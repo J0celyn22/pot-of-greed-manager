@@ -2,6 +2,7 @@ package View;
 
 import Model.CardsLists.CardElement;
 import Model.CardsLists.CardsGroup;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import org.controlsfx.control.GridView;
 
@@ -131,6 +132,22 @@ public final class GridViewSizer {
             return;
         }
         applyGridPrefHeight(grid, computeGridPrefHeight(grid, itemCount));
+    }
+
+    /**
+     * Recomputes {@code grid}'s locked height each time its width changes. The width of a grid
+     * is only known after the layout pass, which can come after the resize of its container.
+     * The update is deferred because a height set during a layout pass is not laid out.
+     * To be called once per grid.
+     *
+     * @param grid the grid to follow
+     */
+    public static void keepHeightInStepWithWidth(GridView<CardElement> grid) {
+        grid.widthProperty().addListener((observable, oldWidth, newWidth) -> Platform.runLater(() -> {
+            if (grid.getItems() != null) {
+                adjustGridViewHeight(grid, grid.getItems().size());
+            }
+        }));
     }
 
     /**
