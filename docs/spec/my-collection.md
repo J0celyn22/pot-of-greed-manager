@@ -108,6 +108,15 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
   names is not enforced (see the name-lookup bug, and `shared-layout.md`, navigation lookup).
 - Order = list order, kept on save.
 
+## Scroll position
+
+Confirmed by you [S4-D156]: adding a card keeps the view at the place where the card is added.
+
+- [CONFIRM] A card that is already visible leaves the view where it is. A card added out of sight, including in another
+  category, moves the view just enough to show it.
+- [CONFIRM] Rebuilding the tree (structure change) keeps the row at the top of the view.
+- Code: `MyCollectionScroller`. A card hidden by the active filter does not move the view.
+
 ## Dirty state and closing
 
 - Any change marks My Collection dirty; the tab title becomes "* My Collection". Saving clears it. No autosave.

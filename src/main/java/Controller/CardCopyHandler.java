@@ -75,7 +75,7 @@ final class CardCopyHandler {
         CardGroupRegistry.triggerHeightAdjustment(dest);
         logger.debug("doAddCopy: added '{}' to '{}'", card.getName_EN(), handlerTarget);
 
-        MenuActionHandler.setLastAddedTarget(handlerTarget);
+        MenuActionHandler.setLastAddedGroupTarget(dest);
 
         if (OuicheList.isGenerated()) {
             try {

@@ -96,12 +96,15 @@ public final class GridViewSizer {
         Insets padding = grid.getPadding();
         double top = (padding != null) ? padding.getTop() : 0;
         double bottom = (padding != null) ? padding.getBottom() : 0;
-        double cardHeight = grid.getCellHeight();
-        double verticalSpacing = grid.getVerticalCellSpacing();
-        double actualCellHeight = cardHeight + 2 * CELL_INNER_PADDING - 4;
-        double rowSpan = actualCellHeight + verticalSpacing;
 
-        return top + bottom + rows * rowSpan + 1.0;
+        return top + bottom + rows * computeRowSpan(grid) + 1.0;
+    }
+
+    /**
+     * @return the vertical distance between the tops of two consecutive card rows of {@code grid}
+     */
+    public static double computeRowSpan(GridView<CardElement> grid) {
+        return grid.getCellHeight() + 2 * CELL_INNER_PADDING - 4 + grid.getVerticalCellSpacing();
     }
 
     /**

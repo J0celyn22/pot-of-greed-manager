@@ -162,6 +162,23 @@ public final class CardGroupRegistry {
      */
     public static boolean dropHandledByCell = false;
 
+    // ── Last insertion ────────────────────────────────────────────────────────
+    private static final WeakHashMap<CardsGroup, WeakReference<CardElement>>
+            LAST_INSERTED_ELEMENTS = new WeakHashMap<>();
+
+    static void recordInsertion(CardsGroup group, CardElement element) {
+        LAST_INSERTED_ELEMENTS.put(group, new WeakReference<>(element));
+    }
+
+    /**
+     * @return the element most recently inserted in {@code group} through
+     * {@link #observableListFor}, or {@code null} if there is none
+     */
+    static CardElement lastInsertedElement(CardsGroup group) {
+        WeakReference<CardElement> reference = LAST_INSERTED_ELEMENTS.get(group);
+        return reference == null ? null : reference.get();
+    }
+
     // ── Private constructor (utility class) ───────────────────────────────────
 
     private CardGroupRegistry() {
