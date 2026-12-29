@@ -575,6 +575,14 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
   `CardGroupRegistryReorderPositionTest` (2 red tests), then fixed; `CardGridCellDragAndDropTest` covers the drop
   on the left and right halves of a card through the real drop handler.
 
+### Scroll position after a change (My Collection)
+
+**Confirmed by you (28/12/2026), `[S4-D155]`:** adding a card must not send the view elsewhere; you stay where the card
+is added. Today (`CardTreeScroll`): a refresh or rebuild of the My Collection tree puts the same row back at the same
+pixel offset. `[CONFIRM]` When the added card is outside the view (for example a paste on a navigation entry), the view
+then moves just enough to show it. A card dropped onto a category keeps the view where it is. The other tabs do not use
+this mechanism yet.
+
 ### Card context menu (per tab)
 
 | Item       | My Collection                      | Decks and Collections                                      | Archetypes | OuicheList |

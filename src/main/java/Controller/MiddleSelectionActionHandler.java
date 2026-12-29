@@ -307,7 +307,7 @@ final class MiddleSelectionActionHandler {
             return false;
         }
         if (activeTabIndex == 0) {
-            MenuActionHandler.setLastAddedGroupTarget(findDirectContainerGroup(anchor));
+            recordInsertionAfter(anchor, elements.size());
             UserInterfaceFunctions.markMyCollectionDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshOwnedCollectionView();
@@ -342,7 +342,7 @@ final class MiddleSelectionActionHandler {
             return false;
         }
         if (activeTabIndex == 0) {
-            MenuActionHandler.setLastAddedGroupTarget(findDirectContainerGroup(anchor));
+            recordInsertionAfter(anchor, cards.size());
             UserInterfaceFunctions.markMyCollectionDirty();
             // My Collection add: archetype/collection glow states can't be affected
             // (see ViewRefreshCoordinator.updateTabDirtyIndicatorOnly), so skip the
@@ -398,6 +398,7 @@ final class MiddleSelectionActionHandler {
             UserInterfaceFunctions.markMyCollectionDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             MenuActionHandler.setLastAddedGroupTarget(defaultGroup);
+            MenuActionHandler.setLastAddedElement(lastElementOf(defaultGroup));
             UserInterfaceFunctions.refreshOwnedCollectionView();
             if (!addedElements.isEmpty() && OuicheList.isGenerated()) {
                 for (CardElement added : addedElements) {
@@ -425,6 +426,7 @@ final class MiddleSelectionActionHandler {
             UserInterfaceFunctions.markMyCollectionDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             MenuActionHandler.setLastAddedGroupTarget(group);
+            MenuActionHandler.setLastAddedElement(lastElementOf(group));
             UserInterfaceFunctions.refreshOwnedCollectionView();
             if (!addedElements.isEmpty() && OuicheList.isGenerated()) {
                 for (CardElement added : addedElements) {
@@ -482,6 +484,7 @@ final class MiddleSelectionActionHandler {
             // My Collection add: see the matching comment in pasteCardsAfterElement.
             UserInterfaceFunctions.updateTabDirtyIndicatorOnly();
             MenuActionHandler.setLastAddedGroupTarget(defaultGroup);
+            MenuActionHandler.setLastAddedElement(lastElementOf(defaultGroup));
             long refreshStartNanos = Utils.PerfLog.start();
             UserInterfaceFunctions.refreshOwnedCollectionView();
             Utils.PerfLog.stage(logger, "pasteCardsIntoNavigationItem(Box): refreshOwnedCollectionView dispatch",
@@ -502,6 +505,7 @@ final class MiddleSelectionActionHandler {
             // My Collection add: see the matching comment in pasteCardsAfterElement.
             UserInterfaceFunctions.updateTabDirtyIndicatorOnly();
             MenuActionHandler.setLastAddedGroupTarget(group);
+            MenuActionHandler.setLastAddedElement(lastElementOf(group));
             long refreshStartNanos = Utils.PerfLog.start();
             UserInterfaceFunctions.refreshOwnedCollectionView();
             Utils.PerfLog.stage(logger,
@@ -856,7 +860,7 @@ final class MiddleSelectionActionHandler {
 
         CardElement lastElement = selectedInOrder.get(selectedInOrder.size() - 1);
         if (activeTabIndex == 0) {
-            MenuActionHandler.setLastAddedGroupTarget(findDirectContainerGroup(lastElement));
+            recordInsertionAfter(lastElement, 1);
             UserInterfaceFunctions.markMyCollectionDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshOwnedCollectionView();
@@ -988,7 +992,7 @@ final class MiddleSelectionActionHandler {
 
         if (activeTabIndex == 0) {
             CardElement lastElement = selectedInOrder.get(selectedInOrder.size() - 1);
-            MenuActionHandler.setLastAddedGroupTarget(findDirectContainerGroup(lastElement));
+            recordInsertionAfter(lastElement, 1);
             UserInterfaceFunctions.markMyCollectionDirty();
             UserInterfaceFunctions.triggerTabDirtyIndicatorUpdate();
             UserInterfaceFunctions.refreshOwnedCollectionView();
@@ -1120,5 +1124,29 @@ final class MiddleSelectionActionHandler {
                 }
             });
         }
+    }
+
+    /**
+     * Records the category and card to reveal after {@code count} cards were inserted behind
+     * {@code anchor}.
+     */
+    private static void recordInsertionAfter(CardElement anchor, int count) {
+        CardsGroup group = findDirectContainerGroup(anchor);
+        MenuActionHandler.setLastAddedGroupTarget(group);
+        if (group == null) {
+            return;
+        }
+        List<CardElement> cardList = group.getCardList();
+        for (int i = 0; i < cardList.size(); i++) {
+            if (cardList.get(i) == anchor) {
+                MenuActionHandler.setLastAddedElement(cardList.get(Math.min(i + count, cardList.size() - 1)));
+                return;
+            }
+        }
+    }
+
+    private static CardElement lastElementOf(CardsGroup group) {
+        List<CardElement> cardList = group.getCardList();
+        return cardList == null || cardList.isEmpty() ? null : cardList.get(cardList.size() - 1);
     }
 }

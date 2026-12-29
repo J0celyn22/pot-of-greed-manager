@@ -715,6 +715,36 @@ public class CardTreeCell extends TreeCell<String> {
         return titleRow;
     }
 
+    /**
+     * A group's GridView is shared between the cells that render the group, so another cell can
+     * take it away from this one, leaving this row without its cards.
+     */
+    private boolean hasLostItsGridView() {
+        return cardGridView != null && cardGridView.getParent() != getGraphic();
+    }
+
+    @Override
+    public void updateIndex(int index) {
+        super.updateIndex(index);
+        // TreeCell does not call updateItem again when its item is unchanged.
+        if (lastRenderedGroup != null && hasLostItsGridView()) {
+            updateItem(getItem(), isEmpty());
+        }
+    }
+
+    @Override
+    protected void layoutChildren() {
+        super.layoutChildren();
+        if (isVisible() && lastRenderedGroup != null && hasLostItsGridView()) {
+            // Deferred: a graphic must not be replaced during a layout pass.
+            Platform.runLater(() -> {
+                if (isVisible() && lastRenderedGroup != null && hasLostItsGridView()) {
+                    updateItem(getItem(), isEmpty());
+                }
+            });
+        }
+    }
+
     // ---------- Helpers for building proposals ----------
 
     @Override
@@ -771,7 +801,8 @@ public class CardTreeCell extends TreeCell<String> {
 
             if (group != null) {
                 CardGroupRegistry.repairStaleFilteredList(group);
-                if (group == lastRenderedGroup && Objects.equals(missingForThisGroup, lastRenderedMissingSet)) {
+                if (group == lastRenderedGroup && Objects.equals(missingForThisGroup, lastRenderedMissingSet)
+                        && !hasLostItsGridView()) {
                     // Same group, same missing-set as last time this cell was actually
                     // rebuilt: the GridView already showing here is bound to this
                     // group's live ObservableList, so it already reflects whatever

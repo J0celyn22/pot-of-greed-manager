@@ -103,19 +103,10 @@ Plain text, one line per item, lines trimmed; empty lines and lines starting wit
   `getCategoryCount`, `getPrice`) and `toList()` (the owned pool of the
   OuicheList) include sub-boxes. **Still open:** `Box.getCardCount`, `Box.getPrice` (per box) and the HTML export
   ignore sub-boxes.
-- A card added to a box with no category goes to an unnamed group; it is written without a category line.
+- A card added to a box with no category goes to an unnamed group; it is written without a category line. It is shown at once: the tree is rebuilt when a change creates a category.
 - Names are stored without decorators (`=`, `-`); a sub-box without a name shows as "(Unnamed sub-box)". Uniqueness of
   names is not enforced (see the name-lookup bug, and `shared-layout.md`, navigation lookup).
 - Order = list order, kept on save.
-
-## Scroll position
-
-Confirmed by you [S4-D156]: adding a card keeps the view at the place where the card is added.
-
-- [CONFIRM] A card that is already visible leaves the view where it is. A card added out of sight, including in another
-  category, moves the view just enough to show it.
-- [CONFIRM] Rebuilding the tree (structure change) keeps the row at the top of the view.
-- Code: `MyCollectionScroller`. A card hidden by the active filter does not move the view.
 
 ## Dirty state and closing
 

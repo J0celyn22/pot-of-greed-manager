@@ -1,9 +1,14 @@
 package Controller;
 
-import Model.CardsLists.*;
+import Model.CardsLists.Box;
+import Model.CardsLists.CardElement;
+import Model.CardsLists.CardsGroup;
+import Model.CardsLists.OuicheList;
+import Model.CardsLists.OwnedCardsCollection;
 import View.*;
 import javafx.application.Platform;
 import javafx.beans.property.DoubleProperty;
+import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.VBox;
@@ -24,7 +29,7 @@ import java.io.File;
  *   <li>Starting inline renames for newly created Boxes and CardsGroups.</li>
  *   <li>Registering/unregistering the owned-collection refreshers with
  *       {@link UserInterfaceFunctions}.</li>
- *   <li>Keeping the scroll position, see {@link MyCollectionScroller}.</li>
+ *   <li>Keeping the scroll position across refreshes (see {@link CardTreeScroll}).</li>
  * </ul>
  *
  * <p>Quality-check predicates (unsorted cards, missing print codes, incomplete
@@ -87,7 +92,9 @@ public class MyCollectionController {
     private void registerRefreshers() {
         UserInterfaceFunctions.registerOwnedCollectionRefresher(() -> {
             try {
+                String addedTarget = MenuActionHandler.getAndClearLastAddedTarget();
                 CardsGroup addedGroupTarget = MenuActionHandler.getAndClearLastAddedGroupTarget();
+                CardElement addedElement = MenuActionHandler.getAndClearLastAddedElement();
 
                 // A card add always lands in exactly one group (see
                 // MiddleSelectionActionHandler's single-anchor paste methods), so when we know
@@ -120,12 +127,19 @@ public class MyCollectionController {
 
                 if (myCollectionTreeView != null) {
                     long treeRefreshStartNanos = Utils.PerfLog.start();
-                    myCollectionTreeView.refresh();
+                    CardTreeScroll.Position position = CardTreeScroll.capture(myCollectionTreeView);
+                    // A container created by this change (the first category of an empty Box) has
+                    // no tree node yet, and a plain re-render would leave its cards invisible.
+                    if (treeShowsEveryContainer(myCollectionTreeView.getRoot(), loadOwnedCollection())) {
+                        myCollectionTreeView.refresh();
+                    } else {
+                        displayMyCollection();
+                    }
+                    Object revealTarget = addedGroupTarget != null
+                            ? addedGroupTarget : findGroupByPath(addedTarget);
+                    CardTreeScroll.restore(myCollectionTreeView, position, revealTarget, addedElement);
                     Utils.PerfLog.stage(logger, "content refresher: myCollectionTreeView.refresh()",
                             treeRefreshStartNanos);
-                }
-                if (addedGroupTarget != null) {
-                    revealAddedCard(addedGroupTarget);
                 }
                 coordinator.updateTabDirtyIndicators();
             } catch (Exception exception) {
@@ -135,7 +149,9 @@ public class MyCollectionController {
 
         UserInterfaceFunctions.registerOwnedCollectionStructureRefresher(() -> {
             try {
+                CardTreeScroll.Position position = CardTreeScroll.capture(myCollectionTreeView);
                 displayMyCollection();
+                CardTreeScroll.restore(myCollectionTreeView, position, null, null);
                 populateMyCollectionMenu();
                 Object renameTarget = UserInterfaceFunctions.getAndClearPendingRenameTarget();
                 if (renameTarget != null) {
@@ -181,7 +197,6 @@ public class MyCollectionController {
      * @throws Exception if the owned collection cannot be loaded
      */
     public void displayMyCollection() throws Exception {
-        MyCollectionScroller.Position position = MyCollectionScroller.capture(myCollectionTreeView);
         AnchorPane contentPane = myCollectionTab.getContentPane();
         contentPane.getChildren().clear();
 
@@ -221,31 +236,8 @@ public class MyCollectionController {
 
         // Let the coordinator keep a reference for global refresh/selection handling.
         coordinator.setMyCollectionTreeView(myCollectionTreeView);
-        MyCollectionScroller.restore(myCollectionTreeView, position);
 
         logger.info("My Collection displayed.");
-    }
-
-    /**
-     * Shows the card just added to {@code group}, once the pending view updates have run. A
-     * category created by this insertion has no row yet, so the tree is rebuilt first.
-     */
-    private void revealAddedCard(CardsGroup group) {
-        CardElement element = CardGroupRegistry.lastInsertedElement(group);
-        Platform.runLater(() -> {
-            if (myCollectionTreeView == null) {
-                return;
-            }
-            if (NavigationHelper.findTreeItemByData(myCollectionTreeView.getRoot(), group) == null) {
-                try {
-                    displayMyCollection();
-                } catch (Exception exception) {
-                    logger.warn("Could not rebuild My Collection to show the added card", exception);
-                    return;
-                }
-            }
-            MyCollectionScroller.reveal(myCollectionTreeView, group, element);
-        });
     }
 
     // ── Navigation menu ───────────────────────────────────────────────────────
@@ -376,6 +368,77 @@ public class MyCollectionController {
         DataTreeItem<Object> groupItem = new DataTreeItem<>(displayName, group);
         groupItem.setExpanded(true);
         return groupItem;
+    }
+
+    // ── Tree lookups ──────────────────────────────────────────────────────────
+
+    /**
+     * @return whether every Box and CardsGroup of {@code collection} has its node in the tree
+     */
+    static boolean treeShowsEveryContainer(TreeItem<String> root, OwnedCardsCollection collection) {
+        if (collection == null || collection.getOwnedCollection() == null) {
+            return true;
+        }
+        for (Box box : collection.getOwnedCollection()) {
+            if (!treeShows(root, box)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean treeShows(TreeItem<String> root, Box box) {
+        if (NavigationHelper.findTreeItemByData(root, box) == null) {
+            return false;
+        }
+        if (box.getContent() != null) {
+            for (CardsGroup group : box.getContent()) {
+                if (NavigationHelper.findTreeItemByData(root, group) == null) {
+                    return false;
+                }
+            }
+        }
+        if (box.getSubBoxes() != null) {
+            for (Box subBox : box.getSubBoxes()) {
+                if (!treeShows(root, subBox)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Resolves an "Add to..." target path (box and group names joined by " / ") to the model object
+     * of the category it designates, a Box standing for its first category.
+     *
+     * @return the model object, or {@code null} when the path is {@code null} or matches nothing
+     */
+    private Object findGroupByPath(String handlerTarget) {
+        if (handlerTarget == null) {
+            return null;
+        }
+        String[] parts = handlerTarget.split("\\s*/\\s*");
+        TreeItem<String> root = myCollectionTreeView.getRoot();
+        TreeItem<String> target = NavigationHelper.findTreeItemByPath(root, parts, 0);
+        if (target == null && parts.length > 1) {
+            target = NavigationHelper.findTreeItemByPath(
+                    root, new String[]{parts[parts.length - 1]}, 0);
+        }
+        if (target == null) {
+            target = NavigationHelper.findTreeItemByPath(root, new String[]{parts[0]}, 0);
+        }
+        if (!(target instanceof DataTreeItem<?> item)) {
+            return null;
+        }
+        if (!(item.getData() instanceof CardsGroup)) {
+            for (TreeItem<String> child : item.getChildren()) {
+                if (child instanceof DataTreeItem<?> childItem && childItem.getData() instanceof CardsGroup) {
+                    return childItem.getData();
+                }
+            }
+        }
+        return item.getData();
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

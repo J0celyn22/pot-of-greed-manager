@@ -1,6 +1,6 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 27/12/2026 (audit du Kanban et remise au propre de la feuille). Les anciens journaux, tableaux
+Dernière mise à jour : 29/12/2026 (cartes invisibles et saut de scroll dans My Collection). Les anciens journaux, tableaux
 de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et dans les specs.
 
 Sommaire : [Cap](#cap) · [Où en est le projet](#où-en-est-le-projet) · [Décisions à prendre](#décisions-à-prendre) ·
@@ -26,7 +26,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 - Code mort supprimé au fil de l'eau ; audits légers avant de travailler sur une zone.
 - Mobile : la logique reste en Kotlin pur, sans `android.*` (portage iPhone).
 - Kanban : étiquettes `Desktop` et `Mobile` (les deux si besoin) ; mise à jour dans une conversation dédiée.
-- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D157]` et `[S4-M154]`.
+- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D156]` et `[S4-M154]`.
 
 ## Où en est le projet
 
@@ -106,8 +106,14 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Cartes absentes à l'écran (hauteur correcte, modèle correct) : la liste affichée d'un groupe n'était pas
   prévenue des écritures directes dans le modèle. Rattrapage au rafraîchissement livré (« Desktop 13 »), à vérifier à
   la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
-- [ ] Saut d'écran après un ajout dans My Collection (`[S4-D156]`) : correctif livré (« Desktop 14 »), à vérifier à la
-  main. Confirmer qu'un ajout hors de vue doit amener la vue sur la carte.
+- [ ] Vue stable à l'ajout d'une carte dans My Collection (`[S4-D155]`) et carte invisible dans une boîte sans
+  catégorie : corrigés (« Desktop 15 »), à vérifier à la main. Le saut tout en haut et les cartes absentes après un
+  dépôt sur une carte n'ont pas été reproduits : noter le geste exact s'ils reviennent.
+  29/12 : les deux se produisent toujours chez l'utilisateur. Corrigé depuis : une ligne pouvait perdre sa grille de
+  cartes au profit d'une autre (test `CardTreeCellSharedGridTest`). En attente des journaux `[SCROLL-DIAG]` et
+  `[PERF-DIAG]` d'un dépôt qui échoue.
+  Précisions (29/12) : le saut a lieu au moment du dépôt ; en remontant ensuite, des cartes manquent. Les deux
+  persistent. Hypothèse à vérifier : des lignes hors écran sont chargées comme si elles étaient visibles.
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
 - [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`).
 - [ ] Priorité à la catégorie de même nom (`[S4-D152]`).
@@ -345,7 +351,7 @@ Titres repris du tableau ; certaines cartes recoupent les chantiers ci-dessus.
 - [ ] Bouton paramètres (langue, son, etc.)
 - [ ] Renommer les éléments de l'interface (panneau du milieu => panneau principal, etc.)
 - [ ] Lors des refreshes de la vue, garder le scroll exactement à son emplacement plutôt qu'à peu près (en haut du
-  conteneur par exemple)
+  conteneur par exemple) (fait pour My Collection, `[S4-D155]`, à vérifier ; reste les autres onglets)
 - [ ] Optimisations du refresh de la vue lors de l'ajout d'une carte à reporter sur les autres actions
 - [ ] Déplacer tous les éléments des menus contextuels du menu de navigation dans de nouveaux boutons sur l'interface
 

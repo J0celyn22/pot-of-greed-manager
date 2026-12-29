@@ -31,6 +31,7 @@ public final class MenuActionHandler {
     /**
      * Stores the last target path used by {@link #handleAddCopy} so the UI can scroll to it.
      */
+    private static volatile String lastAddedTarget = null;
 
     /** Stores the last target path used by {@link #handleAddToDeck} so the UI can scroll to it. */
     private static volatile String lastDecksAddedTarget = null;
@@ -44,6 +45,7 @@ public final class MenuActionHandler {
      * name; identity always resolves to the exact group the cards actually landed in.
      */
     private static volatile CardsGroup lastAddedGroupTarget = null;
+    private static CardElement lastAddedElement;
 
     private MenuActionHandler() { /* static utility */ }
 
@@ -71,13 +73,57 @@ public final class MenuActionHandler {
     }
 
     /**
-     * Sets the {@link CardsGroup} an insertion just landed in, so that the My Collection view
-     * refresh can show the added card.
+     * Returns and atomically clears the last owned-collection target path
+     * recorded by {@link #handleAddCopy}.
+     *
+     * @return the last target string, or {@code null} if none was recorded
+     */
+    public static String getAndClearLastAddedTarget() {
+        String target = lastAddedTarget;
+        lastAddedTarget = null;
+        return target;
+    }
+
+    /**
+     * Sets the last owned-collection target path (used by the scroll-to-new-card
+     * logic after a My Collection view refresh). Package-private: set by
+     * {@link CardCopyHandler} after a successful add-copy.
+     *
+     * @param target the canonical handler-target string of the add-copy operation
+     */
+    static void setLastAddedTarget(String target) {
+        lastAddedTarget = target;
+    }
+
+    /**
+     * Sets the {@link CardsGroup} an insertion just landed in (used by the scroll-to-new-card
+     * logic after a My Collection view refresh, in preference to {@link #lastAddedTarget} when
+     * both happen to be set — see {@link #lastAddedGroupTarget}'s own javadoc for why identity
+     * is preferred over a name path). Package-private: set by
+     * {@link MiddleSelectionActionHandler}'s shared paste/insert methods.
      *
      * @param group the group the cards were just inserted into
      */
     static void setLastAddedGroupTarget(CardsGroup group) {
         lastAddedGroupTarget = group;
+    }
+
+    /**
+     * Sets the card the last insertion added, so that the view refresh can reveal it.
+     */
+    static void setLastAddedElement(CardElement element) {
+        lastAddedElement = element;
+    }
+
+    /**
+     * Returns and atomically clears the card the last insertion added.
+     *
+     * @return the added card, or {@code null} if none was recorded
+     */
+    public static CardElement getAndClearLastAddedElement() {
+        CardElement element = lastAddedElement;
+        lastAddedElement = null;
+        return element;
     }
 
     /**

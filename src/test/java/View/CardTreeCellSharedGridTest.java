@@ -77,4 +77,35 @@ class CardTreeCellSharedGridTest {
         Platform.runLater(scenario);
         scenario.get();
     }
+
+    @Test
+    @DisplayName("A visible cell takes its cards back at the next layout, without being updated")
+    void cellRecoversItsGridAtTheNextLayout() throws InterruptedException, ExecutionException {
+        FutureTask<CardTreeCell> scenario = new FutureTask<>(() -> {
+            Card card = new Card();
+            card.setName_EN("Card");
+            CardsGroup group = new CardsGroup("Group", new ArrayList<>(List.of(new CardElement(card))));
+            DataTreeItem<Object> root = new DataTreeItem<>("ROOT", "ROOT");
+            root.getChildren().add(new DataTreeItem<>("Group", group));
+            TreeView<String> treeView = new TreeView<>(root);
+            treeView.setShowRoot(false);
+            root.setExpanded(true);
+
+            CardTreeCell shownCell = new CardTreeCell(new SimpleDoubleProperty(100), new SimpleDoubleProperty(146));
+            shownCell.updateTreeView(treeView);
+            shownCell.updateIndex(0);
+            CardTreeCell otherCell = new CardTreeCell(new SimpleDoubleProperty(100), new SimpleDoubleProperty(146));
+            otherCell.updateTreeView(treeView);
+            otherCell.updateIndex(0);
+
+            shownCell.requestLayout();
+            shownCell.layout();
+            return shownCell;
+        });
+        Platform.runLater(scenario);
+        CardTreeCell robbedCell = scenario.get();
+        FutureTask<Object> check = new FutureTask<>(() -> findGrid(robbedCell.getGraphic()));
+        Platform.runLater(check);
+        assertNotNull(check.get());
+    }
 }
