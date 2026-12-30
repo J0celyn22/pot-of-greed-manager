@@ -115,11 +115,26 @@ public class DecksCollectionsController {
 
     /**
      * Builds and installs a new Decks & Collections {@link TreeView} into the tab's
-     * content pane.
+     * content pane, keeping the scroll position and the open rows of the tree it replaces.
      *
      * @throws Exception if the DecksAndCollectionsList is null after loading
      */
     public void displayDecksAndCollections() throws Exception {
+        displayDecksAndCollections(true);
+    }
+
+    /**
+     * Same as {@link #displayDecksAndCollections()}, for a caller that is about to move the view
+     * itself.
+     *
+     * @param keepPosition whether the new tree keeps the scroll position of the replaced one
+     * @throws Exception if the DecksAndCollectionsList is null after loading
+     */
+    public void displayDecksAndCollections(boolean keepPosition) throws Exception {
+        TreeView<String> previousTree = decksAndCollectionsTreeView;
+        CardTreeScroll.Position position = keepPosition && previousTree != null
+                ? CardTreeScroll.capture(previousTree)
+                : null;
         AnchorPane contentPane = decksTab.getContentPane();
 
         if (UserInterfaceFunctions.getDecksList() == null) {
@@ -173,6 +188,10 @@ public class DecksCollectionsController {
 
         coordinator.setDecksAndCollectionsTreeView(decksAndCollectionsTreeView);
 
+        if (previousTree != null) {
+            CardTreeScroll.carryOver(previousTree, decksAndCollectionsTreeView, position);
+        }
+
         logger.info("Decks and Collections displayed using the unified layout.");
     }
 
@@ -219,6 +238,7 @@ public class DecksCollectionsController {
             return;
         }
         TreeItem<String> root = decksAndCollectionsTreeView.getRoot();
+        CardTreeScroll.Position position = CardTreeScroll.capture(decksAndCollectionsTreeView);
 
         for (Object owner : affectedOwners) {
             if (!(owner instanceof ThemeCollection collection)) {
@@ -265,6 +285,9 @@ public class DecksCollectionsController {
         }
 
         decksAndCollectionsTreeView.refresh();
+        if (position != null) {
+            CardTreeScroll.restore(decksAndCollectionsTreeView, position, null, null);
+        }
     }
 
     /**
@@ -826,57 +849,6 @@ public class DecksCollectionsController {
                 NavigationHelper.scrollNavToItem(decksTab, navItem);
             }
         });
-    }
-
-    /**
-     * Returns the [0..1] VirtualFlow scroll position of the Decks tree, or -1 if unavailable.
-     */
-    public double getDecksTreeScrollPosition() {
-        if (decksAndCollectionsTreeView == null) {
-            return -1;
-        }
-        try {
-            for (Node node : decksAndCollectionsTreeView.lookupAll(".virtual-flow")) {
-                if (node instanceof javafx.scene.control.skin.VirtualFlow) {
-                    return ((javafx.scene.control.skin.VirtualFlow<?>) node).getPosition();
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return -1;
-    }
-
-    /**
-     * Restores a previously captured [0..1] scroll position on the Decks tree.
-     * Must be called from the FX thread after the new tree has been laid out.
-     *
-     * <p>{@code displayDecksAndCollections()} replaces {@code decksAndCollectionsTreeView} with a
-     * brand-new {@link TreeView} object, whose internal {@code VirtualFlow}
-     * node — what {@link #getDecksTreeScrollPosition} and this method both look up via {@code
-     * lookupAll(".virtual-flow")} — doesn't exist until the control's skin has actually been
-     * created and laid out at least once. A single deferred {@code Platform.runLater} pulse
-     * (what the caller uses to sequence this after the rebuild) is not a reliable guarantee that
-     * has happened yet for a control that was just constructed. Forcing it here with {@code
-     * applyCss()}/{@code layout()} makes the lookup reliable instead of silently finding nothing
-     * and no-op'ing — which otherwise means the view starts back at the top on every rebuild.
-     *
-     * @param position the [0..1] scroll value to restore; values below 0 are ignored
-     */
-    public void restoreDecksTreeScrollPosition(double position) {
-        if (position < 0 || decksAndCollectionsTreeView == null) {
-            return;
-        }
-        try {
-            decksAndCollectionsTreeView.applyCss();
-            decksAndCollectionsTreeView.layout();
-            for (Node node : decksAndCollectionsTreeView.lookupAll(".virtual-flow")) {
-                if (node instanceof javafx.scene.control.skin.VirtualFlow) {
-                    ((javafx.scene.control.skin.VirtualFlow<?>) node).setPosition(position);
-                    return;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
     }
 
     // ── Tree-item builders ────────────────────────────────────────────────────

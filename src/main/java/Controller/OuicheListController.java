@@ -136,6 +136,12 @@ public class OuicheListController {
      */
     public void displayOuicheListUnified() throws Exception {
         AnchorPane contentPane = ouicheListTab.getContentPane();
+        TreeView<String> previousTree = contentPane.getChildren().contains(ouicheListTreeView)
+                ? ouicheListTreeView
+                : null;
+        CardTreeScroll.Position position = previousTree == null
+                ? null
+                : CardTreeScroll.capture(previousTree);
         contentPane.getChildren().clear();
 
         // Use the pre-computed detailed OuicheList. After the ownership-removal pass,
@@ -212,6 +218,10 @@ public class OuicheListController {
         ouicheListTreeView.getStylesheets().add(new File(stylesheetPath).toURI().toString());
 
         coordinator.setOuicheListTreeView(ouicheListTreeView);
+
+        if (previousTree != null) {
+            CardTreeScroll.carryOver(previousTree, ouicheListTreeView, position);
+        }
 
         logger.info("OuicheList unified view displayed.");
     }

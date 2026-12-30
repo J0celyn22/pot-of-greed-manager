@@ -579,14 +579,15 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
 
 **Confirmed by you (28/12/2026, extended 30/12/2026), `[S4-D155]`:** adding a card must not send the view elsewhere; you
 stay where the card is added. This applies to My Collection and to Decks and Collections, whatever the source of the
-drag (right pane, or a list in the middle pane). Today:
+drag (right pane, or a list in the middle pane). Today (`[S4-D156]`, factual):
 
-- My Collection (`CardTreeScroll`): a refresh or rebuild of the tree puts the same row back at the same pixel offset.
-  `[CONFIRM]` When the added card is outside the view (for example a paste on a navigation entry), the view then moves
-  just enough to show it. A card dropped onto a category keeps the view where it is.
-- Decks and Collections: **not met**. Adding a card (for example a drag onto a deck) can send the view back to the
-  top.
-- The other tabs do not use this mechanism yet.
+- My Collection, Decks and Collections and OuicheList (`CardTreeScroll`): a refresh or rebuild of the tree puts the same
+  row back at the same pixel offset. In Decks and Collections and OuicheList, a rebuild also keeps the rows that were
+  open or closed. `DecksViewStaysInPlaceTest` covers an add to a Deck in Decks and Collections; OuicheList has no test.
+  `[CONFIRM]` In My Collection, when the added card is outside the view (for example a paste on a navigation entry), the
+  view then moves just enough to show it. A card dropped onto a category keeps the view where it is.
+- `[CONFIRM]` In Decks and Collections, "Add to..." and moving a Deck still scroll to their target.
+- Archetypes does not use this mechanism.
 
 Every card shown in a group must stay visible after a change, including in rows that were off screen at that moment.
 Each card grid is built anew with its row (a reused grid could show only its last row of cards), and a row measured off

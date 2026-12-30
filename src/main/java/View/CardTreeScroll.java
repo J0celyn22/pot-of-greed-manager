@@ -1,6 +1,8 @@
 package View;
 
 import Model.CardsLists.CardElement;
+import Model.CardsLists.Deck;
+import Model.CardsLists.ThemeCollection;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
@@ -14,6 +16,12 @@ import org.controlsfx.control.GridCell;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
 /**
  * Scroll position handling for the card trees: keeps the user's view in place across a refresh or
  * a rebuild, and reveals a newly added card with the smallest possible move.
@@ -23,13 +31,6 @@ public final class CardTreeScroll {
     private static final Logger logger = LoggerFactory.getLogger(CardTreeScroll.class);
 
     private CardTreeScroll() {
-    }
-
-    /**
-     * The row at the top of the viewport, identified by its model object so that it can be found
-     * again in a rebuilt tree, and that row's pixel offset from the top of the viewport.
-     */
-    public record Position(Object anchor, double offset) {
     }
 
     /**
@@ -45,7 +46,107 @@ public final class CardTreeScroll {
                 || !(treeCell.getTreeItem() instanceof DataTreeItem<?> item)) {
             return null;
         }
-        return new Position(item.getData(), firstCell.getLayoutY());
+        return new Position(item.getData(), pathOf(item), firstCell.getIndex(), firstCell.getLayoutY());
+    }
+
+    /**
+     * Gives a rebuilt tree the view of the tree it replaces: the same rows open or closed, then,
+     * when {@code position} is given, the same scroll position.
+     *
+     * @param previousTree the replaced tree
+     * @param treeView     the new tree, already installed in the scene
+     * @param position     the position captured on {@code previousTree}, may be {@code null}
+     */
+    public static void carryOver(TreeView<String> previousTree, TreeView<String> treeView,
+                                 Position position) {
+        Map<List<Object>, Boolean> expandedByPath = new HashMap<>();
+        forEachBranch(previousTree.getRoot(),
+                item -> expandedByPath.put(pathOf(item), item.isExpanded()));
+        forEachBranch(treeView.getRoot(), item -> {
+            Boolean expanded = expandedByPath.get(pathOf(item));
+            if (expanded != null) {
+                item.setExpanded(expanded);
+            }
+        });
+        if (position != null) {
+            restore(treeView, position, null, null);
+        }
+    }
+
+    private static void forEachBranch(TreeItem<String> item, Consumer<TreeItem<String>> action) {
+        if (item == null || item.getChildren().isEmpty()) {
+            return;
+        }
+        action.accept(item);
+        for (TreeItem<String> child : item.getChildren()) {
+            forEachBranch(child, action);
+        }
+    }
+
+    /**
+     * Decks and collections are model objects that survive a rebuild, so they identify their own
+     * row. Every other row is identified by its label, under its parents.
+     */
+    private static List<Object> pathOf(TreeItem<String> item) {
+        List<Object> path = new ArrayList<>();
+        for (TreeItem<String> current = item; current != null; current = current.getParent()) {
+            if (current instanceof DataTreeItem<?> dataItem
+                    && (dataItem.getData() instanceof Deck
+                    || dataItem.getData() instanceof ThemeCollection)) {
+                path.add(dataItem.getData());
+            } else {
+                path.add(current.getValue());
+            }
+        }
+        return path;
+    }
+
+    /**
+     * The row matching {@code position}: the same object under the same parents, else the same
+     * object, else the same path, else the row now at the same index.
+     */
+    private static int rowOf(TreeView<String> treeView, Position position) {
+        int sameObjectRow = -1;
+        int samePathRow = -1;
+        for (int row = 0; row < treeView.getExpandedItemCount(); row++) {
+            TreeItem<String> item = treeView.getTreeItem(row);
+            // Header rows carry a text marker shared by every collection: it identifies nothing.
+            boolean sameObject = item instanceof DataTreeItem<?> dataItem
+                    && !(position.anchor() instanceof String)
+                    && dataItem.getData() == position.anchor();
+            boolean samePath = pathOf(item).equals(position.path());
+            if (sameObject && samePath) {
+                return row;
+            }
+            if (sameObject && sameObjectRow < 0) {
+                sameObjectRow = row;
+            }
+            if (samePath && samePathRow < 0) {
+                samePathRow = row;
+            }
+        }
+        if (sameObjectRow >= 0) {
+            return sameObjectRow;
+        }
+        if (samePathRow >= 0) {
+            return samePathRow;
+        }
+        return Math.min(position.row(), treeView.getExpandedItemCount() - 1);
+    }
+
+    private static void scrollToPosition(TreeView<String> treeView, VirtualFlow<?> virtualFlow,
+                                         Position position) {
+        int row = rowOf(treeView, position);
+        if (row < 0) {
+            return;
+        }
+        virtualFlow.scrollToTop(row);
+        layoutNow(treeView);
+        TreeCell<?> cell = renderedCell(treeView, row);
+        if (cell != null) {
+            virtualFlow.scrollPixels(cell.getLayoutY() - position.offset());
+            layoutNow(treeView);
+        }
     }
 
     /**
@@ -93,19 +194,12 @@ public final class CardTreeScroll {
         }
     }
 
-    private static void scrollToPosition(TreeView<String> treeView, VirtualFlow<?> virtualFlow,
-                                         Position position) {
-        int row = rowOf(treeView, position.anchor());
-        if (row < 0) {
-            return;
-        }
-        virtualFlow.scrollToTop(row);
-        layoutNow(treeView);
-        TreeCell<?> cell = renderedCell(treeView, row);
-        if (cell != null) {
-            virtualFlow.scrollPixels(cell.getLayoutY() - position.offset());
-            layoutNow(treeView);
-        }
+    /**
+     * The row at the top of the viewport and its pixel offset from the top of the viewport. The row
+     * is described by its model object, its path from the root and its index, so that it can be
+     * found again in a rebuilt tree.
+     */
+    public record Position(Object anchor, List<Object> path, int row, double offset) {
     }
 
     private static void reveal(TreeView<String> treeView, VirtualFlow<?> virtualFlow,

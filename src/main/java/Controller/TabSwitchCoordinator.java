@@ -162,10 +162,9 @@ public class TabSwitchCoordinator {
                     || needsFullRebuild;
 
             if (isStructuralChange || cardTarget != null) {
-                final double savedScroll = decksController.getDecksTreeScrollPosition();
-                decksController.displayDecksAndCollections();
-                Platform.runLater(() ->
-                        decksController.restoreDecksTreeScrollPosition(savedScroll));
+                // A scroll target moves the view itself once the tree is built.
+                decksController.displayDecksAndCollections(
+                        cardTarget == null && deckMoveTarget == null);
             } else {
                 coordinator.refreshDecksAndCollectionsTreeView();
             }
