@@ -46,7 +46,6 @@ public final class CardTreeRowSizes {
         // The tree holds the listener, so it lives exactly as long as the tree.
         treeView.getProperties().put(FOLLOWED_KEY, listener);
         treeView.widthProperty().addListener(listener);
-        CardTreeDiagnostics.install(treeView);
         cardWidth.addListener(new javafx.beans.value.WeakChangeListener<>(listener));
     }
 

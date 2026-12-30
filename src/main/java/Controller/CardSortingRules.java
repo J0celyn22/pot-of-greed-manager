@@ -1,9 +1,9 @@
 package Controller;
 
+import Utils.NameNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.text.Normalizer;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -31,6 +31,12 @@ public final class CardSortingRules {
     private CardSortingRules() {
         throw new UnsupportedOperationException("Utility class");
     }
+
+    /**
+     * The type categories, by normalized name. Built once: every owned card is checked against them.
+     */
+    private static final Map<String, Predicate<Model.CardsLists.Card>> TYPE_PREDICATES =
+            buildTypePredicates(NameNormalizer::normalize);
 
     /**
      * Builds the normalized-type-name → predicate map used by {@link #computeCardNeedsSorting}
@@ -174,8 +180,7 @@ public final class CardSortingRules {
             if (collection == null || collection.getName() == null) {
                 continue;
             }
-            String collectionName = Normalizer.normalize(collection.getName(), Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
+            String collectionName = NameNormalizer.normalize(collection.getName());
             if (!collectionName.equals(normalizedElement)) {
                 continue;
             }
@@ -327,8 +332,7 @@ public final class CardSortingRules {
             if (deck == null || deck.getName() == null) {
                 continue;
             }
-            String deckName = Normalizer.normalize(deck.getName(), Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
+            String deckName = NameNormalizer.normalize(deck.getName());
             if (!deckName.equals(normalizedElement)) {
                 continue;
             }
@@ -376,8 +380,7 @@ public final class CardSortingRules {
 
         try {
             // Normalize elementName for robust matching
-            String normalizedElement = Normalizer.normalize(elementName, Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
+            String normalizedElement = NameNormalizer.normalize(elementName);
 
             // Track already considered element names (collections/decks matched by name)
             final Set<String> alreadyConsidered = new HashSet<>();
@@ -406,20 +409,16 @@ public final class CardSortingRules {
             // -------------------------
             // 3) Type-name matching step
             // -------------------------
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    Normalizer.normalize(s, Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
 
-            Map<String, Predicate<Model.CardsLists.Card>> typePredicates = buildTypePredicates(normalizer);
-
-            if (typePredicates.containsKey(normalizedElement)) {
+            if (TYPE_PREDICATES.containsKey(normalizedElement)) {
                 Model.CardsLists.OwnedCardsCollection ownedCollection = null;
                 try {
                     ownedCollection = Model.CardsLists.OuicheList.getMyCardsCollection();
                 } catch (Exception ignored) {
                 }
                 return checkTypeCategoryMatch(card, normalizedElement, decksList,
-                        alreadyConsidered, normalizer, typePredicates, ownedCollection);
+                        alreadyConsidered, normalizer, TYPE_PREDICATES, ownedCollection);
             }
 
             // -------------------------
@@ -688,13 +687,22 @@ public final class CardSortingRules {
             return false;
         }
 
-        // First, run the standard check — if it says "needs sorting", we're done.
-        if (computeCardNeedsSorting(card, elementName)) {
-            return true;
-        }
+        return computeCardNeedsSorting(card, elementName)
+                || isUpgradeCandidate(ownedElement, elementName);
+    }
 
-        // Standard check says "sorted". Now check for a quality-upgrade opportunity
-        // (reason 3: owned copy is outside the D&C but is better than what is placed).
+    /**
+     * The second half of {@link #computeCardNeedsSortingWithUpgrade}, for callers that have already
+     * had {@code false} from {@link #computeCardNeedsSorting}: whether the owned copy is better than
+     * a copy placed in a deck or collection (reason 3 marking).
+     */
+    public static boolean isUpgradeCandidate(
+            Model.CardsLists.CardElement ownedElement,
+            String elementName) {
+        if (ownedElement == null || ownedElement.getCard() == null) {
+            return false;
+        }
+        Model.CardsLists.Card card = ownedElement.getCard();
         try {
             Model.CardsLists.DecksAndCollectionsList decksList =
                     UserInterfaceFunctions.getDecksList();
@@ -702,9 +710,7 @@ public final class CardSortingRules {
                 return false;
             }
 
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
 
             String normalizedElement = normalizer.apply(elementName);
 
@@ -759,7 +765,7 @@ public final class CardSortingRules {
                                     continue;
                                 }
                                 for (List<Model.CardsLists.CardElement> deckSection :
-                                        java.util.Arrays.asList(
+                                        Arrays.asList(
                                                 deck.getMainDeck(),
                                                 deck.getExtraDeck(),
                                                 deck.getSideDeck())) {
@@ -796,7 +802,7 @@ public final class CardSortingRules {
                         continue;
                     }
                     for (List<Model.CardsLists.CardElement> deckSection :
-                            java.util.Arrays.asList(
+                            Arrays.asList(
                                     deck.getMainDeck(),
                                     deck.getExtraDeck(),
                                     deck.getSideDeck())) {

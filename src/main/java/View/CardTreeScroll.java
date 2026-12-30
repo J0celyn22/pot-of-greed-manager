@@ -13,8 +13,6 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.control.skin.VirtualFlow;
 import org.controlsfx.control.GridCell;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,8 +25,6 @@ import java.util.function.Consumer;
  * a rebuild, and reveals a newly added card with the smallest possible move.
  */
 public final class CardTreeScroll {
-
-    private static final Logger logger = LoggerFactory.getLogger(CardTreeScroll.class);
 
     private CardTreeScroll() {
     }
@@ -172,8 +168,6 @@ public final class CardTreeScroll {
         listener[0] = () -> {
             scene.removePostLayoutPulseListener(listener[0]);
             apply(treeView, position, addedGroup, addedCard);
-            logger.info("[SCROLL-DIAG] before the refresh: {}, after: {}, card to reveal: {}",
-                    position, capture(treeView), addedCard != null);
         };
         scene.addPostLayoutPulseListener(listener[0]);
         Platform.requestNextPulse();

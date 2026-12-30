@@ -41,9 +41,7 @@ public final class CardCellViewportRegistry {
      *
      * <p>Originally a fixed pulse count (3), which turned out to be far too tight: a bulk
      * operation like "Generate Archetype Lists" attaches many groups at once, and their
-     * {@code GridView}s can take several hundred milliseconds to finish settling — this file's
-     * own {@code DIAGNOSTIC_BURST_WINDOW_MILLIS} (300ms, in {@code CardTreeCell}) documents
-     * exactly that kind of burst for the same kind of bulk operation. 3 pulses under FX-thread
+     * {@code GridView}s can take several hundred milliseconds to finish settling. 3 pulses under FX-thread
      * load (itself busy building the new tree) could easily be exhausted well before real
      * geometry ever resolved, silently stranding every cell of the still-settling groups on
      * the placeholder forever — visible as Yu-Gi-Oh card backs never turning into artwork,
@@ -56,9 +54,8 @@ public final class CardCellViewportRegistry {
 
     /**
      * How long a sweep waits for viewport-affecting activity to go quiet before actually
-     * running. Debounced rather than scheduled on the next pulse: {@code CardTreeCell}'s own
-     * diagnostics show height recalculation arriving in bursts of a dozen-plus calls inside a
-     * ~300ms window during bulk operations (see its {@code DIAGNOSTIC_BURST_WINDOW_MILLIS}).
+     * running. Debounced rather than scheduled on the next pulse: height recalculation arrives
+     * in bursts of a dozen-plus calls inside a ~300ms window during bulk operations.
      * Sweeping on every one of those was the real cost — each sweep that flips a cell out of
      * the retention band and back cancels and resubmits its image load, and since {@link
      * CardImageLoader#cancelLoad} can only stop a decode that hasn't started yet (image
@@ -272,7 +269,7 @@ public final class CardCellViewportRegistry {
                     : "owning CardTreeCell's getTreeView() is null (stale/orphaned cell?)";
             return null;
         }
-        javafx.scene.control.TreeView<String> treeView = owner.getTreeView();
+        TreeView<String> treeView = owner.getTreeView();
 
         Bounds viewportBounds = treeView.localToScene(treeView.getBoundsInLocal());
         Bounds gridBounds = grid.localToScene(grid.getBoundsInLocal());

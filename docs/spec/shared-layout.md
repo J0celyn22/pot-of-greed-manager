@@ -630,9 +630,8 @@ screen loads no cards (`OffScreenCardGroup`).
 - `CardGridCellDropHandler` is dead code (never instantiated; duplicates `CardGridCell`'s drop logic with less
   behavior).
 - `CardTreeCell`: `getSortingPropositionsFor`, `findElementLocation` and `isFirstTabSelected` / `isInArchetypesTreeView`
-  are unused; temporary `[PERF-DIAG]` instrumentation is still present. `[S4-11]` Only in `CardTreeCell` (six lines),
-  none in `CardGridCell`; `findElementLocation` and `isFirstTabSelected` are private methods of `CardTreeCell` (Trello
-  `wPc70Gnx`).
+  are unused. `[S4-11]` `findElementLocation` and `isFirstTabSelected` are private methods of `CardTreeCell` (Trello
+  `wPc70Gnx`). `[S4-D157]` The temporary `[PERF-DIAG]` instrumentation of `CardTreeCell` has been removed.
 - Javadoc in `CardGridCell` describes glow priorities that no longer match the code.
 
 ## Loading and background work

@@ -1,5 +1,6 @@
 package Controller;
 
+import Utils.NameNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -125,9 +126,7 @@ public final class CardQualityService {
             }
             Model.CardsLists.OwnedCardsCollection owned = Model.CardsLists.OuicheList.getMyCardsCollection();
 
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
 
             String normalizedElement = normalizer.apply(elementName);
 
@@ -136,7 +135,7 @@ public final class CardQualityService {
             Predicate<Model.CardsLists.CardElement> matchesCard = candidateElement ->
                     candidateElement != null && cardsMatch(card, candidateElement.getCard());
 
-            Function<java.util.List<Model.CardsLists.CardElement>, Integer> countMatchingIn =
+            Function<List<Model.CardsLists.CardElement>, Integer> countMatchingIn =
                     list -> {
                         if (list == null) {
                             return 0;
@@ -185,7 +184,7 @@ public final class CardQualityService {
                     if (normalizer.apply(themeCollection.getName()).equals(normalizedElement)) {
                         definitionCount += countMatchingIn.apply(themeCollection.getCardsList());
                         if (themeCollection.getLinkedDecks() != null) {
-                            for (java.util.List<Model.CardsLists.Deck> unit : themeCollection.getLinkedDecks()) {
+                            for (List<Model.CardsLists.Deck> unit : themeCollection.getLinkedDecks()) {
                                 if (unit == null) {
                                     continue;
                                 }
@@ -295,8 +294,8 @@ public final class CardQualityService {
      * @param candidate          the owned CardElement being evaluated
      */
     public static boolean isQualityUpgrade(
-            java.util.List<Model.CardsLists.CardElement> existingInTarget,
-            java.util.List<Model.CardsLists.CardElement> targetSlotElements,
+            List<Model.CardsLists.CardElement> existingInTarget,
+            List<Model.CardsLists.CardElement> targetSlotElements,
             Model.CardsLists.CardElement candidate) {
         if (candidate == null) {
             return false;
@@ -365,7 +364,7 @@ public final class CardQualityService {
     static boolean isUpgradeOverPlacedCopy(
             Model.CardsLists.CardElement candidate,
             Model.CardsLists.CardElement placedCopy,
-            java.util.List<Model.CardsLists.CardElement> slotList) {
+            List<Model.CardsLists.CardElement> slotList) {
         if (candidate == null || placedCopy == null) {
             return false;
         }
@@ -449,9 +448,7 @@ public final class CardQualityService {
             // Build an identity set of every copy that is already sitting in the same
             // D&C sorting category.  Those copies are excluded as upgrade candidates:
             // swapping two copies within the same category accomplishes nothing.
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
             List<Model.CardsLists.CardElement> sameCategoryPlaced =
                     collectPlacedCopies(owned, deckOrCollectionName, card, normalizer);
             java.util.IdentityHashMap<Model.CardsLists.CardElement, Boolean> sameCategorySet =
@@ -522,9 +519,7 @@ public final class CardQualityService {
 
             // Build an identity set of every copy already in the same sorting category
             // so we can exclude them — same logic as isDegradedCopyInDeckOrCollection.
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
             List<Model.CardsLists.CardElement> sameCategoryPlaced =
                     collectPlacedCopies(owned, deckOrCollectionName, card, normalizer);
             java.util.IdentityHashMap<Model.CardsLists.CardElement, Boolean> sameCategorySet =
@@ -570,9 +565,7 @@ public final class CardQualityService {
             if (decksList == null) {
                 return false;
             }
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
             return isDeckOrCollectionName(normalizer.apply(elementName), decksList, normalizer);
         } catch (Exception ex) {
             logger.debug("isDeckOrCollectionName failed for '{}': {}", elementName, ex.toString());
@@ -766,13 +759,9 @@ public final class CardQualityService {
                 return java.util.Collections.emptyList();
             }
 
-            String normalizedName = java.text.Normalizer
-                    .normalize(deckOrCollectionName, java.text.Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            String normalizedName = NameNormalizer.normalize(deckOrCollectionName);
 
-            Function<String, String> normalizer = s -> s == null ? "" :
-                    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                            .replaceAll("\\p{M}", "").trim().toLowerCase(java.util.Locale.ROOT);
+            Function<String, String> normalizer = NameNormalizer::normalize;
 
             BiPredicate<Model.CardsLists.Card, Model.CardsLists.Card> sameCard =
                     (cardA, cardB) -> cardA != null && cardB != null &&

@@ -1065,8 +1065,7 @@ class CardGridCell extends GridCell<CardElement> {
                         if (!genuinelyNeeded) {
                             try {
                                 upgradeNeeded = Controller.CardSortingRules
-                                        .computeCardNeedsSortingWithUpgrade(
-                                                cardElement, elementNameFromUserData);
+                                        .isUpgradeCandidate(cardElement, elementNameFromUserData);
                             } catch (Throwable ignored) {
                             }
                         }
@@ -1090,7 +1089,7 @@ class CardGridCell extends GridCell<CardElement> {
                             // a better outside copy exists in the owned collection.
                             // Guard: only fire when the element name is a recognised D&C
                             // name, to avoid false positives on type groups such as
-                            // "Fusion Monsters".  computeCardNeedsSortingWithUpgrade already
+                            // "Fusion Monsters".  isUpgradeCandidate already
                             // returns false for D&C-named groups (its internal guard), so
                             // upgradeNeeded is false here in both cases — we use
                             // isDeckOrCollectionName to distinguish them.

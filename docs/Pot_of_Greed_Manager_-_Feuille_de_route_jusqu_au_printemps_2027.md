@@ -1,8 +1,8 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 30/12/2026 (cartes manquantes et saut de scroll réglés, confirmés à l'essai). Les
-anciens journaux, tableaux
-de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et dans les specs.
+Dernière mise à jour : 30/12/2026 (ménage des diagnostics ; première passe sur le démarrage lent). Les anciens
+journaux, tableaux de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et
+dans les specs.
 
 Sommaire : [Cap](#cap) · [Où en est le projet](#où-en-est-le-projet) · [Décisions à prendre](#décisions-à-prendre) ·
 [Vérifications à la main](#vérifications-à-la-main) · [Repères techniques](#repères-techniques) ·
@@ -27,7 +27,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 - Code mort supprimé au fil de l'eau ; audits légers avant de travailler sur une zone.
 - Mobile : la logique reste en Kotlin pur, sans `android.*` (portage iPhone).
 - Kanban : étiquettes `Desktop` et `Mobile` (les deux si besoin) ; mise à jour dans une conversation dédiée.
-- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D157]` et `[S4-M154]`.
+- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D158]` et `[S4-M154]`.
 
 ## Où en est le projet
 
@@ -52,6 +52,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 
 | Sujet                                             | Question ouverte                                                                                       |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| « Add to... » et déplacement d'un Deck            | La vue saute vers la cible : « Add to... » doit-il rester sur place ?                                  |
 | Priorité à la catégorie de même nom (`[S4-D152]`) | Deux points à confirmer dans la spec                                                                   |
 | Fichiers de Collection (`[S4-111]`, `[S4-119]`)   | Sauvegarde de secours ; un seul bouton pour le chemin et Load ; détail de la confirmation d'écrasement |
 | Messages d'erreur (`[S4-112]`)                    | Liste des opérations et textes, onglet par onglet                                                      |
@@ -109,11 +110,16 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
   la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
 - [ ] Surveiller un ralentissement des ajouts sur une longue séance (grilles neuves à chaque ligne depuis
   « Desktop 16 »). Cartes manquantes et saut de scroll : réglés, confirmés à l'essai le 30/12.
-- [ ] Ménage après « Desktop 16 » : supprimer `CardGridTopGuard` et `CardGridTopGuardTest` (restés sur master), retirer
-  `CardTreeDiagnostics` (journaux `[SCROLL-DIAG]`), les journaux
-  `[PERF-DIAG]` devenus inutiles et la récupération de grille partagée (`hasLostItsGridView`, son test) si elle n'a
-  plus d'objet.
-- [ ] Affichage très lent au démarrage : mesurer d'abord, puis optimiser.
+- [ ] Démarrage lent, suite (une première passe est faite : environ 2,5 s gagnées sur 15 dans le bac à sable,
+  données synthétiques de 13 800 cartes, 30 000 possédées et 300 decks). Ce qui reste, par ordre proposé :
+    1. Mesurer chez toi : garder le journal d'un démarrage, avec les heures.
+    2. Ne plus recalculer les marquages d'une carte à chaque mise à jour de cellule (4 340 mises à jour de cellules pour
+       500 cartes distinctes au démarrage). Invalidation à concevoir : un marquage périmé ne doit pas rester.
+    3. Index « carte → emplacements voulus par deck et Collection » pour les règles de marquage, au lieu de parcourir
+       tous les decks pour chaque carte ; à invalider à chaque modification d'un Deck ou d'une Collection.
+    4. Afficher la fenêtre d'abord, puis calculer les marquages et la navigation en arrière-plan (rejoint le mécanisme
+       commun de tâches en arrière-plan).
+    5. Panneau droit : décoder les images en arrière-plan (elles apparaîtraient un instant après les cellules).
 - [ ] Petite dérive possible du scroll sur de grandes collections : JavaFX estime les lignes non mesurées (vue dans le
   bac à sable, non signalée par l'utilisateur).
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
@@ -398,7 +404,8 @@ Titres repris du tableau ; certaines cartes recoupent les chantiers ci-dessus.
 - [ ] Qualité : code mort dans les scrapers des boutiques (ShopResultEntry dupliquée, chemin Selenium direct, stub
   dépréciée)
 - [ ] Qualité : code mort dans la vue (CardGridCellDropHandler, méthodes inutilisées de CardTreeCell et
-  NavigationDragDrop) et traces temporaires [PERF-DIAG]
+  NavigationDragDrop) ; restent aussi les compteurs temporaires du scanner ([MEM-DIAG]) et les chronométrages
+  `PerfLog` du chemin d'ajout
 - [ ] Qualité : code mort du menu de navigation (NavigationItem.highlighted jamais modifié, premiers setOnLabelClicked
   écrasés dans DecksCollectionsController)
 - [ ] Fichier de réglages unique

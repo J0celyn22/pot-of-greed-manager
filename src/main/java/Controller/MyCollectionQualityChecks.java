@@ -75,13 +75,12 @@ public final class MyCollectionQualityChecks {
                         cardElement.getCard(), groupDisplayName)) {
                     return true;
                 }
-                if (CardSortingRules.computeCardNeedsSortingWithUpgrade(
-                        cardElement, groupDisplayName)) {
+                if (CardSortingRules.isUpgradeCandidate(cardElement, groupDisplayName)) {
                     return true;
                 }
                 // Reason 4: card is in a D&C-named sorting category and a better
                 // outside copy exists in the owned collection.
-                // computeCardNeedsSortingWithUpgrade returns false for D&C-named groups
+                // isUpgradeCandidate returns false for D&C-named groups
                 // by design (its isDeckOrCollectionName guard), so we check separately.
                 if (isDeckOrCollGroup) {
                     if (CardQualityService.isDegradedCopyInDeckOrCollection(
