@@ -59,6 +59,9 @@ public final class CardTreeScroll {
      */
     public static void restore(TreeView<String> treeView, Position position,
                                Object addedGroup, CardElement addedCard) {
+        // The change may have altered the height of rows that are off screen.
+        layoutNow(treeView);
+        CardTreeRowSizes.discard(treeView);
         apply(treeView, position, addedGroup, addedCard);
         Scene scene = treeView.getScene();
         if (scene == null) {
