@@ -1,10 +1,6 @@
 package Controller;
 
-import Model.CardsLists.Box;
-import Model.CardsLists.CardElement;
-import Model.CardsLists.CardsGroup;
-import Model.CardsLists.OuicheList;
-import Model.CardsLists.OwnedCardsCollection;
+import Model.CardsLists.*;
 import View.*;
 import javafx.application.Platform;
 import javafx.beans.property.DoubleProperty;
@@ -135,8 +131,13 @@ public class MyCollectionController {
                     } else {
                         displayMyCollection();
                     }
-                    Object revealTarget = addedGroupTarget != null
-                            ? addedGroupTarget : findGroupByPath(addedTarget);
+                    // A paste or a drop records the card it added and shows it. "Add to..."
+                    // records none, so the view stays where it is.
+                    Object revealTarget = null;
+                    if (addedElement != null) {
+                        revealTarget = addedGroupTarget != null
+                                ? addedGroupTarget : findGroupByPath(addedTarget);
+                    }
                     CardTreeScroll.restore(myCollectionTreeView, position, revealTarget, addedElement);
                     Utils.PerfLog.stage(logger, "content refresher: myCollectionTreeView.refresh()",
                             treeRefreshStartNanos);

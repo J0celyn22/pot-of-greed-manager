@@ -585,8 +585,11 @@ drag (right pane, or a list in the middle pane). Today (`[S4-D156]`, factual):
   row back at the same pixel offset. In Decks and Collections and OuicheList, a rebuild also keeps the rows that were
   open or closed. `DecksViewStaysInPlaceTest` covers an add to a Deck in Decks and Collections; OuicheList has no test.
   `[CONFIRM]` In My Collection, when the added card is outside the view (for example a paste on a navigation entry), the
-  view then moves just enough to show it. A card dropped onto a category keeps the view where it is.
-- `[CONFIRM]` In Decks and Collections, "Add to..." and moving a Deck still scroll to their target.
+  view then moves just enough to show it (not after "Add to...", see below). A card dropped onto a category keeps the
+  view where it is.
+- **Confirmed by you (30/12/2026), `[S4-D158]`:** "Add to..." leaves the view where it is, even when the destination is
+  out of sight. `AddToStaysInPlaceTest` covers Decks and Collections; My Collection has no test.
+- `[CONFIRM]` In Decks and Collections, "Move to..." and moving a Deck still scroll to their target.
 - Archetypes does not use this mechanism.
 
 Every card shown in a group must stay visible after a change, including in rows that were off screen at that moment.

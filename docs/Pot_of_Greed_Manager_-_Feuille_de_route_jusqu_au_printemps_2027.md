@@ -1,6 +1,7 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 30/12/2026 (ménage des diagnostics ; première passe sur le démarrage lent). Les anciens
+Dernière mise à jour : 30/12/2026 (ménage des diagnostics ; première passe sur le démarrage lent ; « Add to... » laisse
+la vue en place, [S4-D158]). Les anciens
 journaux, tableaux de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et
 dans les specs.
 
@@ -27,7 +28,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 - Code mort supprimé au fil de l'eau ; audits légers avant de travailler sur une zone.
 - Mobile : la logique reste en Kotlin pur, sans `android.*` (portage iPhone).
 - Kanban : étiquettes `Desktop` et `Mobile` (les deux si besoin) ; mise à jour dans une conversation dédiée.
-- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D158]` et `[S4-M154]`.
+- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D159]` et `[S4-M154]`.
 
 ## Où en est le projet
 
@@ -52,7 +53,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 
 | Sujet                                             | Question ouverte                                                                                       |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| « Add to... » et déplacement d'un Deck            | La vue saute vers la cible : « Add to... » doit-il rester sur place ?                                  |
+| « Move to... » et déplacement d'un Deck (Decks)   | La vue saute vers la cible : doit-elle rester sur place, comme « Add to... » [S4-D158] ?               |
 | Priorité à la catégorie de même nom (`[S4-D152]`) | Deux points à confirmer dans la spec                                                                   |
 | Fichiers de Collection (`[S4-111]`, `[S4-119]`)   | Sauvegarde de secours ; un seul bouton pour le chemin et Load ; détail de la confirmation d'écrasement |
 | Messages d'erreur (`[S4-112]`)                    | Liste des opérations et textes, onglet par onglet                                                      |

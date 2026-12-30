@@ -51,7 +51,7 @@ final class CardAddToListHandler {
             } else {
                 Platform.runLater(() -> doAddToDeck(card, handlerTarget));
             }
-            MenuActionHandler.setLastDecksAddedTarget(handlerTarget);
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.error("handleAddToDeck failed for target '{}'", handlerTarget, throwable);
@@ -245,7 +245,7 @@ final class CardAddToListHandler {
             } else {
                 Platform.runLater(() -> doAddToCollectionCards(card, collectionName));
             }
-            MenuActionHandler.setLastDecksAddedTarget(collectionName + " / Cards");
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.error("handleAddToCollectionCards failed for collection '{}'", collectionName, throwable);
@@ -338,7 +338,7 @@ final class CardAddToListHandler {
             } else {
                 Platform.runLater(() -> doAddToExclusionList(card, collectionName));
             }
-            MenuActionHandler.setLastDecksAddedTarget(collectionName + " / Cards not to add");
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.debug("handleAddToExclusionList failed for collection {}",

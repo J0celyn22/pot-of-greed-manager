@@ -83,7 +83,7 @@ final class CardBulkAddHandler {
                     }
                 });
             }
-            MenuActionHandler.setLastDecksAddedTarget(handlerTarget);
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.error("handleBulkAddToDeck failed for target '{}'", handlerTarget, throwable);
@@ -115,7 +115,7 @@ final class CardBulkAddHandler {
                     }
                 });
             }
-            MenuActionHandler.setLastDecksAddedTarget(collectionName + " / Cards");
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.error("handleBulkAddToCollectionCards failed for collection '{}'",
@@ -148,7 +148,7 @@ final class CardBulkAddHandler {
                     }
                 });
             }
-            MenuActionHandler.setLastDecksAddedTarget(collectionName + " / Cards not to add");
+            UserInterfaceFunctions.setPendingDecksFullRebuild();
             UserInterfaceFunctions.refreshDecksAndCollectionsView();
         } catch (Throwable throwable) {
             logger.debug("handleBulkAddToExclusionList failed for {}", collectionName, throwable);
