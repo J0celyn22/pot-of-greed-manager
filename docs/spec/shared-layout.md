@@ -575,13 +575,22 @@ differs); pasting into a **Deck** creates a **bare copy** (no condition, rarity 
   `CardGroupRegistryReorderPositionTest` (2 red tests), then fixed; `CardGridCellDragAndDropTest` covers the drop
   on the left and right halves of a card through the real drop handler.
 
-### Scroll position after a change (My Collection)
+### Scroll position after a change
 
-**Confirmed by you (28/12/2026), `[S4-D155]`:** adding a card must not send the view elsewhere; you stay where the card
-is added. Today (`CardTreeScroll`): a refresh or rebuild of the My Collection tree puts the same row back at the same
-pixel offset. `[CONFIRM]` When the added card is outside the view (for example a paste on a navigation entry), the view
-then moves just enough to show it. A card dropped onto a category keeps the view where it is. The other tabs do not use
-this mechanism yet.
+**Confirmed by you (28/12/2026, extended 30/12/2026), `[S4-D155]`:** adding a card must not send the view elsewhere; you
+stay where the card is added. This applies to My Collection and to Decks and Collections, whatever the source of the
+drag (right pane, or a list in the middle pane). Today:
+
+- My Collection (`CardTreeScroll`): a refresh or rebuild of the tree puts the same row back at the same pixel offset.
+  `[CONFIRM]` When the added card is outside the view (for example a paste on a navigation entry), the view then moves
+  just enough to show it. A card dropped onto a category keeps the view where it is.
+- Decks and Collections: **not met**. Adding a card (for example a drag onto a deck) can send the view back to the
+  top.
+- The other tabs do not use this mechanism yet.
+
+Every card shown in a group must stay visible after a change, including in rows that were off screen at that moment.
+Each card grid is built anew with its row (a reused grid could show only its last row of cards), and a row measured off
+screen loads no cards (`OffScreenCardGroup`).
 
 ### Card context menu (per tab)
 

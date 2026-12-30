@@ -1,6 +1,7 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 29/12/2026 (cartes invisibles et saut de scroll dans My Collection). Les anciens journaux, tableaux
+Dernière mise à jour : 30/12/2026 (cartes invisibles corrigées ; saut de scroll restant dans Decks et Collections). Les
+anciens journaux, tableaux
 de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et dans les specs.
 
 Sommaire : [Cap](#cap) · [Où en est le projet](#où-en-est-le-projet) · [Décisions à prendre](#décisions-à-prendre) ·
@@ -106,14 +107,19 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Cartes absentes à l'écran (hauteur correcte, modèle correct) : la liste affichée d'un groupe n'était pas
   prévenue des écritures directes dans le modèle. Rattrapage au rafraîchissement livré (« Desktop 13 »), à vérifier à
   la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
-- [ ] Vue stable à l'ajout d'une carte dans My Collection (`[S4-D155]`) et carte invisible dans une boîte sans
-  catégorie : corrigés (« Desktop 15 »), à vérifier à la main. Le saut tout en haut et les cartes absentes après un
-  dépôt sur une carte n'ont pas été reproduits : noter le geste exact s'ils reviennent.
-  29/12 : les deux se produisent toujours chez l'utilisateur. Corrigé depuis : une ligne pouvait perdre sa grille de
-  cartes au profit d'une autre (test `CardTreeCellSharedGridTest`). En attente des journaux `[SCROLL-DIAG]` et
-  `[PERF-DIAG]` d'un dépôt qui échoue.
-  Précisions (29/12) : le saut a lieu au moment du dépôt ; en remontant ensuite, des cartes manquent. Les deux
-  persistent. Hypothèse à vérifier : des lignes hors écran sont chargées comme si elles étaient visibles.
+- [ ] Vue stable à l'ajout d'une carte (`[S4-D155]`, étendu à Decks et Collections le 30/12) : dans Decks et
+  Collections, la vue revient encore au début après un dépôt (depuis le panneau de droite ou une liste d'archétype vers
+  un deck situé au-dessus). Piste lue dans le code, non observée : `refreshDecksAndCollectionsView` demande une
+  reconstruction complète (nouveau `TreeView`) sans passer par `CardTreeScroll`.
+- [ ] Cartes manquantes après un ajout (seule la dernière rangée du groupe affichée) : corrigé (« Desktop 16 » : grille
+  neuve à chaque ligne, rien n'est chargé hors écran), semble réglé à l'essai. À surveiller : ralentissement des ajouts
+  sur une longue séance.
+- [ ] Ménage après « Desktop 16 » : retirer `CardTreeDiagnostics` (journaux `[SCROLL-DIAG]`), les journaux
+  `[PERF-DIAG]` devenus inutiles et la récupération de grille partagée (`hasLostItsGridView`, son test) si elle n'a
+  plus d'objet.
+- [ ] Affichage très lent au démarrage : mesurer d'abord, puis optimiser.
+- [ ] Petite dérive possible du scroll sur de grandes collections : JavaFX estime les lignes non mesurées (vue dans le
+  bac à sable, non signalée par l'utilisateur).
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
 - [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`).
 - [ ] Priorité à la catégorie de même nom (`[S4-D152]`).
