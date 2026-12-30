@@ -1,6 +1,6 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 30/12/2026 (saut de scroll corrigé dans Decks et Collections, à vérifier à la main). Les
+Dernière mise à jour : 30/12/2026 (cartes manquantes et saut de scroll réglés, confirmés à l'essai). Les
 anciens journaux, tableaux
 de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et dans les specs.
 
@@ -107,12 +107,8 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Cartes absentes à l'écran (hauteur correcte, modèle correct) : la liste affichée d'un groupe n'était pas
   prévenue des écritures directes dans le modèle. Rattrapage au rafraîchissement livré (« Desktop 13 »), à vérifier à
   la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
-- [ ] Vue stable à l'ajout d'une carte (`[S4-D155]`) : corrigé dans Decks et Collections et dans l'OuicheList (« Desktop
-  17 » : position et lignes ouvertes ou fermées conservées, `[S4-D156]`), à vérifier à la main. « Ajouter
-  à... » et le déplacement d'un Deck continuent d'aller à leur cible (à confirmer). Archétypes non traité.
-- [ ] Cartes manquantes après un ajout (seule la dernière rangée du groupe affichée) : corrigé (« Desktop 16 » : grille
-  neuve à chaque ligne, rien n'est chargé hors écran), semble réglé à l'essai. À surveiller : ralentissement des ajouts
-  sur une longue séance.
+- [ ] Surveiller un ralentissement des ajouts sur une longue séance (grilles neuves à chaque ligne depuis
+  « Desktop 16 »). Cartes manquantes et saut de scroll : réglés, confirmés à l'essai le 30/12.
 - [ ] Ménage après « Desktop 16 » : supprimer `CardGridTopGuard` et `CardGridTopGuardTest` (restés sur master), retirer
   `CardTreeDiagnostics` (journaux `[SCROLL-DIAG]`), les journaux
   `[PERF-DIAG]` devenus inutiles et la récupération de grille partagée (`hasLostItsGridView`, son test) si elle n'a
