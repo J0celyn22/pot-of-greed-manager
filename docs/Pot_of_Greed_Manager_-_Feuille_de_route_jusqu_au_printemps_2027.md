@@ -1,6 +1,6 @@
 # Pot of Greed Manager — Feuille de route
 
-Dernière mise à jour : 30/12/2026 (ménage des diagnostics ; première passe sur le démarrage lent ; « Add to... » laisse
+Dernière mise à jour : 31/12/2026 (ménage des diagnostics ; deux passes sur le démarrage lent ; « Add to... » laisse
 la vue en place, [S4-D158]). Les anciens
 journaux, tableaux de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et
 dans les specs.
@@ -111,16 +111,6 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
   la main ; ensuite, faire passer par `observableListFor` les écritures signalées dans le journal.
 - [ ] Surveiller un ralentissement des ajouts sur une longue séance (grilles neuves à chaque ligne depuis
   « Desktop 16 »). Cartes manquantes et saut de scroll : réglés, confirmés à l'essai le 30/12.
-- [ ] Démarrage lent, suite (une première passe est faite : environ 2,5 s gagnées sur 15 dans le bac à sable,
-  données synthétiques de 13 800 cartes, 30 000 possédées et 300 decks). Ce qui reste, par ordre proposé :
-    1. Mesurer chez toi : garder le journal d'un démarrage, avec les heures.
-    2. Ne plus recalculer les marquages d'une carte à chaque mise à jour de cellule (4 340 mises à jour de cellules pour
-       500 cartes distinctes au démarrage). Invalidation à concevoir : un marquage périmé ne doit pas rester.
-    3. Index « carte → emplacements voulus par deck et Collection » pour les règles de marquage, au lieu de parcourir
-       tous les decks pour chaque carte ; à invalider à chaque modification d'un Deck ou d'une Collection.
-    4. Afficher la fenêtre d'abord, puis calculer les marquages et la navigation en arrière-plan (rejoint le mécanisme
-       commun de tâches en arrière-plan).
-    5. Panneau droit : décoder les images en arrière-plan (elles apparaîtraient un instant après les cellules).
 - [ ] Petite dérive possible du scroll sur de grandes collections : JavaFX estime les lignes non mesurées (vue dans le
   bac à sable, non signalée par l'utilisateur).
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
@@ -143,6 +133,12 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Lecteur unique du format collection ; fichier de réglages unique.
 - [ ] Renommages (par exemple RealMain en MainWindow), rangement de Main, davantage de FXML, libellés « volet
   principal » (`[S4-107]`).
+- [ ] Démarrage lent, suite : **en pause** (31/12, pas prioritaire). Acquis : index des copies pour les marquages
+  (`MarkingIndex`). Images du panneau droit en arrière-plan essayées puis retirées (plus lentes au défilement) ; index
+  inverse « carte → decks » écarté (aucun gain mesuré). Dernière mesure : environ 27 s jusqu'au calme ; au démarrage,
+  environ 4 marquages sur 5 sont des redemandes. Pistes à la reprise : mémoriser les marquages le temps d'un événement ;
+  second passage de marquages dû au moins en partie à la mise en page forcée de `RealMain.start` ; ne pas réécrire les
+  codes manuels inchangés (environ 1 s) ; afficher la fenêtre d'abord.
 
 ### Mobile
 

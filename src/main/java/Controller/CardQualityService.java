@@ -638,6 +638,10 @@ public final class CardQualityService {
         if (owned == null || dcName == null || card == null) {
             return result;
         }
+        MarkingIndex index = MarkingIndex.active();
+        if (index != null) {
+            return index.placedCopies(owned, normalizer.apply(dcName), card);
+        }
         String normalizedDcName = normalizer.apply(dcName);
         for (Model.CardsLists.Box box : owned.getOwnedCollection()) {
             if (box == null) {
@@ -689,6 +693,10 @@ public final class CardQualityService {
         if (list == null || card == null) {
             return result;
         }
+        MarkingIndex index = MarkingIndex.active();
+        if (index != null) {
+            return index.matching(list, card);
+        }
         for (Model.CardsLists.CardElement cardElement : list) {
             if (cardElement == null || cardElement.getCard() == null) {
                 continue;
@@ -718,6 +726,10 @@ public final class CardQualityService {
         List<Model.CardsLists.CardElement> result = new ArrayList<>();
         if (owned == null || card == null) {
             return result;
+        }
+        MarkingIndex index = MarkingIndex.active();
+        if (index != null) {
+            return index.ownedCopies(owned, card);
         }
         for (Model.CardsLists.Box box : owned.getOwnedCollection()) {
             if (box == null) {

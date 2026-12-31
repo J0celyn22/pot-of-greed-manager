@@ -44,6 +44,7 @@ public class CollectionStateTracker {
     }
 
     public static void markDirty(Object deckOrCollection) {
+        MarkingIndex.discard();
         if (deckOrCollection != null) {
             dirtyDecksAndCollections.add(deckOrCollection);
         }
@@ -51,6 +52,7 @@ public class CollectionStateTracker {
     }
 
     public static void markMyCollectionDirty() {
+        MarkingIndex.discard();
         myCollectionDirty = true;
         OuicheList.requestSynchronisation();
     }
@@ -122,6 +124,7 @@ public class CollectionStateTracker {
      * Marks every deck and collection in the currently loaded Decks and Collections List as dirty.
      */
     public static void markAllDecksAndCollectionsDirty() {
+        MarkingIndex.discard();
         DecksAndCollectionsList decksAndCollectionsList = getDecksList();
         if (decksAndCollectionsList == null) {
             return;

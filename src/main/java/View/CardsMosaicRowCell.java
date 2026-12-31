@@ -60,10 +60,10 @@ public class CardsMosaicRowCell extends ListCell<List<Card>> {
     }
 
     /**
-     * Static factory for use as a {@link Callback} with a {@link javafx.scene.control.ListView}.
+     * Static factory for use as a {@link Callback} with a {@link ListView}.
      * Disables the default row selection model so individual card wrappers handle selection.
      */
-    public static Callback<javafx.scene.control.ListView<List<Card>>,
+    public static Callback<ListView<List<Card>>,
             ListCell<List<Card>>> forListView(double imageWidth, double imageHeight) {
         return listView -> {
             listView.setSelectionModel(null);
