@@ -49,6 +49,12 @@ Decks and Collections are **target lists**: what you want to have (confirmed).
       one: on creation from a card (done) and when an artwork is picked in the edit popup (done); at load it is set only
       when the line has `*N` (`[S4-18]` moot: the file stores an artwork only as `*N`, so a non-default artwork cannot
       arrive without the flag; `[CONFIRM]` deduced from code).
+    - **Artwork number and pass code (target, confirmed by you 31/12/2026; code differs).** `[S4-D160]` There will be
+      more artworks than pass codes. A Deck line can hold only a pass code, so the pass code gives the artwork there. In
+      a Collection, the best is the pass code of the artwork, but an artwork number, when present, is used instead. On
+      saving a specific artwork, the artwork number is always written, with the artwork's own pass code when it has one.
+      Today: the image follows the number when a `.ytc` is loaded (`ThemeCollection`); the other loaders were not seen
+      to do it `[CONFIRM]`.
     - `#Not to add` (only written if not empty): cards not to add, same syntax.
     - `#Linked decks` (not for Global Collections): one deck name per line; `##` separates groups.
     - `#Archetypes` (only if not empty): one archetype name per line, to the end of the file.

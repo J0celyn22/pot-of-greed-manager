@@ -218,9 +218,10 @@ final class OuicheListUpdater {
             return wantedSlot;
         }
 
-        // KonamiId sub-pass: every remaining MISSING slot.
+        // KonamiId sub-pass: MISSING slots accepting any artwork.
         for (CardElement wantedSlot : section) {
-            if (!isEligibleMissingSlot(wantedSlot)) {
+            if (!isEligibleMissingSlot(wantedSlot)
+                    || OuicheListSharing.wantsSpecificArtwork(wantedSlot)) {
                 continue;
             }
             String wantedKonamiId = wantedSlot.getCard().getKonamiId();
@@ -656,7 +657,7 @@ final class OuicheListUpdater {
             return;
         }
 
-        CardElement nextMissing = findNextMissingSlotByKonamiId(removedSlot.getCard().getKonamiId());
+        CardElement nextMissing = findNextMissingSlotAccepting(removedSlot);
         if (nextMissing == null) {
             // No other slot in the OuicheList needs this copy right now. Put the
             // physical card back into unusedCards so it can immediately fill any
@@ -835,7 +836,7 @@ final class OuicheListUpdater {
     /**
      * Deck-group free propagation for the incremental path — the single-card
      * counterpart to {@link OuicheListComputer#applySectionPass}'s call to its
-     * {@code propagateGroupValidation} (documented there as "Bug 2 fix").
+     * {@code OuicheListSharing#shareWithinGroup} (documented there as "Bug 2 fix").
      *
      * <p>{@code resolvedCard} has just become {@link OwnershipStatus#OWNED} or
      * {@link OwnershipStatus#OWNED_SUBSTANDARD} inside the deck named
@@ -871,8 +872,6 @@ final class OuicheListUpdater {
         if (resolvedCard.getCard() == null || resolvedCard.getCard().getKonamiId() == null) {
             return;
         }
-        String konamiId = resolvedCard.getCard().getKonamiId();
-
         ThemeCollection collection = findCollectionByName(OuicheList.getDetailedOuicheList(), collectionName);
         if (collection == null || collection.isGlobal()
                 || collection.getLinkedDecks() == null) {
@@ -888,7 +887,7 @@ final class OuicheListUpdater {
                 if (sibling == null || deckName.equals(sibling.getName())) {
                     continue;
                 }
-                propagateOneMatchingSlot(sibling, konamiId);
+                propagateOneMatchingSlot(sibling, resolvedCard);
             }
             return; // a deck belongs to at most one group
         }
@@ -898,19 +897,19 @@ final class OuicheListUpdater {
      * Finds the first {@link OwnershipStatus#MISSING}, non-{@code dontRemove} slot
      * matching {@code konamiId} across {@code sibling}'s main, extra, then side
      * sections (in that order) and marks it {@link OwnershipStatus#OWNED} — the
-     * single-KonamiId counterpart to {@code OuicheListComputer#propagateToSections}.
+     * single-KonamiId counterpart to {@code OuicheListSharing#shareWithinGroup}.
      */
-    private static void propagateOneMatchingSlot(Deck sibling, String konamiId) {
-        if (propagateOneMatchingSlotInSection(sibling.getMainDeck(), konamiId)) {
+    private static void propagateOneMatchingSlot(Deck sibling, CardElement resolvedCard) {
+        if (propagateOneMatchingSlotInSection(sibling.getMainDeck(), resolvedCard)) {
             return;
         }
-        if (propagateOneMatchingSlotInSection(sibling.getExtraDeck(), konamiId)) {
+        if (propagateOneMatchingSlotInSection(sibling.getExtraDeck(), resolvedCard)) {
             return;
         }
-        propagateOneMatchingSlotInSection(sibling.getSideDeck(), konamiId);
+        propagateOneMatchingSlotInSection(sibling.getSideDeck(), resolvedCard);
     }
 
-    private static boolean propagateOneMatchingSlotInSection(List<CardElement> section, String konamiId) {
+    private static boolean propagateOneMatchingSlotInSection(List<CardElement> section, CardElement resolvedCard) {
         if (section == null) {
             return false;
         }
@@ -921,7 +920,7 @@ final class OuicheListUpdater {
             if (Boolean.TRUE.equals(candidate.getDontRemove())) {
                 continue;
             }
-            if (candidate.getCard() == null || !konamiId.equals(candidate.getCard().getKonamiId())) {
+            if (!OuicheListSharing.accepts(resolvedCard, candidate)) {
                 continue;
             }
             candidate.setOwnershipStatus(OwnershipStatus.OWNED);
@@ -999,7 +998,7 @@ final class OuicheListUpdater {
      * Searches the whole detailed OuicheList, in generation order, for the first
      * MISSING slot whose card's KonamiId equals {@code konamiId}.
      */
-    private static CardElement findNextMissingSlotByKonamiId(String konamiId) {
+    private static CardElement findNextMissingSlotAccepting(CardElement freedSlot) {
         DecksAndCollectionsList detailedOuicheList = OuicheList.getDetailedOuicheList();
 
         if (detailedOuicheList.getCollections() != null) {
@@ -1007,7 +1006,7 @@ final class OuicheListUpdater {
                 if (collection.isGlobal()) {
                     continue;
                 }
-                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
+                CardElement found = findMissingAcceptingInCollection(collection, freedSlot);
                 if (found != null) {
                     return found;
                 }
@@ -1016,7 +1015,7 @@ final class OuicheListUpdater {
 
         if (detailedOuicheList.getDecks() != null) {
             for (Deck deck : detailedOuicheList.getDecks()) {
-                CardElement found = findMissingByKonamiIdInDeck(deck, konamiId);
+                CardElement found = findMissingAcceptingInDeck(deck, freedSlot);
                 if (found != null) {
                     return found;
                 }
@@ -1028,7 +1027,7 @@ final class OuicheListUpdater {
                 if (!collection.isGlobal()) {
                     continue;
                 }
-                CardElement found = findMissingByKonamiIdInCollection(collection, konamiId);
+                CardElement found = findMissingAcceptingInCollection(collection, freedSlot);
                 if (found != null) {
                     return found;
                 }
@@ -1091,39 +1090,39 @@ final class OuicheListUpdater {
         return null;
     }
 
-    private static CardElement findMissingByKonamiIdInCollection(ThemeCollection collection, String konamiId) {
+    private static CardElement findMissingAcceptingInCollection(ThemeCollection collection, CardElement freedSlot) {
         if (collection.getLinkedDecks() != null) {
             for (List<Deck> deckGroup : collection.getLinkedDecks()) {
                 if (deckGroup == null) {
                     continue;
                 }
                 for (Deck deck : deckGroup) {
-                    CardElement found = findMissingByKonamiIdInDeck(deck, konamiId);
+                    CardElement found = findMissingAcceptingInDeck(deck, freedSlot);
                     if (found != null) {
                         return found;
                     }
                 }
             }
         }
-        return findMissingByKonamiIdInSection(collection.getCardsList(), konamiId);
+        return findMissingAcceptingInSection(collection.getCardsList(), freedSlot);
     }
 
-    private static CardElement findMissingByKonamiIdInDeck(Deck deck, String konamiId) {
+    private static CardElement findMissingAcceptingInDeck(Deck deck, CardElement freedSlot) {
         if (deck == null) {
             return null;
         }
-        CardElement found = findMissingByKonamiIdInSection(deck.getMainDeck(), konamiId);
+        CardElement found = findMissingAcceptingInSection(deck.getMainDeck(), freedSlot);
         if (found != null) {
             return found;
         }
-        found = findMissingByKonamiIdInSection(deck.getExtraDeck(), konamiId);
+        found = findMissingAcceptingInSection(deck.getExtraDeck(), freedSlot);
         if (found != null) {
             return found;
         }
-        return findMissingByKonamiIdInSection(deck.getSideDeck(), konamiId);
+        return findMissingAcceptingInSection(deck.getSideDeck(), freedSlot);
     }
 
-    private static CardElement findMissingByKonamiIdInSection(List<CardElement> section, String konamiId) {
+    private static CardElement findMissingAcceptingInSection(List<CardElement> section, CardElement freedSlot) {
         if (section == null) {
             return null;
         }
@@ -1131,7 +1130,7 @@ final class OuicheListUpdater {
             if (!isEligibleMissingSlot(element)) {
                 continue;
             }
-            if (konamiId.equals(element.getCard().getKonamiId())) {
+            if (OuicheListSharing.accepts(freedSlot, element)) {
                 return element;
             }
         }

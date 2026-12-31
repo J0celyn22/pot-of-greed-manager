@@ -333,89 +333,110 @@ final class OuicheListComputer {
         //     Any card match — regardless of quality — is accepted.
         //     Matched slots are marked OWNED_SUBSTANDARD.
         //
-        // Within each round the order mirrors the original ordering:
+        // The slots asking for a specific artwork are served first, across the whole
+        // list, then the slots accepting any artwork. Each of these two steps runs a
+        // round requiring the quality, then a round accepting any copy:
         //   (1) Non-Global collections: per collection, per deck group
-        //       (a) non-dontRemove passes (artwork then KonamiId)
-        //       (b) Bug 2: free within-group propagation
-        //       (c) Bug 4: dontRemove passes (artwork then KonamiId, independent per deck)
-        //       (d) Bug 3 + cardsList passes (non-dontRemove then dontRemove)
-        //   (2) Standalone decks: non-dontRemove then dontRemove (artwork then KonamiId)
-        //   (3) Global Collections: globalOwnedPool first, then availableCards fallback
+        //       (a) non-dontRemove pass  (b) sharing within the group  (c) dontRemove pass
+        //       (d) sharing with the cardsList, then cardsList passes
+        //   (2) Standalone decks: non-dontRemove then dontRemove
+        //   (3) Global Collections, filled last: globalOwnedPool first, then availableCards
         // -----------------------------------------------------------------------
         List<CardElement> availableCards = OuicheList.copyCardElements(ownedCards);
         OuicheListPoolIndex unusedPool = new OuicheListPoolIndex(availableCards);
 
-        for (OwnershipStatus roundStatus : new OwnershipStatus[]{OwnershipStatus.OWNED, OwnershipStatus.OWNED_SUBSTANDARD}) {
-            boolean qualityRequired = (roundStatus == OwnershipStatus.OWNED);
+        OwnershipStatus[] rounds = {OwnershipStatus.OWNED, OwnershipStatus.OWNED_SUBSTANDARD};
 
-            // --- (1) Non-Global collections ---
-            if (detailedList.getCollections() != null) {
-                for (ThemeCollection col : detailedList.getCollections()) {
-                    if (col.isGlobal()) {
-                        continue;
+        for (boolean specificArtworkStep : new boolean[]{true, false}) {
+            for (OwnershipStatus roundStatus : rounds) {
+                boolean qualityRequired = (roundStatus == OwnershipStatus.OWNED);
+
+                // --- (1) Non-Global collections ---
+                if (detailedList.getCollections() != null) {
+                    for (ThemeCollection col : detailedList.getCollections()) {
+                        if (col.isGlobal()) {
+                            continue;
+                        }
+                        if (!specificArtworkStep) {
+                            OuicheListSharing.shareSpecificArtworkWithDecks(col);
+                        }
+
+                        for (List<Deck> deckGroup : col.getLinkedDecks()) {
+                            // Sharing before each deck keeps it from taking a copy a linked
+                            // deck already holds.
+                            for (Deck deck : deckGroup) {
+                                OuicheListSharing.shareWithinGroup(deckGroup);
+                                applyDeckPass(deck, unusedPool, false, specificArtworkStep,
+                                        qualityRequired, roundStatus);
+                            }
+                            OuicheListSharing.shareWithinGroup(deckGroup);
+                            for (Deck deck : deckGroup) {
+                                applyDeckPass(deck, unusedPool, true, specificArtworkStep,
+                                        qualityRequired, roundStatus);
+                            }
+                        }
+
+                        OuicheListSharing.shareDecksWithCardsList(col);
+                        col.setCardsList(applySectionPass(col.getCardsList(), unusedPool, false,
+                                specificArtworkStep, qualityRequired, roundStatus));
+                        col.setCardsList(applySectionPass(col.getCardsList(), unusedPool, true,
+                                specificArtworkStep, qualityRequired, roundStatus));
                     }
+                }
 
-                    for (List<Deck> deckGroup : col.getLinkedDecks()) {
-                        // (a) non-dontRemove passes for each deck in the group
-                        for (Deck deck : deckGroup) {
-                            applyNonDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
-                        }
-                        // (b) Bug 2: free within-group propagation (no pool consumed)
-                        if (deckGroup.size() > 1) {
-                            propagateGroupValidation(deckGroup);
-                        }
-                        // (c) Bug 4: dontRemove passes, independent per deck
-                        for (Deck deck : deckGroup) {
-                            applyDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
-                        }
+                // --- (2) Standalone decks ---
+                if (detailedList.getDecks() != null) {
+                    for (Deck deck : detailedList.getDecks()) {
+                        applyDeckPass(deck, unusedPool, false, specificArtworkStep, qualityRequired, roundStatus);
+                        applyDeckPass(deck, unusedPool, true, specificArtworkStep, qualityRequired, roundStatus);
                     }
-
-                    // (d) Bug 3: free satisfaction of cardsList from deck validations, then
-                    //     remaining cardsList passes (non-dontRemove, then dontRemove).
-                    col.setCardsList(satisfyCardsListFromDeckValidations(col.getCardsList(), col));
-
-                    col.setCardsList(applySectionPass(col.getCardsList(), unusedPool, false, qualityRequired, roundStatus));
-                    col.setCardsList(applySectionPass(col.getCardsList(), unusedPool, true, qualityRequired, roundStatus));
                 }
             }
+        }
 
-            // --- (2) Standalone decks ---
-            if (detailedList.getDecks() != null) {
-                for (Deck deck : detailedList.getDecks()) {
-                    applyNonDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
-                    applyDontRemovePassesToDeck(deck, unusedPool, qualityRequired, roundStatus);
-                }
-            }
+        // --- (3) Global Collections ---
+        // Each Global Collection validates against a fresh full-ownership pool first
+        // (one per quality round). Cards still unvalidated after that fall back to the
+        // depleted availableCards from passes 1-2. Both pools shrink as they are used.
+        //
+        // Unlike non-Global passes, matched slots are REPLACED by the actual owned
+        // CardElement instance from the pool, preserving the identity link to the
+        // original owned card so CreateOuicheList can deduplicate by instance.
+        OuicheListPoolIndex[] globalOwnedPools = new OuicheListPoolIndex[rounds.length];
+        for (int round = 0; round < rounds.length; round++) {
+            globalOwnedPools[round] = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCards));
+        }
 
-            // --- (3) Global Collections ---
-            // Each Global Collection validates against a fresh full-ownership pool first
-            // (globalOwnedPool). Cards still unvalidated after that fall back to the
-            // depleted availableCards from passes 1-2. Both pools shrink as they are used.
-            //
-            // Unlike non-Global passes, matched slots are REPLACED by the actual owned
-            // CardElement instance from the pool, preserving the identity link to the
-            // original owned card so CreateOuicheList can deduplicate by instance.
-            OuicheListPoolIndex globalOwnedPool = new OuicheListPoolIndex(OuicheList.copyCardElements(ownedCards));
+        for (boolean specificArtworkStep : new boolean[]{true, false}) {
+            for (int round = 0; round < rounds.length; round++) {
+                OwnershipStatus roundStatus = rounds[round];
+                boolean qualityRequired = (roundStatus == OwnershipStatus.OWNED);
+                OuicheListPoolIndex globalOwnedPool = globalOwnedPools[round];
 
-            if (detailedList.getCollections() != null) {
-                for (ThemeCollection col : detailedList.getCollections()) {
-                    if (!col.isGlobal()) {
-                        continue;
-                    }
-
-                    for (List<Deck> deckGroup : col.getLinkedDecks()) {
-                        for (Deck deck : deckGroup) {
-                            deck.setMainDeck(applyGlobalPasses(
-                                    deck.getMainDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
-                            deck.setExtraDeck(applyGlobalPasses(
-                                    deck.getExtraDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
-                            deck.setSideDeck(applyGlobalPasses(
-                                    deck.getSideDeck(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
+                if (detailedList.getCollections() != null) {
+                    for (ThemeCollection col : detailedList.getCollections()) {
+                        if (!col.isGlobal()) {
+                            continue;
                         }
-                    }
 
-                    col.setCardsList(applyGlobalPasses(
-                            col.getCardsList(), globalOwnedPool, unusedPool, qualityRequired, roundStatus));
+                        for (List<Deck> deckGroup : col.getLinkedDecks()) {
+                            for (Deck deck : deckGroup) {
+                                deck.setMainDeck(applyGlobalPasses(
+                                        deck.getMainDeck(), globalOwnedPool, unusedPool,
+                                        specificArtworkStep, qualityRequired, roundStatus));
+                                deck.setExtraDeck(applyGlobalPasses(
+                                        deck.getExtraDeck(), globalOwnedPool, unusedPool,
+                                        specificArtworkStep, qualityRequired, roundStatus));
+                                deck.setSideDeck(applyGlobalPasses(
+                                        deck.getSideDeck(), globalOwnedPool, unusedPool,
+                                        specificArtworkStep, qualityRequired, roundStatus));
+                            }
+                        }
+
+                        col.setCardsList(applyGlobalPasses(
+                                col.getCardsList(), globalOwnedPool, unusedPool,
+                                specificArtworkStep, qualityRequired, roundStatus));
+                    }
                 }
             }
         }
@@ -427,145 +448,6 @@ final class OuicheListComputer {
      * Result of one generation.
      */
     record Computation(DecksAndCollectionsList detailedList, List<CardElement> unusedCards) {
-    }
-
-    /**
-     * Bug 2 fix — within-group propagation for non-Global collections.
-     *
-     * <p>After ownership passes have resolved some cards (status ≠ MISSING,
-     * dontRemove = false) in the decks of a group, propagates those resolutions
-     * for free to the sibling decks in the same group.  One resolved card in
-     * deck D1 satisfies one slot of the same KonamiId in every sibling deck Dk
-     * without consuming an additional owned copy.
-     *
-     * <p>Only cards that were resolved before this call (snapshot) are
-     * propagated; slots that become resolved as a result of propagation are
-     * never re-propagated, so there is no risk of cascading or double-counting.
-     *
-     * <p>Propagated slots always receive {@link OwnershipStatus#OWNED} — free
-     * within-group propagation only applies to confirmed ownership.
-     */
-    private static void propagateGroupValidation(List<Deck> deckGroup) {
-        // Snapshot the already-resolved (non-dontRemove) KonamiIds per deck.
-        List<List<String>> validatedKonamiIdsPerDeck = new ArrayList<>();
-        for (Deck deck : deckGroup) {
-            List<String> ids = new ArrayList<>();
-            collectValidatedKonamiIds(deck.getMainDeck(), ids);
-            collectValidatedKonamiIds(deck.getExtraDeck(), ids);
-            collectValidatedKonamiIds(deck.getSideDeck(), ids);
-            validatedKonamiIdsPerDeck.add(ids);
-        }
-
-        for (int srcIdx = 0; srcIdx < deckGroup.size(); srcIdx++) {
-            List<String> toPropagate = validatedKonamiIdsPerDeck.get(srcIdx);
-            for (int dstIdx = 0; dstIdx < deckGroup.size(); dstIdx++) {
-                if (dstIdx == srcIdx) {
-                    continue;
-                }
-                Deck dst = deckGroup.get(dstIdx);
-                List<String> remaining = new ArrayList<>(toPropagate);
-                propagateToSections(dst, remaining);
-            }
-        }
-    }
-
-    /**
-     * Collects KonamiIds of non-MISSING, non-dontRemove cards from
-     * {@code section} into {@code out}.  Used by Bug-2 and Bug-3 propagation.
-     */
-    private static void collectValidatedKonamiIds(List<CardElement> section, List<String> out) {
-        for (CardElement ce : section) {
-            if (ce.getOwnershipStatus() == OwnershipStatus.MISSING) {
-                continue;
-            }
-            if (Boolean.TRUE.equals(ce.getDontRemove())) {
-                continue;
-            }
-            if (ce.getCard() == null || ce.getCard().getKonamiId() == null) {
-                continue;
-            }
-            out.add(ce.getCard().getKonamiId());
-        }
-    }
-
-    /**
-     * For each KonamiId still in {@code remaining}, finds the first matching
-     * MISSING, non-dontRemove slot across the deck's three sections and marks
-     * it {@link OwnershipStatus#OWNED} (free propagation always grants full
-     * ownership), then removes that KonamiId from {@code remaining}.
-     */
-    private static void propagateToSections(Deck dst, List<String> remaining) {
-        propagateSectionPass(dst.getMainDeck(), remaining);
-        propagateSectionPass(dst.getExtraDeck(), remaining);
-        propagateSectionPass(dst.getSideDeck(), remaining);
-    }
-
-    private static void propagateSectionPass(List<CardElement> section, List<String> remaining) {
-        for (CardElement ce : section) {
-            if (remaining.isEmpty()) {
-                return;
-            }
-            if (ce.getOwnershipStatus() != OwnershipStatus.MISSING) {
-                continue;
-            }
-            if (Boolean.TRUE.equals(ce.getDontRemove())) {
-                continue;
-            }
-            if (ce.getCard() == null || ce.getCard().getKonamiId() == null) {
-                continue;
-            }
-            String konamiId = ce.getCard().getKonamiId();
-            int idx = remaining.indexOf(konamiId);
-            if (idx >= 0) {
-                ce.setOwnershipStatus(OwnershipStatus.OWNED);
-                remaining.remove(idx);
-            }
-        }
-    }
-
-    /**
-     * Bug 3 fix — free cardsList satisfaction from deck validations.
-     *
-     * <p>For each non-dontRemove entry in {@code cardsList} that is still
-     * {@link OwnershipStatus#MISSING}, checks whether a matching card (by
-     * KonamiId) was already resolved in any deck of {@code col}.  If so, that
-     * deck resolution satisfies the cardsList entry for free (one resolved copy
-     * → one cardsList entry, consumed so it cannot satisfy a second entry).
-     *
-     * <p>dontRemove cards are intentionally skipped: they must be validated
-     * independently in each context (Bug 4).
-     *
-     * @return the updated cardsList (mutated in place; also returned for chaining)
-     */
-    private static List<CardElement> satisfyCardsListFromDeckValidations(
-            List<CardElement> cardsList, ThemeCollection col) {
-
-        List<String> deckValidatedPool = new ArrayList<>();
-        for (List<Deck> group : col.getLinkedDecks()) {
-            for (Deck deck : group) {
-                collectValidatedKonamiIds(deck.getMainDeck(), deckValidatedPool);
-                collectValidatedKonamiIds(deck.getExtraDeck(), deckValidatedPool);
-                collectValidatedKonamiIds(deck.getSideDeck(), deckValidatedPool);
-            }
-        }
-
-        for (CardElement colCard : cardsList) {
-            if (colCard.getCard() == null || colCard.getCard().getKonamiId() == null) {
-                continue;
-            }
-            if (colCard.getOwnershipStatus() != OwnershipStatus.MISSING) {
-                continue;
-            }
-            if (Boolean.TRUE.equals(colCard.getDontRemove())) {
-                continue;  // handled separately by dontRemove passes
-            }
-            int idx = deckValidatedPool.indexOf(colCard.getCard().getKonamiId());
-            if (idx >= 0) {
-                colCard.setOwnershipStatus(OwnershipStatus.OWNED);
-                deckValidatedPool.remove(idx);
-            }
-        }
-        return cardsList;
     }
 
     // =========================================================================
@@ -618,7 +500,7 @@ final class OuicheListComputer {
     // =========================================================================
 
     /**
-     * Applies one full pair of passes (artwork then KonamiId) to a single
+     * Applies one pass, by artwork or by KonamiId, to a single
      * {@code section} list, consuming matching cards from {@code pool}.
      *
      * <p>Each slot in the section is eligible only if:
@@ -645,6 +527,8 @@ final class OuicheListComputer {
      * @param pool            the available owned cards, indexed by artwork and
      *                        KonamiId for O(1) average lookups (mutated in place)
      * @param dontRemoveOnly  {@code true} to process only {@code "+"}-flagged slots
+     * @param specificArtworkOnly {@code true} to process only specific artwork slots, matched by
+     *                        artwork; {@code false} for the others, matched by KonamiId
      * @param qualityRequired {@code true} to enforce quality matching
      * @param status          the {@link OwnershipStatus} to assign on a match
      * @return the updated section list
@@ -653,6 +537,7 @@ final class OuicheListComputer {
             List<CardElement> section,
             OuicheListPoolIndex pool,
             boolean dontRemoveOnly,
+            boolean specificArtworkOnly,
             boolean qualityRequired,
             OwnershipStatus status) {
 
@@ -678,30 +563,22 @@ final class OuicheListComputer {
                 continue;
             }
 
-            boolean hasSpecificArtwork = slotString.contains("*");
-
-            // Artwork sub-pass: only for specific-artwork slots.
-            boolean matched = false;
-            if (hasSpecificArtwork) {
-                String wantedPath = wantedSlot.getCard().getImagePath();
-                if (wantedPath != null) {
-                    CardElement poolCard = pool.takeByImagePath(wantedPath, wantedSlot, qualityRequired);
-                    if (poolCard != null) {
-                        markMatchedSlot(wantedSlot, poolCard, status);
-                        matched = true;
-                    }
-                }
+            if (specificArtworkOnly != OuicheListSharing.wantsSpecificArtwork(wantedSlot)) {
+                updatedSection.add(wantedSlot);
+                continue;
             }
 
-            // KonamiId sub-pass: for all non-artwork slots (and artwork slots that
-            // did not match above).
-            if (!matched) {
-                String wantedKonamiId = wantedSlot.getCard().getKonamiId();
-                CardElement poolCard = pool.takeByKonamiId(wantedKonamiId, wantedSlot, qualityRequired);
-                if (poolCard != null) {
-                    markMatchedSlot(wantedSlot, poolCard, status);
-                    matched = true;
+            CardElement poolCard = null;
+            if (specificArtworkOnly) {
+                String wantedPath = wantedSlot.getCard().getImagePath();
+                if (wantedPath != null) {
+                    poolCard = pool.takeByImagePath(wantedPath, wantedSlot, qualityRequired);
                 }
+            } else {
+                poolCard = pool.takeByKonamiId(wantedSlot.getCard().getKonamiId(), wantedSlot, qualityRequired);
+            }
+            if (poolCard != null) {
+                markMatchedSlot(wantedSlot, poolCard, status);
             }
 
             updatedSection.add(wantedSlot);
@@ -729,54 +606,26 @@ final class OuicheListComputer {
     // =========================================================================
 
     /**
-     * Applies the non-dontRemove passes (artwork then KonamiId) to all three
-     * sections of {@code deck}, threading the pool through each section in order
-     * (main → extra → side).
-     *
-     * @param deck            the deck whose sections are updated in place
-     * @param pool            the available owned cards at entry
-     * @param qualityRequired {@code true} to enforce quality matching
-     * @param status          the {@link OwnershipStatus} to assign on a match
-     * @return the pool as it stands after all three sections have been processed
+     * Applies one section pass to the main, extra, then side sections of {@code deck}.
      */
-    private static OuicheListPoolIndex applyNonDontRemovePassesToDeck(
+    private static void applyDeckPass(
             Deck deck,
             OuicheListPoolIndex pool,
+            boolean dontRemoveOnly,
+            boolean specificArtworkOnly,
             boolean qualityRequired,
             OwnershipStatus status) {
 
-        deck.setMainDeck(applySectionPass(deck.getMainDeck(), pool, false, qualityRequired, status));
-        deck.setExtraDeck(applySectionPass(deck.getExtraDeck(), pool, false, qualityRequired, status));
-        deck.setSideDeck(applySectionPass(deck.getSideDeck(), pool, false, qualityRequired, status));
-
-        return pool;
+        deck.setMainDeck(applySectionPass(deck.getMainDeck(), pool, dontRemoveOnly,
+                specificArtworkOnly, qualityRequired, status));
+        deck.setExtraDeck(applySectionPass(deck.getExtraDeck(), pool, dontRemoveOnly,
+                specificArtworkOnly, qualityRequired, status));
+        deck.setSideDeck(applySectionPass(deck.getSideDeck(), pool, dontRemoveOnly,
+                specificArtworkOnly, qualityRequired, status));
     }
 
     /**
-     * Applies the dontRemove (Bug-4) passes (artwork then KonamiId) to all three
-     * sections of {@code deck}, threading the pool through each section in order.
-     *
-     * @param deck            the deck whose sections are updated in place
-     * @param pool            the available owned cards at entry
-     * @param qualityRequired {@code true} to enforce quality matching
-     * @param status          the {@link OwnershipStatus} to assign on a match
-     * @return the pool as it stands after all three sections have been processed
-     */
-    private static OuicheListPoolIndex applyDontRemovePassesToDeck(
-            Deck deck,
-            OuicheListPoolIndex pool,
-            boolean qualityRequired,
-            OwnershipStatus status) {
-
-        deck.setMainDeck(applySectionPass(deck.getMainDeck(), pool, true, qualityRequired, status));
-        deck.setExtraDeck(applySectionPass(deck.getExtraDeck(), pool, true, qualityRequired, status));
-        deck.setSideDeck(applySectionPass(deck.getSideDeck(), pool, true, qualityRequired, status));
-
-        return pool;
-    }
-
-    /**
-     * Applies one full artwork+KonamiId Global pass to {@code section}, trying
+     * Applies one Global pass, by artwork or by KonamiId, to {@code section}, trying
      * {@code globalPool} first and falling back to {@code unusedPool} for each
      * unmatched slot.
      *
@@ -801,30 +650,20 @@ final class OuicheListComputer {
             List<CardElement> section,
             OuicheListPoolIndex globalPool,
             OuicheListPoolIndex unusedPool,
+            boolean specificArtworkOnly,
             boolean qualityRequired,
             OwnershipStatus status) {
 
-        List<String> artMustContain = List.of("*");
-        List<String> artMustNotContain = List.of("+");
-        List<String> idMustNotContain = List.of("+", "*");
+        List<String> mustContain = specificArtworkOnly ? List.of("*") : null;
+        List<String> mustNotContain = specificArtworkOnly ? List.of("+") : List.of("+", "*");
 
-        // Artwork sub-pass: globalPool first, then unusedPool fallback.
-        List<CardElement> afterArtGlobal = globalPassReplace(
-                section, globalPool, true,
-                artMustContain, artMustNotContain, qualityRequired, status);
-
-        List<CardElement> afterArtUnused = globalPassReplace(
-                afterArtGlobal, unusedPool, true,
-                artMustContain, artMustNotContain, qualityRequired, status);
-
-        // KonamiId sub-pass: globalPool first, then unusedPool fallback.
-        List<CardElement> afterIdGlobal = globalPassReplace(
-                afterArtUnused, globalPool, false,
-                null, idMustNotContain, qualityRequired, status);
+        List<CardElement> afterGlobalPool = globalPassReplace(
+                section, globalPool, specificArtworkOnly,
+                mustContain, mustNotContain, qualityRequired, status);
 
         return globalPassReplace(
-                afterIdGlobal, unusedPool, false,
-                null, idMustNotContain, qualityRequired, status);
+                afterGlobalPool, unusedPool, specificArtworkOnly,
+                mustContain, mustNotContain, qualityRequired, status);
     }
 
     // =========================================================================

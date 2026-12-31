@@ -1,7 +1,7 @@
 # Pot of Greed Manager — Feuille de route
 
 Dernière mise à jour : 31/12/2026 (ménage des diagnostics ; deux passes sur le démarrage lent ; « Add to... » laisse
-la vue en place, [S4-D158]). Les anciens
+la vue en place, [S4-D158] ; artworks précis servis en premier dans l'OuicheList, [S4-D159]). Les anciens
 journaux, tableaux de décisions et tâches terminées ont été retirés ; ils restent dans l'historique Git de ce fichier et
 dans les specs.
 
@@ -28,7 +28,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 - Code mort supprimé au fil de l'eau ; audits légers avant de travailler sur une zone.
 - Mobile : la logique reste en Kotlin pur, sans `android.*` (portage iPhone).
 - Kanban : étiquettes `Desktop` et `Mobile` (les deux si besoin) ; mise à jour dans une conversation dédiée.
-- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D159]` et `[S4-M154]`.
+- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D161]` et `[S4-M154]`.
 
 ## Où en est le projet
 
@@ -114,10 +114,18 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Petite dérive possible du scroll sur de grandes collections : JavaFX estime les lignes non mesurées (vue dans le
   bac à sable, non signalée par l'utilisateur).
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
-- [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`).
+- [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`) ;
+  l'étape « artwork précis d'abord » passe avant la qualité (`[S4-D159]`, déjà faite).
 - [ ] Priorité à la catégorie de même nom (`[S4-D152]`).
 - [ ] Supprimer `OuicheListUpdater` en gardant ses capacités (livraison 19).
-- [ ] Un artwork précis ne doit plus accepter un autre artwork hors Collections Global (`[S4-44]`).
+- [ ] Numéro d'artwork et passcode (`[S4-D160]`) : le numéro, s'il est présent, prime sur le passcode ; à l'écriture,
+  numéro toujours et passcode de l'artwork s'il existe. À vérifier en premier : « Ma Collection » ne semble pas
+  appliquer le numéro au chargement (lu dans le code, non essayé).
+- [ ] Artworks dans les marquages de « Ma Collection » (à ranger, meilleure ou moins bonne copie) et dans la
+  comparaison avec les listes Friend's / Shop's : l'artwork précis y est ignoré (important : cœur des données).
+- [ ] « Hide owned » en vue compacte masque une carte manquante dès qu'un autre artwork est possédé.
+- [ ] Partage d'une copie : un Deck lié plus exigeant est noté possédé sans contrôle de qualité ; dans une Collection
+  Global, une seule copie peut valider deux emplacements (constatés par essai, comportement à confirmer).
 - [ ] Première visite de Friend's, portée de « Hide owned », liste importée par le Load de Friend's non recalculée.
 
 ### Ensuite : chantiers Desktop
@@ -138,7 +146,8 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
   inverse « carte → decks » écarté (aucun gain mesuré). Dernière mesure : environ 27 s jusqu'au calme ; au démarrage,
   environ 4 marquages sur 5 sont des redemandes. Pistes à la reprise : mémoriser les marquages le temps d'un événement ;
   second passage de marquages dû au moins en partie à la mise en page forcée de `RealMain.start` ; ne pas réécrire les
-  codes manuels inchangés (environ 1 s) ; afficher la fenêtre d'abord.
+  codes manuels inchangés (environ 1 s) ; afficher la fenêtre d'abord. `StartupSampler.java` est gardé pour cette
+  reprise ; à la fin, le supprimer, ou le ranger ailleurs s'il peut resservir.
 
 ### Mobile
 

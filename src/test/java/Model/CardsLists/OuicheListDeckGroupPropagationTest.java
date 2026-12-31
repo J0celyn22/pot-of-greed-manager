@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * card in one deck frees up a matching slot in every sibling deck of the same group
  * <em>without consuming an extra owned copy</em> ({@link OuicheListComputer#applySectionPass}
  * calls this "free within-group propagation", implemented there by
- * {@code propagateGroupValidation}).
+ * {@code OuicheListSharing#shareWithinGroup}).
  *
  * <p><b>History:</b> the incremental-update engine ({@link OuicheListUpdater}) originally
- * had no equivalent of {@code propagateGroupValidation} at all — {@link OuicheList#onDeckCardAdded}
+ * had no equivalent of {@code OuicheListSharing#shareWithinGroup} at all — {@link OuicheList#onDeckCardAdded}
  * resolved and mutated exactly one named deck, and sibling decks in the same group were
  * never consulted. Fixed by {@code OuicheListUpdater#propagateWithinDeckGroup}, called from
  * {@code onDeckCardAdded} whenever a slot resolves to OWNED or OWNED_SUBSTANDARD.

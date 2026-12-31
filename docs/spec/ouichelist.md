@@ -60,7 +60,7 @@ No dialogs: errors and results go to the log only.
 - **Global Collections** (definition and rules in `decks-and-collections.md`, `[S4-82]`; called Loose Collections before
   12/12/2026) are filled last, first from a full fresh pool, then from what is left. Their "don't remove" slots are
   never
-  matched; their specific-artwork slots have no fallback to Konami ID matching (non-Global ones do). **General rule (
+  matched. **General rule (
   confirmed by you), Global or not:** a "Don't remove" (`+`) card must **appear in the OuicheList when it is not present
   in the Collection, even if a card of a deck already validates it** (a "don't remove" slot is not satisfied by a copy
   that serves another slot). Today Global Collections' "don't remove" slots are never matched at all, so they always
@@ -68,10 +68,17 @@ No dialogs: errors and results go to the log only.
   as missing even when owned (code differs). "The Collection" is **My Collection** (confirmed by you): the card must be
   **physically present there, in addition to the copy that serves the Deck**. `[S4-44]` **Specific artwork (confirmed by
   you), Global or not:** a slot with a specific artwork (`*`) is matched **only by that artwork**, with **no fallback**
-  to another version of the card. Round 2 is not a fallback to another version: it only validates the slots for which
-  **no specific artwork is requested**. Today: for non-Global Collections and Decks, an artwork slot that finds no
-  artwork match falls back to Konami ID matching (`OuicheListComputer`, KonamiId sub-pass); Global Collections have no
-  such fallback (code differs for the non-Global case).
+  to another version of the card. `[S4-D159]` **Two steps (confirmed by
+  you 31/12/2026):** the slots asking for a specific artwork are checked against My Collection first, across the whole
+  list, then the slots asking for none, which any artwork validates. The Konami ID identifies the card, never the
+  artwork. A specific-artwork slot whose artwork is owned only below the required quality is OWNED_SUBSTANDARD; a copy
+  of the required quality is preferred. Linked decks and a Collection's own list share a copy with a specific-artwork
+  slot only when that copy validates a slot asking for the same artwork, or has been taken by the slot itself; a shared
+  copy counts once (maximum, not sum). Today: implemented in `OuicheListComputer` and `OuicheListSharing`, with the
+  two quality rounds inside each step, so a specific-artwork slot is served before a generic one even
+  when only a lower-quality copy fits it (confirmed by you 31/12/2026; this comes before the quality-round sentence of
+  `[S4-D150]`). Linked decks take from My Collection no more copies of a card than the largest of them asks for.
+  Global Collections are served after all the others, with the same two steps.
 - **Matching priority (target, confirmed by you 27/12/2026; code differs).** `[S4-D150]` A slot with a **print code**
   is validated **only by a copy with that print code**, as a slot with a specific artwork is only by that artwork
   (`[S4-44]`). Slots are served from the most to the least demanding, so that a generic slot does not take the copy a
