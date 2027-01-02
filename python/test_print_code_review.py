@@ -111,5 +111,34 @@ class ConflictTest(unittest.TestCase):
         self.assertEqual(tool.width_decisions(list(rows.values())), ({"A-DE009": 9}, []))
 
 
+class LedgerTest(unittest.TestCase):
+    @staticmethod
+    def rows(*codes, manual=""):
+        return {code: {"print_code": code, "decision": "", "manual": manual} for code in codes}
+
+    def test_a_decision_comes_back_after_its_row_left_the_file(self):
+        ledger = {}
+        tool.absorb(ledger, "review", [{"print_code": "A-EN001", "decision": "y"}])
+        ledger[("review", "A-EN001")]["reviewed"] = "y"
+        row = tool.restore(ledger, "review", self.rows("A-EN001"))[0]
+        self.assertEqual((row["decision"], row["status"]), ("y", "decided"))
+
+    def test_new_rows_come_first_and_stay_new_until_applied(self):
+        ledger = {("review", "A-EN001"): {"decision": "", "reviewed": "y"}}
+        for _ in range(2):
+            listed = tool.restore(ledger, "review", self.rows("A-EN001", "B-EN001"))
+            self.assertEqual([(row["print_code"], row["status"]) for row in listed],
+                             [("B-EN001", "new"), ("A-EN001", "left empty")])
+
+    def test_a_conflict_answered_by_the_manual_files_is_decided(self):
+        row = tool.restore({}, "conflicts", self.rows("A-EN001", manual="5"))[0]
+        self.assertEqual((row["decision"], row["status"]), ("manual", "decided"))
+
+    def test_an_emptied_cell_removes_the_decision(self):
+        ledger = {("review", "A-EN001"): {"decision": "y", "reviewed": "y"}}
+        tool.absorb(ledger, "review", [{"print_code": "A-EN001", "decision": ""}])
+        self.assertEqual(ledger[("review", "A-EN001")]["decision"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

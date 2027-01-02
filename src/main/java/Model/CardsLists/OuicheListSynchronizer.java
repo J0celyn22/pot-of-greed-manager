@@ -48,7 +48,7 @@ final class OuicheListSynchronizer {
         containerNumbers = new IdentityHashMap<>();
         copiesBySource = new IdentityHashMap<>();
         pairCopies(wanted, detailedList);
-        records = buildRecords(owned.toList(), sectionsOf(wanted));
+        records = buildRecords(owned.toList(), owned.categoryByCard(), sectionsOf(wanted));
         trackedSources = wanted;
         trackedList = detailedList;
     }
@@ -82,12 +82,13 @@ final class OuicheListSynchronizer {
         long startNanos = System.nanoTime();
         List<CardElement> ownedCards = owned.toList();
         List<Section> wantedSections = sectionsOf(wanted);
-        Map<String, List<Object>> currentRecords = buildRecords(ownedCards, wantedSections);
+        Map<CardElement, String> categories = owned.categoryByCard();
+        Map<String, List<Object>> currentRecords = buildRecords(ownedCards, categories, wantedSections);
         Map<String, Deque<CardElement>> previousSlots = slotsByCard(sectionsOf(trackedList));
         Set<String> touched = touchedCards(currentRecords, wantedSections, previousSlots);
 
         OuicheListComputer.Computation computation = OuicheListComputer.compute(
-                keepCards(ownedCards, touched), keepCards(wanted, touched));
+                keepCards(ownedCards, touched), keepCards(wanted, touched), categories);
         boolean structureChanged = rebuild(wanted, wantedSections,
                 sectionsOf(computation.detailedList()), touched, previousSlots);
         records = currentRecords;
@@ -199,12 +200,16 @@ final class OuicheListSynchronizer {
         return containerNumbers.computeIfAbsent(container, unused -> containerNumbers.size() + 1);
     }
 
-    private static Map<String, List<Object>> buildRecords(List<CardElement> ownedCards, List<Section> sections) {
+    private static Map<String, List<Object>> buildRecords(List<CardElement> ownedCards,
+                                                          Map<CardElement, String> categories,
+                                                          List<Section> sections) {
         Map<String, List<Object>> result = new HashMap<>();
         for (CardElement copy : ownedCards) {
             String identity = cardIdentity(copy);
             if (identity != null) {
-                result.computeIfAbsent(identity, unused -> new ArrayList<>()).add(attributesOf(copy));
+                List<Object> cardRecord = result.computeIfAbsent(identity, unused -> new ArrayList<>());
+                cardRecord.add(attributesOf(copy));
+                cardRecord.add(categories.get(copy));
             }
         }
         for (Section section : sections) {

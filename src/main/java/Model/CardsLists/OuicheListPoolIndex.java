@@ -1,9 +1,7 @@
 package Model.CardsLists;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Indexed view over a pool of owned {@link CardElement} instances, allowing
@@ -23,6 +21,25 @@ final class OuicheListPoolIndex {
     private final List<CardElement> cards;
     private final LinkedHashMap<String, LinkedList<CardElement>> byImagePath;
     private final LinkedHashMap<String, LinkedList<CardElement>> byKonamiId;
+
+    private Set<String> askedArtworks = Set.of();
+    private Set<String> askedPrintCodes = Set.of();
+
+    /**
+     * Makes a slot that can choose leave the copies with an artwork or a print code some slot asks
+     * for.
+     */
+    void spare(Set<String> artworks, Set<String> printCodes) {
+        askedArtworks = artworks;
+        askedPrintCodes = printCodes;
+    }
+
+    private boolean isAskedFor(CardElement copy) {
+        String imagePath = copy.getCard().getImagePath();
+        String printCode = copy.getCard().getPrintCode();
+        return (imagePath != null && askedArtworks.contains(imagePath))
+                || (printCode != null && askedPrintCodes.contains(printCode));
+    }
 
     OuicheListPoolIndex(List<CardElement> source) {
         this.cards = new ArrayList<>(source);
@@ -78,59 +95,62 @@ final class OuicheListPoolIndex {
     }
 
     /**
-     * Finds and removes the first card sharing the given imagePath that
-     * satisfies {@code qualityRequired} (when applicable), in original pool
-     * order. When {@code requireKonamiId} is {@code true}, candidates without
-     * a KonamiId are skipped (used by the Global-Collection passes, which
-     * require a KonamiId on both the artwork and KonamiId sub-passes).
+     * Finds, removes and returns a card sharing the given imagePath that has the wanted print code
+     * and, when {@code qualityRequired}, the wanted quality. When {@code requireKonamiId} is
+     * {@code true}, candidates without a KonamiId are skipped (Global-Collection passes).
      * Returns {@code null} if no eligible card is found.
      */
     CardElement takeByImagePath(String imagePath, CardElement wantedSlot,
-                                boolean qualityRequired, boolean requireKonamiId) {
-        LinkedList<CardElement> bucket = byImagePath.get(imagePath);
-        if (bucket == null) {
-            return null;
-        }
-        for (CardElement candidate : bucket) {
-            if (requireKonamiId
-                    && (candidate.getCard() == null
-                    || candidate.getCard().getKonamiId() == null)) {
-                continue;
-            }
-            if (qualityRequired && !OuicheList.ownedCopySatisfiesQuality(wantedSlot, candidate)) {
-                continue;
-            }
-            remove(candidate);
-            return candidate;
-        }
-        return null;
-    }
-
-    CardElement takeByImagePath(String imagePath, CardElement wantedSlot, boolean qualityRequired) {
-        return takeByImagePath(imagePath, wantedSlot, qualityRequired, false);
+                                boolean qualityRequired, boolean requireKonamiId, Predicate<CardElement> among) {
+        return take(byImagePath.get(imagePath), wantedSlot, qualityRequired, requireKonamiId, among);
     }
 
     /**
-     * Finds and removes the first card sharing the given KonamiId that
-     * satisfies {@code qualityRequired} (when applicable), in original pool
-     * order. Returns {@code null} if no eligible card is found.
+     * Same as {@link #takeByImagePath}, for a card sharing the given KonamiId.
      */
-    CardElement takeByKonamiId(String konamiId, CardElement wantedSlot, boolean qualityRequired) {
-        LinkedList<CardElement> bucket = byKonamiId.get(konamiId);
+    CardElement takeByKonamiId(String konamiId, CardElement wantedSlot, boolean qualityRequired,
+                               Predicate<CardElement> among) {
+        return take(byKonamiId.get(konamiId), wantedSlot, qualityRequired, true, among);
+    }
+
+    /**
+     * A copy nothing asks for by artwork or print code comes first. Then, when the quality is
+     * required, the least good copy that fits is taken, which leaves the better ones to slots
+     * asking for them; otherwise the first copy in pool order.
+     */
+    private CardElement take(List<CardElement> bucket, CardElement wantedSlot,
+                             boolean qualityRequired, boolean requireKonamiId, Predicate<CardElement> among) {
         if (bucket == null) {
             return null;
         }
+        CardElement chosen = null;
         for (CardElement candidate : bucket) {
-            if (candidate.getCard() == null || candidate.getCard().getKonamiId() == null) {
+            if (candidate.getCard() == null
+                    || !among.test(candidate)
+                    || (requireKonamiId && candidate.getCard().getKonamiId() == null)
+                    || !OuicheListDemand.printCodeAccepts(wantedSlot, candidate)) {
                 continue;
             }
             if (qualityRequired && !OuicheList.ownedCopySatisfiesQuality(wantedSlot, candidate)) {
                 continue;
             }
-            remove(candidate);
-            return candidate;
+            if (chosen == null || isBetterChoice(candidate, chosen, qualityRequired)) {
+                chosen = candidate;
+            }
         }
-        return null;
+        if (chosen != null) {
+            remove(chosen);
+        }
+        return chosen;
+    }
+
+    private boolean isBetterChoice(CardElement candidate, CardElement chosen, boolean qualityRequired) {
+        boolean asked = isAskedFor(candidate);
+        if (asked != isAskedFor(chosen)) {
+            return !asked;
+        }
+        return qualityRequired
+                && candidate.getEffectiveCondition().compareTo(chosen.getEffectiveCondition()) > 0;
     }
 
     /**

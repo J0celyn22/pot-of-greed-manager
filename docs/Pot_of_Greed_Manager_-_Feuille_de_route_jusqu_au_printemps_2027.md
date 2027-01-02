@@ -28,7 +28,7 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 - Code mort supprimé au fil de l'eau ; audits légers avant de travailler sur une zone.
 - Mobile : la logique reste en Kotlin pur, sans `android.*` (portage iPhone).
 - Kanban : étiquettes `Desktop` et `Mobile` (les deux si besoin) ; mise à jour dans une conversation dédiée.
-- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D161]` et `[S4-M154]`.
+- Numéros de décision : `[S4-Dn]` (Desktop) et `[S4-Mn]` (Mobile), prochain numéro `[S4-D163]` et `[S4-M154]`.
 
 ## Où en est le projet
 
@@ -54,7 +54,6 @@ L'objectif de la V1 mobile est atteint plus tôt que prévu : **il n'y a plus d'
 | Sujet                                             | Question ouverte                                                                                       |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | « Move to... » et déplacement d'un Deck (Decks)   | La vue saute vers la cible : doit-elle rester sur place, comme « Add to... » [S4-D158] ?               |
-| Priorité à la catégorie de même nom (`[S4-D152]`) | Deux points à confirmer dans la spec                                                                   |
 | Fichiers de Collection (`[S4-111]`, `[S4-119]`)   | Sauvegarde de secours ; un seul bouton pour le chemin et Load ; détail de la confirmation d'écrasement |
 | Messages d'erreur (`[S4-112]`)                    | Liste des opérations et textes, onglet par onglet                                                      |
 | Langues (`[S4-115]` à `[S4-117]`)                 | Endroits où plusieurs noms sont visibles ; questions listées dans `overview.md`                        |
@@ -114,9 +113,20 @@ Synchro de l'OuicheList : après toute modification, la liste en mémoire doit �
 - [ ] Petite dérive possible du scroll sur de grandes collections : JavaFX estime les lignes non mesurées (vue dans le
   bac à sable, non signalée par l'utilisateur).
 - [ ] Rejouer la génération pour les seules cartes touchées, dans les deux sens (livraison 18).
-- [ ] Priorités : printcode et ordre des emplacements sur toute la liste, qualité suffisante d'abord (`[S4-D150]`) ;
-  l'étape « artwork précis d'abord » passe avant la qualité (`[S4-D159]`, déjà faite).
-- [ ] Priorité à la catégorie de même nom (`[S4-D152]`).
+- [x] Priorités sur toute la liste : printcode strict, rareté, état, puis « don't remove » (`[S4-D150]`,
+  `[S4-D161]`) ; un exemplaire qui convient entièrement passe avant l'artwork précis (`[S4-D162]`) ; à vérifier à
+  l'essai.
+- [x] Priorité à la catégorie de même nom (`[S4-D152]`), après les spécificités de la carte et avant
+  « don't remove » ; à vérifier à l'essai.
+- [x] Collections Globales : les cartes « don't remove » ont leur propre exemplaire, dans le premier groupe ; à
+  vérifier à l'essai.
+- [ ] Après les priorités — perte de données : à la mise à jour de la base, détecter les printcodes disparus des
+  fichiers de set (une carte imprimée ne peut pas cesser d'exister : le plus souvent un bug de la source) et les
+  ajouter aux fichiers manuels (`Database/printcode_manual`).
+- [x] Base manuelle des printcodes : `regenerate_print_codes.bat` enchaîne les outils et garde une copie datée des
+  fichiers de set ; à vérifier à l'essai.
+- [ ] Enregistrer `printcode:passcode` quand le passcode est connu, et signaler un printcode saisi inconnu (proposé,
+  à décider).
 - [ ] Supprimer `OuicheListUpdater` en gardant ses capacités (livraison 19).
 - [ ] Numéro d'artwork et passcode (`[S4-D160]`) : le numéro, s'il est présent, prime sur le passcode ; à l'écriture,
   numéro toujours et passcode de l'artwork s'il existe. À vérifier en premier : « Ma Collection » ne semble pas

@@ -212,6 +212,9 @@ final class OuicheListUpdater {
                     || !wantedImagePath.equals(ownedImagePath)) {
                 continue;
             }
+            if (!OuicheListDemand.printCodeAccepts(wantedSlot, ownedCopy)) {
+                continue;
+            }
             if (qualityRequired && !OuicheList.ownedCopySatisfiesQuality(wantedSlot, ownedCopy)) {
                 continue;
             }
@@ -227,6 +230,9 @@ final class OuicheListUpdater {
             String wantedKonamiId = wantedSlot.getCard().getKonamiId();
             String ownedKonamiId = ownedCopy.getCard().getKonamiId();
             if (wantedKonamiId == null || !wantedKonamiId.equals(ownedKonamiId)) {
+                continue;
+            }
+            if (!OuicheListDemand.printCodeAccepts(wantedSlot, ownedCopy)) {
                 continue;
             }
             if (qualityRequired && !OuicheList.ownedCopySatisfiesQuality(wantedSlot, ownedCopy)) {

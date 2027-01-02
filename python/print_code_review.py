@@ -8,7 +8,8 @@ point 5, [S4-138], [S4-139]).
 - print-code-review.csv: the other print codes that need a decision (the page states no Konami ID, Yugipedia has no page
   for a candidate). The column "decision" takes y (the value of Yugipedia), c (the candidate), a Konami ID, several
   separated by |, or nothing (the code is left out).
-A new export keeps the decisions already entered.
+Decisions are kept in decisions.csv, in the manual folder, even for a code that leaves the CSV files. The column
+"status" says "new" for a row that no `apply` has seen yet (new rows come first), else "decided" or "left empty".
 
 `widths` writes target/print-code-widths.csv: the print codes whose number has fewer digits than at least
 80 % of the codes of the same set and letters ([S4-142]), with the expected code. It rewrites no other file. The column "decision" takes y (write
@@ -36,12 +37,15 @@ from print_code_yugipedia import identify, read_name_index
 
 WIKI_URL = "https://yugipedia.com/wiki/"
 ACCEPTED_STATUSES = ("confirmed by the earlier candidate", "found", "found by name", "found, not in the card store")
-COLUMNS = ["print_code", "reason", "link", "yugipedia_page", "yugipedia_id", "candidate_id", "candidate_name", "origin",
+LEDGER_NAME = "decisions.csv"
+LEDGER_COLUMNS = ["file", "print_code", "decision", "reviewed"]
+COLUMNS = ["status", "print_code", "reason", "link", "yugipedia_page", "yugipedia_id", "candidate_id", "candidate_name",
+           "origin",
            "decision"]
 SOURCES = ["set_files", "manual", "previous_copy", "ygoprodeck", "other_language", "yugipedia"]
 SERIES_SHARE = 0.8
-WIDTH_COLUMNS = ["print_code", "expected_code", "konami_id", "card_name", "expected_known", "decision"]
-CONFLICT_COLUMNS = ["print_code", "link", *SOURCES, "card_names", "decision"]
+WIDTH_COLUMNS = ["status", "print_code", "expected_code", "konami_id", "card_name", "expected_known", "decision"]
+CONFLICT_COLUMNS = ["status", "print_code", "link", *SOURCES, "card_names", "decision"]
 
 def read_csv(path):
     """Returns the rows of a CSV file written by these tools, or saved again by a spreadsheet with ; or ,."""
@@ -342,9 +346,46 @@ def write_rows(path, columns, rows):
         writer.writerows(rows)
 
 
+def read_ledger(folder):
+    """Returns {(file, print code): row} of every code listed so far. It is kept with the manual files, so that it is
+    versioned with them and does not depend on the reports."""
+    return {(row["file"], row["print_code"]): row for row in read_csv(folder / LEDGER_NAME)}
+
+
+def absorb(ledger, file_name, csv_rows):
+    """Takes the decisions of a CSV file into the ledger; an emptied cell removes the decision."""
+    for row in csv_rows:
+        entry = ledger.setdefault((file_name, row["print_code"]),
+                                  {"file": file_name, "print_code": row["print_code"], "reviewed": ""})
+        entry["decision"] = (row.get("decision") or "").strip()
+
+
+def restore(ledger, file_name, rows):
+    """Puts back the earlier decisions in the new rows, marks each row and returns them, the new ones first.
+
+    A row is "new" until a run of `apply` that listed it; then it is "decided" or "left empty"."""
+    for print_code, row in rows.items():
+        entry = ledger.setdefault((file_name, print_code), {"file": file_name, "print_code": print_code,
+                                                            "decision": "", "reviewed": ""})
+        row["decision"] = entry["decision"] or row["decision"]
+        # A conflict the manual files already answer was decided before the ledger existed.
+        if not row["decision"] and entry["reviewed"] != "y" and file_name == "conflicts" and row["manual"]:
+            row["decision"] = "manual"
+            entry["reviewed"] = "y"
+        entry["decision"] = row["decision"]
+        row["status"] = "new" if entry["reviewed"] != "y" else "decided" if row["decision"] else "left empty"
+    return sorted(rows.values(), key=lambda row: (row["status"] != "new", row.get("reason", ""),
+                                                  row.get("origin", ""), row["print_code"]))
+
+
+def write_ledger(folder, ledger):
+    write_rows(folder / LEDGER_NAME, LEDGER_COLUMNS, [ledger[key] for key in sorted(ledger)])
+
+
 def export(arguments):
     report = read_csv(arguments.output / "yugipedia-report.csv")
-    if not report:
+    # An empty report is normal once there is nothing left to ask.
+    if not (arguments.output / "yugipedia-report.csv").is_file():
         sys.exit("No yugipedia-report.csv: run print_code_yugipedia.py first.")
     previous_file = arguments.output / "print-code-previous.csv"
     if not previous_file.is_file():
@@ -375,18 +416,26 @@ def export(arguments):
     review_file = arguments.output / "print-code-review.csv"
     conflict_file = arguments.output / "print-code-conflicts.csv"
     previous_review = read_csv(review_file)
+    ledger = read_ledger(arguments.manual)
+    absorb(ledger, "review", previous_review)
+    absorb(ledger, "conflicts", read_csv(conflict_file))
+    earlier_review = [entry for (file_name, _), entry in ledger.items() if file_name == "review"]
     keep_decisions(conflicts, read_csv(conflict_file))
     carry_review_decisions(conflicts, previous_review)
-    keep_decisions(rows, previous_review)
+    keep_decisions(rows, earlier_review)
     for row in rows.values():
         row["candidate_name"] = " | ".join(names.get(konami_id, "") for konami_id in row["candidate_id"].split("|"))
-    write_rows(conflict_file, CONFLICT_COLUMNS, [conflicts[print_code] for print_code in sorted(conflicts)])
-    write_rows(review_file, COLUMNS,
-               sorted(rows.values(), key=lambda row: (row["reason"], row["origin"], row["print_code"])))
+    conflict_rows = restore(ledger, "conflicts", conflicts)
+    new_rows = restore(ledger, "review", rows)
+    write_rows(conflict_file, CONFLICT_COLUMNS, conflict_rows)
+    write_rows(review_file, COLUMNS, new_rows)
+    if arguments.manual.is_dir():
+        write_ledger(arguments.manual, ledger)
     for name, values in sources.items():
         print(f"  {name}: {len(values)} print codes")
-    print(f"{len(conflicts)} conflicts in {conflict_file}")
-    print(f"{len(rows)} other print codes to review in {review_file}")
+    for label, listed, file in (("conflicts", conflict_rows, conflict_file),
+                                ("other print codes to review", new_rows, review_file)):
+        print(f"{len(listed)} {label} ({sum(row['status'] == 'new' for row in listed)} new) in {file}")
 
 
 def widths(arguments):
@@ -405,11 +454,14 @@ def widths(arguments):
         "yugipedia": {code: [int(answer["database_id"])] for code, answer in cache.items()
                       if answer and answer.get("database_id")}})
     width_file = arguments.output / "print-code-widths.csv"
-    keep_decisions(rows, read_csv(width_file))
+    ledger = read_ledger(arguments.manual)
+    absorb(ledger, "widths", read_csv(width_file))
     names = read_names(store_file)
     for row in rows.values():
         row["card_name"] = " | ".join(names.get(i, "") for i in row["konami_id"].split("|"))
-    write_rows(width_file, WIDTH_COLUMNS, [rows[print_code] for print_code in sorted(rows)])
+    write_rows(width_file, WIDTH_COLUMNS, restore(ledger, "widths", rows))
+    if arguments.manual.is_dir():
+        write_ledger(arguments.manual, ledger)
     unknown = sum(not row["expected_known"] for row in rows.values())
     print(f"{len(rows)} codes with another width in {width_file}, {unknown} whose expected code is unknown")
 
@@ -418,7 +470,8 @@ def apply(arguments):
     report = read_csv(arguments.output / "yugipedia-report.csv")
     review_file = arguments.output / "print-code-review.csv"
     conflict_file = arguments.output / "print-code-conflicts.csv"
-    if not report or not review_file.is_file() or not conflict_file.is_file():
+    if not (
+            arguments.output / "yugipedia-report.csv").is_file() or not review_file.is_file() or not conflict_file.is_file():
         sys.exit("Run export first.")
     if not arguments.manual.is_dir():
         sys.exit(f"{arguments.manual} does not exist: add the submodule first.")
@@ -429,6 +482,13 @@ def apply(arguments):
     if errors:
         sys.exit("Nothing written.\n" + "\n".join(errors))
     file_count = write_manual_files(arguments.manual, accepted, decided)
+    ledger = read_ledger(arguments.manual)
+    for file_name in ("review", "conflicts", "widths"):
+        listed = read_csv(arguments.output / f"print-code-{file_name}.csv")
+        absorb(ledger, file_name, listed)
+        for row in listed:
+            ledger[(file_name, row["print_code"])]["reviewed"] = "y"
+    write_ledger(arguments.manual, ledger)
     print(f"{len(accepted)} values without decision, {len(decided)} decided, {file_count} files in {arguments.manual}")
 
 

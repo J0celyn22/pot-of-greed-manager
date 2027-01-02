@@ -75,28 +75,36 @@ No dialogs: errors and results go to the log only.
   of the required quality is preferred. Linked decks and a Collection's own list share a copy with a specific-artwork
   slot only when that copy validates a slot asking for the same artwork, or has been taken by the slot itself; a shared
   copy counts once (maximum, not sum). Today: implemented in `OuicheListComputer` and `OuicheListSharing`, with the
-  two quality rounds inside each step, so a specific-artwork slot is served before a generic one even
-  when only a lower-quality copy fits it (confirmed by you 31/12/2026; this comes before the quality-round sentence of
-  `[S4-D150]`). Linked decks take from My Collection no more copies of a card than the largest of them asks for.
+  two steps inside each quality round (`[S4-D162]`), so a generic slot that a copy fits takes it before a
+  specific-artwork slot it does not fit. Among the copies that fit, a slot leaves those whose artwork or print
+  code another slot asks for. Linked decks take from My Collection no more copies of a card than the largest of them
+  asks for.
   Global Collections are served after all the others, with the same two steps.
-- **Matching priority (target, confirmed by you 27/12/2026; code differs).** `[S4-D150]` A slot with a **print code**
-  is validated **only by a copy with that print code**, as a slot with a specific artwork is only by that artwork
-  (`[S4-44]`). Slots are served from the most to the least demanding, so that a generic slot does not take the copy a
-  specific one needs: "don't remove" slots before the others; within each of these two groups, specific artwork first
-  (among them, those with a print code first), then print code alone, then neither. This order applies **across the
-  whole list** (not Deck by Deck), inside each of the two quality rounds: the round requiring the quality is complete
-  before the other starts. Today: print codes are not used to match, and "don't remove" slots are served after the
-  others.
-- **Category priority (target, confirmed by you 27/12/2026; code differs).** `[S4-D152]` A copy in a category named
-  like a Deck or Collection is validated **there first**: with a single copy, it goes to that Deck or Collection, even
+- **Matching priority (confirmed by you 27/12/2026 and 31/12/2026).** `[S4-D150]` A slot with a **print code** is
+  validated **only by a copy with that print code**, as a slot with a specific artwork is only by that artwork
+  (`[S4-44]`). `[S4-D161]` `[S4-D162]` (31/12/2026) The quality round comes before the artwork step: a copy goes
+  first to a slot it fits entirely. Inside each round, after the artwork step (`[S4-D159]`), slots are served **across
+  the whole list** from the most to the least demanding: print code, then rarity, then the stricter
+  condition, and "don't remove" first only between equally demanding slots. A copy therefore goes first to a slot it
+  fits exactly, so that no more cards have to be bought than needed. In the quality round a slot takes the least good
+  copy that fits. A shared copy must also have the print code of the slot it serves; shared below the required
+  quality, it leaves that slot OWNED_SUBSTANDARD; one copy shared by linked decks validates one card of the list.
+  Today: implemented in `OuicheListDemand`, `OuicheListComputer` and `OuicheListSharing`.
+- **Category priority (confirmed by you 27/12/2026 and 31/12/2026; done).** `[S4-D152]` A copy in a category named
+  like a Deck or Collection is validated **there first** (after the card's own specificities, `[S4-D161]`, and before
+  "don't remove"): with a single copy, it goes to that Deck or Collection, even
   if another one comes earlier in the list. This holds for further copies as long as the category still has copies to
-  validate. Today the category is not considered by the generation. To confirm: whether a generic slot of the
-  same-named Deck or Collection keeps a copy that a specific artwork or print code slot elsewhere also needs (proposed:
-  yes), and whether a substandard copy of the category comes before a copy of sufficient quality from elsewhere
-  (proposed: no, the quality round comes first).
+  validate. A card directly in a Box named like it counts too; its named categories and
+  sub-Boxes go by their own names (confirmed by you 02/01/2027). Names are compared as file names, ignoring case
+  (`OuicheListCategories`). A specific artwork or print code slot elsewhere comes
+  before a generic slot of the same-named Deck or Collection, and the quality round comes first (confirmed by you
+  31/12/2026).
 - **Global Collections and "don't remove" (confirmed by you 27/12/2026):** their cards are **not** tagged `+` by
   default, so a copy that validates a Global slot can also validate a slot elsewhere. A card tagged `+` needs its own
-  copy (rule of `decks-and-collections.md`, "Global Collections").
+  copy (rule of `decks-and-collections.md`, "Global Collections"). Done: such a card is served with the other
+  "don't remove" cards of the whole list (first group of `[S4-D161]`), its copy validates nothing else in a Global
+  Collection (the copy of a "don't remove" card of any other Collection does validate a normal Global card, confirmed
+  by you 02/01/2027), and when missing it adds one to the counts of the compact list.
 - **Compact lists:** per card key (artwork, print code, condition, rarity), counts: maximum within a deck group, sum
   across groups, a Collection's own card list shares with its decks (maximum), standalone decks count one per slot,
   Global Collections only add cards not already listed.

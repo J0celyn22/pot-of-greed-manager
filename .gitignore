@@ -43,3 +43,6 @@ target/
 # Third-party binaries (not versioned)
 dependencies.rar
 src/main/java/Lib/
+
+# Working folder of regenerate_print_codes.bat
+print_code_work/

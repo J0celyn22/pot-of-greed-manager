@@ -256,7 +256,7 @@ public class OuicheListArtworkMatchingTest {
     }
 
     @Test
-    @DisplayName("[S4-D159] specific artwork slots come before the others whatever the condition")
+    @DisplayName("[S4-D162] a generic slot leaves the asked artwork to its slot when another copy fits")
     void specificFirstBeforeQuality() {
         CardElement strict = specific(2);
         strict.setCondition(CardCondition.MINT);
@@ -265,6 +265,17 @@ public class OuicheListArtworkMatchingTest {
         own(1);
 
         assertEquals(List.of(OWNED, OwnershipStatus.OWNED_SUBSTANDARD), deckStatuses(generate(), 0));
+    }
+
+    @Test
+    @DisplayName("[S4-D162] a full fit comes before a specific artwork the copy does not fit")
+    void fullFitBeforeSpecificArtwork() {
+        CardElement strict = specific(2);
+        strict.setCondition(CardCondition.MINT);
+        wanted.addDeck(deck("Deck", anyArtwork(), strict));
+        own(2);
+
+        assertEquals(List.of(OWNED, MISSING), deckStatuses(generate(), 0));
     }
 
     @Test

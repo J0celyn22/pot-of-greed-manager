@@ -5,7 +5,9 @@ import Utils.PriceFormat;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class OwnedCardsCollection implements CardsListFile {
     private List<Box> ownedCollection;
@@ -224,6 +226,30 @@ public class OwnedCardsCollection implements CardsListFile {
         List<CardElement> result = new ArrayList<>();
         for (Box box : ownedCollection) {
             addCardsOfBox(box, result);
+        }
+        return result;
+    }
+
+    private static void addCategoriesOfBox(Box box, Map<CardElement, String> result) {
+        for (CardsGroup group : box.getContent()) {
+            String name = group.getName() == null || group.getName().isBlank() ? box.getName() : group.getName();
+            if (name != null) {
+                group.getCardList().forEach(card -> result.put(card, name));
+            }
+        }
+        if (box.getSubBoxes() != null) {
+            box.getSubBoxes().forEach(subBox -> addCategoriesOfBox(subBox, result));
+        }
+    }
+
+    /**
+     * The name each card of {@link #toList()} is filed under: that of its category, or, for a card directly in a Box
+     * (in an unnamed category), that of the Box. A card filed under no name is absent.
+     */
+    Map<CardElement, String> categoryByCard() {
+        Map<CardElement, String> result = new IdentityHashMap<>();
+        for (Box box : ownedCollection) {
+            addCategoriesOfBox(box, result);
         }
         return result;
     }
